@@ -27,11 +27,11 @@ event-driven `--daemon` JSON-lines interface.
 
 | Path | What it holds |
 |---|---|
-| `src/main.rs` | CLI parsing (`tui`, `--list`, `--json`, `--daemon`, `--meters [SECS]`, `--card N`, `--no-color`, `--ascii`) |
+| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--card N`, `--no-color`, `--ascii`) |
 | `src/alsa_ctl.rs` | Safe `libasound` (`snd_ctl_*`) FFI, `/proc/asound` Focusrite discovery (`1235:*`), `/proc/asound/cardN/stream0` rate reader, USB PID generation table |
 | `src/model.rs` | Dynamic model builder (inputs, outputs, routes, `Mix A..Z` matrix, `scarlett2_ports` level-meter order, dB conversions) |
 | `src/pipewire.rs` | Read-only `pw-link -l -I` parser and `pw-link -d` disconnect helper |
-| `src/daemon.rs` | `--json` snapshot, `--meters` peak report, and the event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
+| `src/daemon.rs` | `--json` snapshot, `--list --json` card list, `--meters` peak report, and the event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
 | `src/ui.rs` | 5-tab Ratatui TUI using standard ANSI terminal colours |
 | `src/keys.rs` | The keymap: one `KEYMAP` table of scope, key and action drives the event loop, the footer hints and the `?` overlay, so they cannot drift |
 | `src/alsa_state.rs` | Test-only `alsactl store` reader and the `FIXTURES` table that builds every supported model, its `--json` snapshot and each TUI tab offline |
@@ -47,7 +47,7 @@ event-driven `--daemon` JSON-lines interface.
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
-| `docs/JSON.md` | The JSON interface: every field of `--json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
+| `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
 | `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-plugin`, `screenshots`, `install`, `install-plugin`, `uninstall`, `clean` |
 

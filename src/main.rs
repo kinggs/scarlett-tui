@@ -24,7 +24,7 @@ fn print_help() {
            scarlett-tui --meters [SECS] [--card N]\n    \
              Print meter peaks as JSON and exit: one read, or 20 Hz for SECS\n    \
              seconds (e.g. 5 or 0.5, at most 3600)\n  \
-           scarlett-tui --list               List detected Focusrite USB cards\n  \
+           scarlett-tui --list [--json]      List detected Focusrite USB cards (as JSON with --json)\n  \
            scarlett-tui --help               Show this help\n\n\
          JSON fields, daemon commands and exit codes: docs/JSON.md in the source repository"
     );
@@ -48,61 +48,92 @@ fn parse_meters_secs(next: Option<&str>) -> Result<Option<f64>, String> {
     Ok(Some(secs))
 }
 
-fn main() {
-    let args: Vec<String> = env::args().skip(1).collect();
-    let mut mode = "tui";
-    let mut card_override: Option<u32> = None;
-    let mut no_color = false;
-    let mut ascii = false;
-    let mut meters_secs = 0.0;
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Mode {
+    Tui,
+    Help,
+    List,
+    ListJson,
+    Json,
+    Daemon,
+    Meters(f64),
+}
 
+#[derive(Debug, PartialEq)]
+struct Cli {
+    mode: Mode,
+    card: Option<u32>,
+    no_color: bool,
+    ascii: bool,
+}
+
+/// Parse the arguments after the program name. `Err` is the message for an
+/// exit-2 usage error. `--list` with `--json`, in either order, is the card
+/// list as JSON; `--json` alone stays the full snapshot.
+fn parse_args(args: &[String]) -> Result<Cli, String> {
+    let mut cli = Cli {
+        mode: Mode::Tui,
+        card: None,
+        no_color: false,
+        ascii: false,
+    };
+    let (mut list, mut json) = (false, false);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "-h" | "--help" => {
-                print_help();
-                return;
+                cli.mode = Mode::Help;
+                return Ok(cli);
             }
-            "--json" => mode = "json",
-            "--daemon" => mode = "daemon",
-            "--list" => mode = "list",
+            "--json" => {
+                json = true;
+                cli.mode = Mode::Json;
+            }
+            "--daemon" => cli.mode = Mode::Daemon,
+            "--list" => {
+                list = true;
+                cli.mode = Mode::List;
+            }
             "--meters" => {
-                mode = "meters";
-                match parse_meters_secs(args.get(i + 1).map(String::as_str)) {
-                    Ok(Some(secs)) => {
-                        meters_secs = secs;
-                        i += 1;
-                    }
-                    Ok(None) => {}
-                    Err(msg) => {
-                        eprintln!("{msg}");
-                        process::exit(2);
-                    }
-                }
-            }
-            "--no-color" => no_color = true,
-            "--ascii" => ascii = true,
-            "--card" => {
-                if let Some(val) = args.get(i + 1)
-                    && let Ok(n) = val.parse::<u32>()
-                {
-                    card_override = Some(n);
+                let secs = parse_meters_secs(args.get(i + 1).map(String::as_str))?;
+                if secs.is_some() {
                     i += 1;
-                } else {
-                    eprintln!("--card requires a numeric ALSA card index");
-                    process::exit(2);
                 }
+                cli.mode = Mode::Meters(secs.unwrap_or(0.0));
             }
-            other => {
-                eprintln!("Unknown argument: {other}");
-                process::exit(2);
-            }
+            "--no-color" => cli.no_color = true,
+            "--ascii" => cli.ascii = true,
+            "--card" => match args.get(i + 1).and_then(|v| v.parse::<u32>().ok()) {
+                Some(n) => {
+                    cli.card = Some(n);
+                    i += 1;
+                }
+                None => return Err("--card requires a numeric ALSA card index".into()),
+            },
+            other => return Err(format!("Unknown argument: {other}")),
         }
         i += 1;
     }
+    if list && json {
+        cli.mode = Mode::ListJson;
+    }
+    Ok(cli)
+}
 
-    match mode {
-        "list" => {
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let cli = match parse_args(&args) {
+        Ok(cli) => cli,
+        Err(msg) => {
+            eprintln!("{msg}");
+            process::exit(2);
+        }
+    };
+    let card_override = cli.card;
+
+    match cli.mode {
+        Mode::Help => print_help(),
+        Mode::List => {
             let cards = alsa_ctl::discover_focusrite_cards();
             if cards.is_empty() {
                 println!("No Focusrite USB interfaces found.");
@@ -115,13 +146,14 @@ fn main() {
                 }
             }
         }
-        "json" => process::exit(daemon::run_once_json(card_override)),
-        "daemon" => process::exit(daemon::run_daemon(card_override)),
-        "meters" => process::exit(daemon::run_meters(card_override, meters_secs)),
+        Mode::ListJson => process::exit(daemon::run_list_json()),
+        Mode::Json => process::exit(daemon::run_once_json(card_override)),
+        Mode::Daemon => process::exit(daemon::run_daemon(card_override)),
+        Mode::Meters(secs) => process::exit(daemon::run_meters(card_override, secs)),
         _ => {
             let opts = ui::RenderOpts::from_env(
-                no_color,
-                ascii,
+                cli.no_color,
+                cli.ascii,
                 env::var("NO_COLOR").ok().as_deref(),
                 env::var("TERM").ok().as_deref(),
             );
@@ -135,7 +167,36 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_meters_secs;
+    use super::{Mode, parse_args, parse_meters_secs};
+
+    fn mode(args: &[&str]) -> Result<Mode, String> {
+        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        parse_args(&args).map(|c| c.mode)
+    }
+
+    #[test]
+    fn list_json_in_either_order() {
+        assert_eq!(mode(&["--list", "--json"]), Ok(Mode::ListJson));
+        assert_eq!(mode(&["--json", "--list"]), Ok(Mode::ListJson));
+        assert_eq!(mode(&["--list"]), Ok(Mode::List), "text list unchanged");
+        assert_eq!(mode(&["--json"]), Ok(Mode::Json), "full snapshot unchanged");
+        assert_eq!(mode(&[]), Ok(Mode::Tui));
+    }
+
+    #[test]
+    fn meters_and_card_parse_together() {
+        let args: Vec<String> = ["--meters", "--card", "1"].map(String::from).to_vec();
+        let cli = parse_args(&args).unwrap();
+        assert_eq!(cli.mode, Mode::Meters(0.0));
+        assert_eq!(cli.card, Some(1));
+        assert_eq!(
+            mode(&["--meters", "0.5", "--card", "1"]),
+            Ok(Mode::Meters(0.5))
+        );
+        assert!(mode(&["--meters", "-1"]).is_err());
+        assert!(mode(&["--card", "x"]).is_err());
+        assert!(mode(&["--bogus"]).is_err());
+    }
 
     #[test]
     fn meters_takes_optional_seconds() {

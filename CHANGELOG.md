@@ -27,6 +27,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   for `SECS` seconds (up to 3600), prints one JSON document of each
   channel's peak raw value, peak dBFS and clip latch, and exits. Control
   interface only; honours `--card N`.
+- `--list --json` (either order): the detected cards as one JSON array, in
+  the snapshot's `card` form; `[]` when none are found. `--list` alone still
+  prints text.
 - Root-level Omarchy bar plugin (`io.github.kinggs.scarlett-tui`, `manifest.json`
   and `Panel.qml`) inspired by `omarchy.audio`, with live meters while open,
   quick input/48V/routing controls, and floating `TUI.float` launcher (`T` /

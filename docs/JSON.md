@@ -1,10 +1,11 @@
 # JSON interface
 
-`scarlett-tui` speaks JSON in three modes. Each is plain Linux: ALSA control
+`scarlett-tui` speaks JSON in four modes. Each is plain Linux: ALSA control
 interface only, no Omarchy. Any bar, script or agent can read it.
 
 | Mode | Writes | Exit codes |
 |---|---|---|
+| `--list --json` | One array of cards | 0, also when none are found (`[]`) |
 | `--json [--card N]` | One `state` document | 0: snapshot printed (also when the mixer is unavailable). 1: no Focusrite card found or readable; prints a disconnected `state` |
 | `--meters [SECS] [--card N]` | One `meters_peak` document | 0: report printed (also when the device has no `Level Meter`; `channels` is then empty). 1: no card found or readable (disconnected `meters_peak`), or a meter read failed (`error`). 2: `SECS` negative, not finite or over 3600 |
 | `--daemon [--card N]` | JSON lines: `state`, `meters`, `clip`, `error` | 0 when stdin reaches EOF or stdout closes |
@@ -25,6 +26,22 @@ the code.
 
 `numid`s identify ALSA controls for this device and boot only. Never store
 them; read them from the latest `state`.
+
+## `--list --json`: the cards
+
+Every detected Focusrite card, in the same form as the snapshot's `card`
+block. The flags work in either order; `--list` alone prints text, and
+`--json` alone prints the snapshot.
+
+<!-- shape: list -->
+```text
+[]              object   optional  One card; the array is [] when none are found
+[].index        integer  optional  ALSA card number (`--card N`)
+[].alsa_id      string   optional  ALSA card ID, e.g. "USB"
+[].name         string   optional  e.g. "Scarlett 4i4 USB"
+[].usb_id       string   optional  "1235:PPPP"
+[].generation   string   optional  e.g. "Gen 3", "Gen 4 (FCP)", "Clarett+", "Vocaster"
+```
 
 ## `state`: the snapshot
 

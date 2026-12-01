@@ -597,6 +597,13 @@ fn open_model(card_override: Option<u32>) -> Option<(AlsaCard, ScarlettModel)> {
     Some((alsa, ScarlettModel::build(entry, stream, ctrls)))
 }
 
+/// `--list --json`: every detected Focusrite card, serialised as the
+/// snapshot's `card` block, as one JSON array. Always exits 0; no card is `[]`.
+pub fn run_list_json() -> i32 {
+    let _ = emit_json(&discover_focusrite_cards());
+    0
+}
+
 pub fn run_once_json(card_override: Option<u32>) -> i32 {
     let Some((_alsa, model)) = open_model(card_override) else {
         let _ = emit_disconnected(0);
@@ -1317,6 +1324,11 @@ mod tests {
             "clip",
             &[serde_json::to_value(clip_payload(&peaks.clips)).unwrap()],
         );
+        let cards = vec![model.card.clone()];
+        let list = serde_json::to_value(&cards).unwrap();
+        assert_documented("list", &[list.clone(), serde_json::json!([])]);
+        // The same serialisation as the snapshot's card block.
+        assert_eq!(list[0], snapshot_json(&model)["card"]);
         assert_documented(
             "error",
             &[serde_json::to_value(ErrorPayload {

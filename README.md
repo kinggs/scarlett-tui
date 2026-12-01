@@ -302,7 +302,7 @@ A key means one thing on every tab; the full table is in
 scarlett-tui [--card N]           # Interactive TUI
 scarlett-tui --no-color           # TUI without colour (also NO_COLOR=1 or TERM=dumb)
 scarlett-tui --ascii              # TUI with ASCII glyphs and borders
-scarlett-tui --list               # List detected Focusrite USB cards
+scarlett-tui --list [--json]      # List detected Focusrite USB cards (a JSON array with --json)
 scarlett-tui --json [--card N]    # Print current state snapshot as JSON
 scarlett-tui --daemon [--card N]  # Event-driven JSON-lines daemon (used by Panel.qml)
 scarlett-tui --meters [SECS] [--card N]  # Meter peaks as JSON: one read, or 20 Hz for SECS (max 3600)

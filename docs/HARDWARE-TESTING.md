@@ -65,6 +65,10 @@ CARD=$(scarlett-tui --list | awk '{print $2; exit}')
 alsactl --file scarlett-state.txt store "$CARD"
 ```
 
+Scripts and agents can read the card from JSON instead:
+`scarlett-tui --list --json` prints an array of cards; pass a card's `index`
+to `alsactl`.
+
 Attach `scarlett-state.txt` to the issue; large models' dumps are too long to
 paste.
 
