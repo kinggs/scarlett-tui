@@ -1,6 +1,7 @@
 ## What and why
 
-<!-- What does this change and why? Link the issue if there is one. -->
+<!-- What does this change and why? Link the issue if there is one.
+     The base branch must be `main`, never `stable` (CONTRIBUTING.md). -->
 
 Closes #
 

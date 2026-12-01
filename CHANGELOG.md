@@ -8,6 +8,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- What making `stable` the default branch changes on GitHub, and the steps
+  of the switch (docs/RELEASING.md); pull requests name `main` as their
+  base, Dependabot targets `main`, and issues are closed when their pull
+  request merges.
 - `make verify-and-fix`, the everyday loop: formats the Rust, then runs only
   the checks the change touches (`scripts/changed.sh`), side by side. And
   `make verify`, the full gate before a pull request: every check and the

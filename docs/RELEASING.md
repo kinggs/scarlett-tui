@@ -42,6 +42,44 @@ while the binary changes only at a release.
 - `stable` only ever fast-forwards, because `omarchy plugin update` refuses
   anything else. Never rebase, reset or force-push it.
 
+### What the default branch changes on GitHub
+
+GitHub ties everyday behaviour to the default branch. Once that is `stable`:
+
+| GitHub's behaviour | What this repository does about it |
+|---|---|
+| A new pull request, in the browser or from `gh pr create`, is aimed at the default branch | Choose `main` (`--base main`). CI fails a pull request into `stable`; changing its base to `main` fixes it. `CONTRIBUTING.md` and the pull request template say so |
+| "Closes #N" closes its issue only when the commit reaches the default branch | Issues are closed when the pull request merges into `main`, by the maintainer or the agent that opened it (Kenny's ruling, 1 December 2026), so the issue list shows what is left to build, not what is left to release |
+| Dependabot opens its pull requests against the default branch | `.github/dependabot.yml` names `target-branch: main` |
+| Issue forms, the pull request template, `SECURITY.md` and the README a visitor sees are read from the default branch | A change to any of them takes effect at the next release. Visitors read install steps that match the published release |
+| A fork or fresh clone checks out the default branch | Branch from `main` (`git switch main`). `stable` is always an ancestor of `main`, so a branch started from `stable` by mistake still merges cleanly |
+| `cargo install --git` and `omarchy plugin add` take the default branch | Both get released code, which is the point |
+
+⚠ The first four rows are GitHub's rules as documented, not yet seen on
+this repository: `stable` does not exist before the first full release.
+
+### The switch
+
+Done once by the maintainer, after `v0.1.0` has created `stable` and before
+the marketplace submission. An agent may prepare and check; the settings
+are the maintainer's.
+
+1. `stable` exists and is at the release tag (the check in
+   [Cutting a release](#cutting-a-release)).
+2. Add the branch ruleset on `stable`
+   ([Repository settings](#repository-settings)).
+3. Make `stable` the default branch (Settings, General, Default branch, or
+   `gh repo edit kinggs/scarlett-tui --default-branch stable`).
+4. Check: `gh repo view kinggs/scarlett-tui --json defaultBranchRef` says
+   `stable`; a fresh `git clone` lands on the release commit; an open pull
+   request still has `main` as its base.
+5. Check Dependabot's next pull request has `main` as its base.
+6. Local clones: `git remote set-head origin --auto` updates
+   `origin/HEAD`. Nothing here reads it: the fast gate compares against
+   `origin/main` by name.
+
+To undo: make `main` the default branch again. Nothing else depends on it.
+
 ## This may change
 
 Following a branch is a stopgap.
@@ -180,16 +218,19 @@ run the dry run by hand.
 
 ### Repository settings
 
-For the maintainer, in GitHub's settings; none of these exist yet:
+For the maintainer, in GitHub's settings. (This list first said "none of
+these exist yet". The tag ruleset, "Release tags: maintainer only", was
+added on 1 December 2026 before `v0.1.0-rc.1`; the other two wait for the
+first full release, which creates `stable`.)
 
 - A tag ruleset on `v*` that lets only the maintainer create, update or
-  delete tags, so the maintainer-only rule is enforced at the push.
+  delete tags, so the maintainer-only rule is enforced at the push. Done.
 - A branch ruleset on `stable`: no force pushes, no deletion, and the
   status check "Pull request targets main, not stable" required. If the
   ruleset restricts updates, GitHub Actions needs to be a bypass actor, or
   the `stable` job cannot move it.
 - `stable` becomes the default branch at the marketplace listing, not
-  before.
+  before: the steps are in [The switch](#the-switch).
 
 ## Cutting a release candidate
 

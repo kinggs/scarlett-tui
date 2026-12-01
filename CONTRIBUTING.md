@@ -10,13 +10,19 @@ tested pull request that follows the rules below gets merged soonest.
 
 1. Open or pick an issue (especially for new Focusrite model quirks or UI
    changes).
-2. Fork the repository and branch from `main`.
+2. Fork the repository and branch from `main`. Once the panel is listed,
+   a fresh clone or fork lands on `stable`, the released code that plugin
+   users follow: run `git switch main` first.
 3. Make small commits with plain-English messages (one intent per commit).
 4. Run `make verify-and-fix` after each edit (it formats the Rust and runs
    the checks your change touches, in seconds), and `make verify` once
    before pushing (every check and the release build). `make help` lists
    the rest; [AGENTS.md](AGENTS.md#when-to-run-which) says when to run which.
-5. Open a pull request with the template filled in.
+5. Open a pull request into `main` with the template filled in. GitHub
+   offers `stable` as the base once it is the default branch; choose `main`
+   (`gh pr create --base main`). CI fails a pull request into `stable`, and
+   changing its base to `main` fixes it
+   ([docs/RELEASING.md](docs/RELEASING.md#the-stable-branch)).
 6. CI must pass. Pull requests are squash-merged.
 
 ## Rules for every change
