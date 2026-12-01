@@ -92,7 +92,7 @@ a glyph, a word, a modifier or a badge.
 | Caution | Yellow `BOLD` + `▲`; badge form `bg Yellow` | `Qt.tint(accent, alpha(urgent, 0.5))` | Unlocked sync, armed 48V, stale picker. |
 | 48V live | Badge ` 48V `: `bg Red`, fg `Reset`-bg, `BOLD`; plus a header badge while any channel is powered | Urgent-filled chip; `Style.selectedStateColor(fg, accent, urgent)`; dot on the bar icon | Two steps to enable, one to disable. |
 | 48V armed | Badge ` ARM 48V? ` (`bg Yellow`) and a countdown | "Click again to enable 48V" for 3 s | Esc or timeout cancels. |
-| Clipping (latched) | Badge `CLIP` (`bg Red`) until `C` | Urgent dot on the meter row and a ring on the bar icon | Panel clears on click. |
+| Clipping (latched) | Badge `CLIP` (`bg Red`) until `C` | Urgent dot on the meter row and a ring on the bar icon | Panel clears on click. Outputs latch at full scale, other meters from −1 dBFS ("Meter zones"). |
 | Muted output | Badge `MUTED` (`bg Red`); level bar becomes DarkGray | `MUTE` button filled urgent; live is a quiet outline | Label is always `MUTE`. |
 | Read-only | `DIM` value + `⊘`; "read-only" hint on focus | `enabled: false`, opacity 0.45, tooltip "Set on device" | Replaces `[RO]`. No emoji. A disabled control gets no hover, so the panel lays a hover-only `Hint` over it for the tooltip. |
 | Unknown value | `?` in Yellow `BOLD` | `—` in the control (`48V —`, `MUTE —`, `INST —`) and a "could not be read" tooltip | Control exists, value unreadable. |
@@ -131,16 +131,35 @@ Both surfaces use the same thresholds.
 |---|---|---|---|
 | Signal | below −6 dBFS | Green | `Commons.Color.accent` |
 | Hot | −6 to −1 dBFS | Yellow | `Qt.tint(accent, alpha(urgent, 0.5))` |
-| Clip | −1 dBFS and above | Red, and latch `CLIP` | `Commons.Color.urgent`, and latch the clip dot |
+| Clip | −1 dBFS and above | Red | `Commons.Color.urgent` |
+
+The zone colours are the same on every meter. The clip latch is not:
+
+| Meter | Latches `CLIP` (TUI) and the clip dot (panel) |
+|---|---|
+| Outputs: Analogue, S/PDIF, ADAT | Only at full scale: the raw value reaches the meter maximum (0 dBFS), so a mix bus overflowed |
+| Capture, mixer inputs, DSP inputs, neutral `Meter NN` rows | From −1 dBFS, as an early warning while gain can still come down |
 
 - The peak-hold tick `│` holds for 1.5 s, then falls.
 - A clip latches until cleared (`C` in the TUI, click in the panel).
+- One rule decides a clip: `meter_clips` in `src/model.rs`, applied by
+  `ClipLatch`. The TUI and the daemon use it; the panel draws the
+  daemon's `clip` flags and computes none itself.
+- **Why outputs differ.** Until 1 December 2026 every meter latched at
+  −1 dBFS. That broke on outputs: mastered music peaks at −0.3 to −0.1 dBFS,
+  so output meters latched during normal playback with nothing clipping.
+  Kenny ruled on 1 December 2026 that output meters latch only at full scale
+  and every other meter keeps −1 dBFS. An output at full scale means a mix
+  bus overflowed; the user can act on an input by turning its gain down.
+- ⚠ That an overflowing output reads exactly the meter maximum is inferred
+  from the meter's range, not yet seen on hardware.
 - The scale row reads −48 −24 −12 −6 −3 0.
 - **Why these numbers.** Hot starts at −6 dBFS, where Focusrite's 3rd Gen
   Gain Halo turns amber
   ([Scarlett 2i2 3rd Gen user guide](https://fael-downloads-prod.focusrite.com/customer/prod/downloads/Scarlett%202i2%203rd%20Gen%20User%20Guide%20V2.pdf):
   green from −24, amber from −6, red at 0 dBFS). The halo goes red only at
-  0 dBFS; the clip latch fires at −1 dBFS on purpose, as an early warning.
+  0 dBFS; on inputs and capture the clip latch fires at −1 dBFS on purpose,
+  as an early warning (outputs: see above).
   Below −24 the halo is dark, but a meter still shows the level, so there is
   no separate zone for it.
 - ⚠ The 4th Gen guides draw a halo scale from −42 to 0 dBFS (steps −42 −36

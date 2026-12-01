@@ -38,6 +38,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `1605`, Linux `7.2.15`).
 
 ### Changed
+- **Clip latch on outputs:** Analogue, S/PDIF and ADAT output meters latch
+  `CLIP` only at full scale (0 dBFS); capture, mixer, DSP and neutral
+  `Meter NN` meters still latch from −1 dBFS. Mastered playback peaks at
+  −0.3 to −0.1 dBFS and latched outputs constantly (Kenny's ruling,
+  1 December 2026). The TUI, the daemon's `clip` flags and so the bar panel
+  share the rule; zone colours are unchanged.
 - **JSON interface:** `firmware` and the values in `firmware_versions` from
   `--json` and `--daemon` are now strings, not numbers (`"1605"`). FCP
   devices (Gen 4 `16i16`, `18i16`, `18i20`) publish a four-part version, which

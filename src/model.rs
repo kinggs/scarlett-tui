@@ -59,6 +59,12 @@ impl RouteGroup {
             Self::Unknown => "Meter",
         }
     }
+
+    /// A meter on an output (analogue, S/PDIF, ADAT). These latch CLIP only
+    /// at full scale (`meter_clips`).
+    pub fn is_output(self) -> bool {
+        matches!(self, Self::AnalogueOut | Self::SpdifOut | Self::AdatOut)
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -647,6 +653,13 @@ impl ScarlettModel {
         };
         fed_by(RouteGroup::PcmCapture).or_else(|| fed_by(RouteGroup::MixerIn))
     }
+
+    /// The route group of meter `index`, or `Unknown` when it has no label.
+    pub fn meter_group(&self, index: usize) -> RouteGroup {
+        self.meter_channels
+            .get(index)
+            .map_or(RouteGroup::Unknown, |m| m.group)
+    }
 }
 
 /// Input states shown beside a meter: 48 V, instrument level, Air.
@@ -694,29 +707,54 @@ fn phantom_covers(name: &str, input: u32) -> bool {
 }
 
 /// Meter zones shared by the TUI and the panel (docs/DESIGN.md "Meter zones").
-/// Levels at or above `HOT_DBFS` are hot (caution); at or above `CLIP_DBFS` they clip.
-/// −6 dBFS is where Focusrite's 3rd Gen Gain Halo turns amber. The halo turns
-/// red only at 0 dBFS; the latch fires 1 dB earlier on purpose.
+/// Levels at or above `HOT_DBFS` are hot (caution); at or above `CLIP_DBFS`
+/// they draw red on every meter. −6 dBFS is where Focusrite's 3rd Gen Gain
+/// Halo turns amber. The halo turns red only at 0 dBFS.
+///
+/// The clip *latch* is `meter_clips`: −1 dBFS on inputs, mixer inputs and
+/// capture (an early warning while gain can still come down), full scale on
+/// outputs. It was −1 dBFS on every meter until Kenny ruled on 1 December
+/// 2026 that output meters latch only at full scale, because mastered music
+/// peaks at −0.3 to −0.1 dBFS and latched them during normal playback.
 pub const HOT_DBFS: f64 = -6.0;
 pub const CLIP_DBFS: f64 = -1.0;
 
-/// Per-channel clip latch: set when a channel reaches `CLIP_DBFS`, held until cleared.
-/// The TUI and the daemon both use it, so the panel and the TUI agree on what clipped.
+/// True when one meter reading clips. An output meter clips only at the meter
+/// maximum (0 dBFS: a mix bus overflowed), compared as raw integers so the
+/// test is exact for both 4095 and 65535 ranges. Every other meter, including
+/// neutral `Meter NN` rows, clips from `CLIP_DBFS`.
+pub fn meter_clips(raw: i64, max: i64, group: RouteGroup) -> bool {
+    if group.is_output() {
+        max > 0 && raw >= max
+    } else {
+        meter_to_dbfs_with_max(raw, max) >= CLIP_DBFS
+    }
+}
+
+/// Per-channel clip latch: set when a channel clips (`meter_clips`), held until
+/// cleared. The TUI and the daemon both use it, so the panel and the
+/// TUI agree on what clipped.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ClipLatch {
     latched: Vec<bool>,
 }
 
 impl ClipLatch {
-    /// Latch any channel at or above the clip threshold. Returns true if a new
-    /// channel latched on this frame.
-    pub fn update(&mut self, dbfs: &[f64]) -> bool {
-        if self.latched.len() != dbfs.len() {
-            self.latched.resize(dbfs.len(), false);
+    /// Latch every channel of one raw meter frame that clips. `group_of` gives
+    /// each channel's route group (`ScarlettModel::meter_group`). Returns true
+    /// if a new channel latched on this frame.
+    pub fn update(
+        &mut self,
+        raw: &[i64],
+        max: i64,
+        group_of: impl Fn(usize) -> RouteGroup,
+    ) -> bool {
+        if self.latched.len() != raw.len() {
+            self.latched.resize(raw.len(), false);
         }
         let mut newly = false;
-        for (slot, &db) in self.latched.iter_mut().zip(dbfs) {
-            if db >= CLIP_DBFS && !*slot {
+        for (i, (slot, &v)) in self.latched.iter_mut().zip(raw).enumerate() {
+            if !*slot && meter_clips(v, max, group_of(i)) {
                 *slot = true;
                 newly = true;
             }
@@ -1316,22 +1354,97 @@ mod tests {
         assert!(super::phantom_covers("Phantom Power Capture Switch", 7));
     }
 
+    /// The raw meter value nearest `db` dBFS on a meter whose maximum is `max`.
+    fn raw_at(db: f64, max: i64) -> i64 {
+        (max as f64 * 10f64.powf(db / 20.0)).round() as i64
+    }
+
     #[test]
     fn clip_latch_holds_until_cleared() {
+        let unknown = |_| RouteGroup::Unknown;
+        let r = |db| raw_at(db, 4095);
         let mut latch = ClipLatch::default();
-        assert!(!latch.update(&[-1.1, -30.0]));
+        assert!(!latch.update(&[r(-1.1), r(-30.0)], 4095, unknown));
         assert!(!latch.any());
-        assert!(latch.update(&[-1.0, -30.0]), "-1 dBFS latches");
+        assert!(
+            latch.update(&[r(-0.9), r(-30.0)], 4095, unknown),
+            "-1 dBFS latches"
+        );
         assert!(latch.get(0) && !latch.get(1));
         // Falling back below the threshold keeps the latch.
-        assert!(!latch.update(&[-40.0, -30.0]));
+        assert!(!latch.update(&[r(-40.0), r(-30.0)], 4095, unknown));
         assert!(latch.get(0));
         latch.clear();
         assert!(!latch.any());
         // A channel-count change resizes without panicking.
-        latch.update(&[0.0, -50.0, -50.0]);
+        latch.update(&[4095, r(-50.0), r(-50.0)], 4095, unknown);
         assert_eq!(latch.as_slice(), &[true, false, false]);
         assert!(!latch.get(7));
+    }
+
+    #[test]
+    fn output_meters_latch_only_at_full_scale() {
+        // Kenny's ruling, 1 December 2026: mastered music peaks at −0.3 to
+        // −0.1 dBFS, so an output latches only when its mix bus overflows.
+        for max in [4095, 65535] {
+            let hot = raw_at(-0.5, max);
+            for out in [
+                RouteGroup::AnalogueOut,
+                RouteGroup::SpdifOut,
+                RouteGroup::AdatOut,
+            ] {
+                assert!(
+                    !meter_clips(hot, max, out),
+                    "{out:?} at -0.5 dBFS, max {max}"
+                );
+                assert!(!meter_clips(raw_at(-0.1, max), max, out));
+                assert!(!meter_clips(max - 1, max, out), "one below full scale");
+                assert!(
+                    meter_clips(max, max, out),
+                    "{out:?} at full scale, max {max}"
+                );
+                assert!(
+                    meter_clips(max + 1, max, out),
+                    "above the range still clips"
+                );
+            }
+            for early in [
+                RouteGroup::PcmCapture,
+                RouteGroup::MixerIn,
+                RouteGroup::DspIn,
+                RouteGroup::Unknown,
+            ] {
+                assert!(
+                    meter_clips(hot, max, early),
+                    "{early:?} at -0.5 dBFS, max {max}"
+                );
+                assert!(!meter_clips(raw_at(-1.1, max), max, early));
+            }
+        }
+        assert!(
+            !meter_clips(0, 0, RouteGroup::AnalogueOut),
+            "no range, no clip"
+        );
+    }
+
+    #[test]
+    fn clip_latch_applies_each_meters_rule() {
+        // model_demo: meters 0–3 are outputs, 4–11 mixer inputs, 12–17 capture.
+        let m = super::fixtures::model_demo();
+        assert_eq!(m.meter_group(0), RouteGroup::AnalogueOut);
+        assert_eq!(m.meter_group(12), RouteGroup::PcmCapture);
+        assert_eq!(m.meter_group(999), RouteGroup::Unknown);
+        let max = m.meter_max;
+        let mut raw = vec![0; m.meter_channels.len()];
+        raw[0] = raw_at(-0.5, max);
+        raw[12] = raw_at(-0.5, max);
+        let mut latch = ClipLatch::default();
+        assert!(latch.update(&raw, max, |i| m.meter_group(i)));
+        assert!(!latch.get(0), "output at -0.5 dBFS does not latch");
+        assert!(latch.get(12), "capture at -0.5 dBFS latches");
+        raw[0] = max;
+        assert!(latch.update(&raw, max, |i| m.meter_group(i)));
+        assert!(latch.get(0), "output at full scale latches");
     }
 
     #[test]

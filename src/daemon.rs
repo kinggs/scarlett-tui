@@ -121,7 +121,8 @@ struct MeterPayload {
     msg_type: &'static str,
     raw: Vec<i64>,
     dbfs: Vec<f64>,
-    /// Per-channel clip latch (≥ −1 dBFS), held until `clip clear`.
+    /// Per-channel clip latch (`model::meter_clips`: full scale on outputs,
+    /// ≥ −1 dBFS on every other meter), held until `clip clear`.
     clip: Vec<bool>,
     clip_any: bool,
 }
@@ -980,11 +981,10 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
             && let Ok(raw) = alsa.read_values(mid, mc.kind, mc.count)
         {
             last_clip_watch = Instant::now();
-            let dbfs: Vec<f64> = raw
-                .iter()
-                .map(|&v| meter_to_dbfs_with_max(v, model.meter_max))
-                .collect();
-            if state.clips.update(&dbfs) && emit_json(&clip_payload(&state.clips)).is_err() {
+            let newly = state
+                .clips
+                .update(&raw, model.meter_max, |i| model.meter_group(i));
+            if newly && emit_json(&clip_payload(&state.clips)).is_err() {
                 return 0;
             }
         }
@@ -1002,7 +1002,9 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
                 .iter()
                 .map(|&v| meter_to_dbfs_with_max(v, model.meter_max))
                 .collect();
-            state.clips.update(&dbfs);
+            state
+                .clips
+                .update(&raw, model.meter_max, |i| model.meter_group(i));
             if emit_json(&MeterPayload {
                 msg_type: "meters",
                 raw,
@@ -1025,7 +1027,7 @@ mod tests {
     #[test]
     fn clip_payload_reports_latched_channels() {
         let mut clips = ClipLatch::default();
-        clips.update(&[-20.0, 0.0]);
+        clips.update(&[400, 4095], 4095, |_| RouteGroup::Unknown);
         let v = serde_json::to_value(clip_payload(&clips)).unwrap();
         assert_eq!(v["type"], "clip");
         assert_eq!(v["clip"], serde_json::json!([false, true]));

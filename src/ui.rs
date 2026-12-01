@@ -698,7 +698,10 @@ impl App {
                 self.meter_peak_time[i] = now;
             }
         }
-        self.clips.update(&dbfs);
+        let model = self.model.as_ref();
+        self.clips.update(&raw, max, |i| {
+            model.map_or(RouteGroup::Unknown, |m| m.meter_group(i))
+        });
         self.meter_raw = raw;
     }
 
@@ -3762,6 +3765,21 @@ mod tests {
         assert!(!app.clips.any());
         let buf = render_to_buffer(&app, 95, 30);
         assert!(!row_text(&buf, 1).contains("CLIP"));
+    }
+
+    #[test]
+    fn output_rows_latch_only_at_full_scale() {
+        // model_4i4: meter 0 is Analogue Output 1, meter 1 is Mixer Input 1.
+        let mut app = App::for_test(Some(model_4i4()));
+        let hot = (4095.0 * 10f64.powf(-0.5 / 20.0)).round() as i64;
+        app.ingest_meters(vec![hot, hot], Instant::now());
+        assert!(!app.clips.get(0), "mastered playback on an output");
+        assert!(app.clips.get(1), "a mixer input keeps the −1 dBFS warning");
+        let buf = render_to_buffer(&app, 95, 30);
+        let screen: String = (0..30).map(|y| row_text(&buf, y)).collect();
+        assert_eq!(screen.matches("CLIP").count(), 2, "header + mixer row");
+        app.ingest_meters(vec![4095, 0], Instant::now());
+        assert!(app.clips.get(0), "full scale on an output latches");
     }
 
     #[test]
