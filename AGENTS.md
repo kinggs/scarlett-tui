@@ -159,12 +159,17 @@ Run `make reload` after any change; nothing reloads by itself.
   on the control interface; where the sandbox blocks it, the report says so
   and still prints. ⚠ Not checked inside a sandbox that restricts it.
 - `pw-link`, `wpctl`, `pw-dump` and `pactl` need the session's PipeWire
-  socket. Where the sandbox exposes it they run inside; where it hides it
-  they fail and must run outside. ⚠ Observed running inside the standard
-  agent sandbox on one machine (1 December 2026, issue #38).
+  socket. Whether a sandbox exposes it varies by agent as well as by
+  machine: where it does they run inside; where it hides it they fail and
+  must run outside. `--json` reports `pipewire_available: false` when
+  `pw-link` fails. ⚠ On one machine on 1 December 2026 they ran inside the
+  standard sandbox of one agent (issue #38) and failed inside another
+  agent's with "Host is down" (issue #46).
 - Correction: this rule first said these commands must always leave the
   sandbox. That came from one earlier session's observation, and a later
-  session on the same machine ran all four inside it.
+  session on the same machine ran all four inside it. A third session, in
+  a different agent, then saw them fail inside: neither observation holds
+  for every agent.
 - Make each command that leaves the sandbox one plain command, with no `&&`
   chains, inline interpreter blobs or environment prefixes, so the approval
   prompt stays readable.
