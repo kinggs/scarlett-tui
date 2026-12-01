@@ -35,7 +35,7 @@ Kenny ruled on these on 27 November 2026. Change them only with a new ruling.
 | 48V | Enabling always takes two steps: arm, then confirm within 3 s. Same in the TUI and the panel. No setting turns this off. Disabling is one step. |
 | Bar mouse | Left-click opens the panel. Right-click (and middle-click) opens the TUI. Scroll does nothing, so a stray scroll never changes a level. The tooltip says so. |
 | Design system | None. Rules live here; the canvas's tokens board is the drawing. |
-| Panel scope (default, unruled) | The panel covers monitoring and common controls. The mix matrix and full routing stay in the TUI. |
+| Panel scope | The panel covers monitoring and common controls. The mix matrix and full routing stay in the TUI. Kenny's ruling, 1 December 2026; until then this row was a default, marked unruled. The README's "Deliberately absent" list is the detail. |
 
 Kenny ruled on these later on 27 November 2026, after the UX, simplicity and
 keys pass. Boards:
