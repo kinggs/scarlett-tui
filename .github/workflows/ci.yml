@@ -63,3 +63,54 @@ jobs:
           XDG_CONFIG_HOME="$STAGE/config" make PREFIX="$STAGE" uninstall
           test ! -e "$STAGE/bin/scarlett-tui"
           rm -rf "$STAGE"
+
+  deny:
+    name: Dependency licences, advisories and sources
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # Reads deny.toml. Advisories come from the RustSec database online.
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
+  msrv:
+    name: Build and test on the minimum Rust version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install ALSA development library
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev
+
+      - name: Install the rust-version from Cargo.toml
+        id: msrv
+        run: |
+          msrv=$(awk -F'"' '/^rust-version[[:space:]]*=/{print $2; exit}' Cargo.toml)
+          rustup toolchain install "$msrv" --profile minimal
+          echo "version=$msrv" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Cargo registry and target
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-msrv-${{ steps.msrv.outputs.version }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-msrv-${{ steps.msrv.outputs.version }}-
+
+      # `+version` overrides rust-toolchain.toml, which names the newer pin.
+      - name: Build and test
+        env:
+          MSRV: ${{ steps.msrv.outputs.version }}
+        run: |
+          cargo "+$MSRV" --version
+          cargo "+$MSRV" build --locked
+          cargo "+$MSRV" test --locked

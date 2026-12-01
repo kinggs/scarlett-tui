@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "author": "Kenny Inggs",
   "license": "MIT",
-  "description": "Focusrite Scarlett hardware controls, live meters, routing overview, and one-click Rust TUI launcher",
+  "description": "Mixer, routing and live meters for Focusrite Scarlett, Clarett and Vocaster interfaces, in the bar.",
   "homepage": "https://github.com/kinggs/scarlett-tui",
   "repository": "https://github.com/kinggs/scarlett-tui",
   "keywords": [
@@ -23,8 +23,8 @@
     "barWidget": "Panel.qml"
   },
   "barWidget": {
-    "displayName": "Scarlett",
-    "description": "Focusrite Scarlett quick controls, live meters, and scarlett-tui launcher",
+    "displayName": "Scarlett TUI",
+    "description": "Quick controls and live meters for Focusrite Scarlett, Clarett and Vocaster interfaces",
     "category": "Audio",
     "allowMultiple": false,
     "defaultSection": "right"

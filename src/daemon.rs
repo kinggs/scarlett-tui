@@ -14,10 +14,22 @@ use std::time::{Duration, Instant};
 const MAX_STDIN_LINE_BYTES: usize = 8192;
 const PW_REFRESH_INTERVAL: Duration = Duration::from_secs(3);
 
+/// The JSON interface's protocol number, sent in every `state` as
+/// `protocol`. It goes up by one with every change a reader could notice:
+/// a field or command added, removed, renamed, or changed in type or meaning
+/// (docs/JSON.md "Version and protocol"). `Panel.qml` names the lowest it
+/// needs in `requiredProtocol`.
+pub(crate) const JSON_PROTOCOL: u32 = 1;
+
+/// The binary's version, sent in every `state` as `version`.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 #[derive(Serialize)]
 struct SnapshotPayload<'a> {
     #[serde(rename = "type")]
     msg_type: &'static str,
+    version: &'static str,
+    protocol: u32,
     connected: bool,
     mixer_available: bool,
     generation: u64,
@@ -585,6 +597,8 @@ fn build_snapshot<'a>(
 
     SnapshotPayload {
         msg_type: "state",
+        version: VERSION,
+        protocol: JSON_PROTOCOL,
         connected: true,
         mixer_available,
         generation,
@@ -642,6 +656,8 @@ fn emit_disconnected(generation: u64) -> io::Result<()> {
 fn disconnected_json(generation: u64) -> serde_json::Value {
     serde_json::json!({
         "type": "state",
+        "version": VERSION,
+        "protocol": JSON_PROTOCOL,
         "connected": false,
         "mixer_available": false,
         "generation": generation,
@@ -1488,6 +1504,39 @@ mod tests {
                 message: "Control #1 not found",
             })
             .unwrap()],
+        );
+    }
+
+    /// Every `state`, connected or not, names the binary and its protocol,
+    /// so a reader can tell an old binary from a broken one.
+    #[test]
+    fn state_names_its_version_and_protocol() {
+        let model = crate::model::fixtures::model_demo();
+        for v in [snapshot_json(&model), disconnected_json(0)] {
+            assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
+            assert_eq!(v["protocol"], JSON_PROTOCOL);
+        }
+    }
+
+    /// docs/JSON.md states the current protocol number, and the panel on
+    /// `main` never needs a protocol this binary does not speak.
+    #[test]
+    fn protocol_is_documented_and_the_panel_can_use_it() {
+        let doc = include_str!("../docs/JSON.md");
+        let stated = format!("The current protocol is **{JSON_PROTOCOL}**.");
+        assert!(doc.contains(&stated), "docs/JSON.md must say {stated:?}");
+        let panel = include_str!("../Panel.qml");
+        let needed: u32 = panel
+            .lines()
+            .find_map(|l| {
+                l.trim()
+                    .strip_prefix("readonly property int requiredProtocol:")
+                    .map(|v| v.trim().parse().expect("requiredProtocol is a number"))
+            })
+            .expect("Panel.qml declares requiredProtocol");
+        assert!(
+            (1..=JSON_PROTOCOL).contains(&needed),
+            "Panel.qml needs protocol {needed}, this binary speaks {JSON_PROTOCOL}"
         );
     }
 

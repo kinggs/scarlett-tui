@@ -12,6 +12,23 @@ Panel {
   ipcTarget: "io.github.kinggs.scarlett-tui"
 
   property bool daemonOnline: false
+  // Version handshake (docs/JSON.md "Version and protocol"). The panel follows
+  // this repository's main branch while the binary comes from a release, so
+  // they can drift. Below requiredProtocol, or with no protocol at all, the
+  // panel shows how to update instead of controls. A src/daemon.rs test fails
+  // if this is above what the binary on the same branch speaks.
+  readonly property int requiredProtocol: 1
+  readonly property string repoUrl: "https://github.com/kinggs/scarlett-tui"
+  // How to get the binary: the one place to change once a release binary
+  // can be downloaded (the README's "Install the binary" says the same).
+  readonly property string installRoute: "See the README at " + repoUrl + ", or run make install in a checkout of it."
+  property bool daemonOutdated: false
+  property string daemonVersion: ""
+  property int daemonProtocol: 0
+  // The running daemon process has written a line. A process that stops
+  // before its first line is checked against PATH (binaryProbe).
+  property bool daemonSpoke: false
+  property bool binaryMissing: false
   property bool connected: false
   property bool mixerAvailable: false
   property int stateGeneration: 0
@@ -54,6 +71,18 @@ Panel {
   readonly property color barFg: bar ? bar.barForeground : Commons.Color.foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
+  readonly property string backendHint: {
+    if (!daemonOnline && binaryMissing)
+      return "Install scarlett-tui: the panel runs it from PATH and cannot find it. " + installRoute
+    if (daemonOnline && daemonOutdated) {
+      var have = daemonVersion !== ""
+        ? "the installed scarlett-tui " + daemonVersion + " speaks protocol " + daemonProtocol
+        : "the installed scarlett-tui is older than the protocol check"
+      return "Update scarlett-tui: this panel needs JSON protocol " + requiredProtocol + ", and " + have + ". " + installRoute
+    }
+    return ""
+  }
+
   readonly property string titleText: {
     if (!daemonOnline) return "Scarlett"
     if (!connected) return "Scarlett"
@@ -62,7 +91,8 @@ Panel {
   }
 
   readonly property string subtitleText: {
-    if (!daemonOnline) return "BACKEND UNAVAILABLE · RESTARTING"
+    if (!daemonOnline) return binaryMissing ? "SCARLETT-TUI NOT FOUND" : "BACKEND UNAVAILABLE · RESTARTING"
+    if (daemonOutdated) return "SCARLETT-TUI TOO OLD · UPDATE IT"
     if (!connected) return "NOT CONNECTED"
     if (!mixerAvailable) return "MIXER UNAVAILABLE · CHECK DRIVER / FCP-SERVER"
     // Status pills: sync · rate · generation. Firmware lives in the tooltip.
@@ -78,7 +108,8 @@ Panel {
   readonly property string firmwareText: (firmware !== null && firmware !== undefined) ? " · FW " + String(firmware) : ""
 
   // Bar button state (docs/DESIGN.md states table, bar-states board).
-  readonly property string barState: !daemonOnline ? "backend"
+  readonly property string barState: !daemonOnline ? (binaryMissing ? "missing" : "backend")
+    : daemonOutdated ? "outdated"
     : !connected ? "disconnected"
     : !mixerAvailable ? "nomixer"
     : "ok"
@@ -105,6 +136,8 @@ Panel {
   readonly property string barTooltip: {
     var mouse = "Left: panel · Right: TUI · Scroll: nothing"
     if (barState === "backend") return "Scarlett backend restarting\n" + mouse
+    if (barState === "missing") return "scarlett-tui not found on PATH\nOpen the panel for how to install it"
+    if (barState === "outdated") return "scarlett-tui is too old for this panel\nOpen the panel for how to update it"
     if (barState === "disconnected") return "No Scarlett connected\nPlug in to restore · " + mouse
     if (barState === "nomixer") return "Scarlett found, no mixer controls\nCheck fcp-server or kernel ≥ 6.7"
     var lines = []
@@ -333,6 +366,7 @@ Panel {
   }
 
   function setControl(numid, value) {
+    if (daemonOutdated) return
     send("set " + numid + " " + Math.round(Number(value)) + " " + root.stateGeneration)
   }
 
@@ -503,6 +537,8 @@ Panel {
     var msg
     try { msg = JSON.parse(line) } catch (e) { return }
     daemonOnline = true
+    daemonSpoke = true
+    binaryMissing = false
     if (msg.type === "error") {
       lastError = String(msg.message || "Control update failed")
       errorTimer.restart()
@@ -517,17 +553,21 @@ Panel {
       }
     } else if (msg.type === "state") {
       var wasConnected = connected
+      daemonProtocol = Number(msg.protocol || 0)
+      daemonVersion = String(msg.version || "")
+      daemonOutdated = daemonProtocol < requiredProtocol
       connected = !!msg.connected
-      mixerAvailable = msg.mixer_available !== false && connected
+      mixerAvailable = msg.mixer_available !== false && connected && !daemonOutdated
       stateGeneration = Number(msg.generation || 0)
       card = msg.card || {}
       firmware = msg.firmware !== undefined ? msg.firmware : null
       syncStatus = String(msg.sync_status || "Disconnected")
       locked = !!msg.locked
       activeRate = msg.active_rate !== undefined ? msg.active_rate : null
-      inputs = msg.inputs || []
-      phantom = msg.phantom || []
-      outputs = msg.outputs || []
+      // An outdated daemon's controls stay out of reach, keys included.
+      inputs = daemonOutdated ? [] : (msg.inputs || [])
+      phantom = daemonOutdated ? [] : (msg.phantom || [])
+      outputs = daemonOutdated ? [] : (msg.outputs || [])
       hasMatrix = !!msg.has_matrix
       matrixSize = String(msg.matrix_size || "")
       pwScarlettLinks = Number(msg.pw_scarlett_links || 0)
@@ -572,26 +612,46 @@ Panel {
     }
     onRunningChanged: {
       if (running) {
+        root.daemonSpoke = false
         root.send("refresh")
         if (root.opened) root.send("meters on")
+      } else {
+        // A command that cannot start (not on PATH) stops here without exited.
+        root.daemonStopped()
       }
     }
-    onExited: {
-      root.daemonOnline = false
-      root.connected = false
-      root.mixerAvailable = false
-      root.stateGeneration = 0
-      root.meterDbfs = []
-      root.clipAny = false
-      root.clipFlags = []
-      root.expandedOutput = -1
-      restartTimer.start()
+    onExited: root.daemonStopped()
+  }
+
+  // Called on exit and on a failed start, possibly both; safe to repeat.
+  function daemonStopped() {
+    if (!daemonSpoke && !binaryProbe.running) binaryProbe.running = true
+    daemonOnline = false
+    daemonOutdated = false
+    connected = false
+    mixerAvailable = false
+    stateGeneration = 0
+    meterDbfs = []
+    clipAny = false
+    clipFlags = []
+    expandedOutput = -1
+    restartTimer.start()
+  }
+
+  // The daemon stopped before writing a line: is the binary on PATH at all?
+  Process {
+    id: binaryProbe
+    command: ["sh", "-c", "command -v scarlett-tui"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.binaryMissing = String(text || "").trim() === ""
     }
   }
 
   Timer {
     id: restartTimer
-    interval: 3000
+    // Keep looking after a missing binary, less often, so installing it is enough.
+    interval: root.binaryMissing ? 10000 : 3000
     onTriggered: daemon.running = true
   }
 
@@ -615,8 +675,8 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     // One glyph; state shown by shape (slash, badge, ring, dot), not only colour.
-    text: (root.barState === "ok" || root.barState === "nomixer") ? "󰓃" : "󰓄"
-    opacity: root.barState === "ok" ? 1.0 : (root.barState === "nomixer" ? 0.55 : 0.45)
+    text: (root.barState === "ok" || root.barState === "nomixer" || root.barState === "outdated") ? "󰓃" : "󰓄"
+    opacity: root.barState === "ok" ? 1.0 : ((root.barState === "nomixer" || root.barState === "outdated") ? 0.55 : 0.45)
     tooltipText: root.barTooltip
     onPressed: function(b) {
       if (b === Qt.RightButton || b === Qt.MiddleButton) root.openTui()
@@ -636,9 +696,9 @@ Panel {
     border.width: Math.max(1, Style.space(1.5))
   }
 
-  // Backend restarting: a faint outline round the (slashed) glyph.
+  // Backend restarting or not installed: a faint outline round the slashed glyph.
   Rectangle {
-    visible: root.barState === "backend"
+    visible: root.barState === "backend" || root.barState === "missing"
     anchors.centerIn: button
     width: Math.min(button.width, button.height) - Style.space(2)
     height: width
@@ -648,11 +708,12 @@ Panel {
     border.width: 1
   }
 
-  // Mixer unavailable: a caution "!" beside the dimmed glyph.
+  // Mixer unavailable or binary too old: a caution "!" beside the dimmed glyph;
+  // binary not installed: a "?" (the tooltip and the panel say which).
   Text {
-    visible: root.barState === "nomixer"
+    visible: root.barState === "nomixer" || root.barState === "outdated" || root.barState === "missing"
     textFormat: Text.PlainText
-    text: "!"
+    text: root.barState === "missing" ? "?" : "!"
     color: root.cautionColor
     font.family: root.fontFamily
     font.pixelSize: Style.font.caption
@@ -798,6 +859,18 @@ Panel {
                 width: parent.width
               }
             }
+          }
+
+          // ---------- Install or update hint (missing or too-old binary) ----------
+          Text {
+            visible: root.backendHint !== ""
+            width: parent.width
+            textFormat: Text.PlainText
+            text: root.backendHint
+            color: root.fg
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.WordWrap
           }
 
           // ---------- Clip alert (latched until cleared) ----------

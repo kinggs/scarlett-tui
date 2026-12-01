@@ -27,7 +27,7 @@ event-driven `--daemon` JSON-lines interface.
 
 | Path | What it holds |
 |---|---|
-| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--report [--keep-name]`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`, `--json-doc`); tests that every `scarlett-tui` command in the brief parses |
+| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--report [--keep-name]`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`, `--json-doc`, `--version`); tests that every `scarlett-tui` command in the brief parses |
 | `docs/AGENT-BRIEF.md` | The hand-written part of what `--agent-brief` prints: the safety and approval rules, the read-only commands, whose problem it is, how to report and contribute. Its marker line in section 4 is replaced by the generated TUI section. Written for an agent helping a user, not for contributors (that is this file) |
 | `src/brief.rs` | Builds the brief: embeds `docs/AGENT-BRIEF.md` and `docs/JSON.md` (`--json-doc`), and generates section 4 (each tab's action keys, filtered with `Action::is_navigation`; the keys only the person presses; common tasks) from `Tab::title` and `KEYMAP`; tests that every tab and each tab's non-navigation keys are there and every task key is bound |
 | `tests/agent_brief.rs` | Runs the real binary as `--agent-brief` and `--json-doc` (no device): exit 0, the brief's text around its generated section, and `docs/JSON.md` byte for byte |
@@ -53,8 +53,10 @@ event-driven `--daemon` JSON-lines interface.
 | `preview.png` | The same picture at the repository root, where the Omarchy plugin marketplace looks for a preview. A copy, never a symlink: `omarchy plugin validate` rejects a folder that contains one. Replace both files together |
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
 | `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
+| `docs/RELEASING.md` | Release decisions, not yet built: the `stable` branch plugin users follow, the release contract, versioning |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
-| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-plugin`, `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean` |
+| `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here |
+| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean` |
 
 ## Invariants — do not break these
 
@@ -81,8 +83,17 @@ event-driven `--daemon` JSON-lines interface.
     `omarchy-agent-prompt`, which always add one (Kenny's ruling, issue #40;
     enforced by `scripts/check-plugin.sh`). The prompt stays a fixed string;
     nothing read from the device goes into it.
-  - Keep `manifest.json` and `Panel.qml` at the repository root so the repo
-    remains valid for the Omarchy Plugin Marketplace.
+  - Keep `manifest.json` and `Panel.qml` at the repository root, and no
+    symlinks anywhere in the repository. `omarchy plugin add <git URL>` and
+    the Omarchy plugin marketplace (`omacom/omarchy-plugin-marketplace`,
+    plugins.omarchy.org) both need one plugin with its manifest at the
+    root, and `omarchy plugin validate` rejects a folder containing a
+    symlink.
+  - `requiredProtocol` in `Panel.qml` is the lowest JSON protocol the panel
+    needs. Raise it in the same pull request that makes the panel use a
+    field or command added under a higher `JSON_PROTOCOL`
+    (`src/daemon.rs`, docs/JSON.md "Version and protocol"); a test fails if
+    it is above the binary's.
 - **ANSI palette colours only in `src/ui.rs`.** Avoid hardcoded RGB hex colours
   in the TUI so it follows whichever terminal theme is active.
 - **DarkGray is decoration only.** Use `Color::DarkGray` for borders, the empty
@@ -94,8 +105,22 @@ event-driven `--daemon` JSON-lines interface.
   word, a modifier or a badge, because yellow and magenta are 2.3:1 in light
   themes. The state table is in [docs/DESIGN.md](docs/DESIGN.md), which wins
   over any drawing.
-- **Stable Rust only.** `rust-toolchain.toml`, `mise.toml` and `rust-version`
-  in `Cargo.toml` must name the same stable version (`make check-toolchain`).
+- **Stable Rust only, one pin and one minimum.** `rust-toolchain.toml` and
+  `mise.toml` name the same stable version, used for development and CI.
+  `rust-version` in `Cargo.toml` is the minimum supported Rust version
+  (MSRV): the lowest version the CI `msrv` job builds and tests on, never
+  newer than the pin (`make check-toolchain` checks both). Raise it only
+  when a dependency or the code needs it, and find the new floor by running
+  `cargo test --locked` on older toolchains through mise
+  (`mise x rust@1.88.0 -- cargo test --locked`).
+  - Correction (Kenny's ruling, 1 December 2026, issue #5): this rule first
+    said all three must name the same version. With `rust-version` at the
+    pin (1.100.0), Cargo refused to build on Debian, whose `rustc` (1.99.1
+    in unstable, 1.85.1 in trixie) was older, and for anyone whose
+    toolchain was a few weeks old. The MSRV found by building was 1.88.0,
+    where `let` chains became stable. `ratatui` and this code both use
+    them: 1.87.0 stops in `ratatui-widgets` (and first stopped in `time`,
+    before `ratatui`'s unused calendar widget was turned off).
 - **Screenshots follow the code.** After any change that alters what the TUI
   draws, run `make screenshots` and commit `design/` in the same pull request.
   `make test` fails when `design/tui-*.svg` are stale, because a README that
@@ -122,8 +147,8 @@ folder):
 |---|---|
 | `mise install` | Install the pinned Rust toolchain once |
 | `make check` | Everything `make test` and `make lint` run, each step once; prints one pass line, or the failing step's output and exits non-zero |
-| `make test` | Check toolchain pin, check plugin & QML safety, run `cargo test --locked` |
-| `make lint` | Check toolchain pin, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
+| `make test` | Check toolchain pin and versions, check plugin & QML safety, run `cargo test --locked` |
+| `make lint` | Check toolchain pin and versions, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |
 | `make build` | Build stripped release binary (`target/release/scarlett-tui`) |
 | `make install` | Install binary to `~/.local/bin/scarlett-tui` and write `Scarlett TUI.desktop` (the only place it is written; it uses Omarchy's floating launcher when that is installed) |
@@ -177,7 +202,8 @@ Run `make reload` after any change; nothing reloads by itself.
 
 ## Pull request flow
 
-1. Branch from `main`. Never commit directly to `main`.
+1. Branch from `main`. Never commit directly to `main`. `stable` (once it
+   exists) is never a pull request target ([docs/RELEASING.md](docs/RELEASING.md)).
 2. Add or update unit tests in `src/model.rs`, `src/pipewire.rs`, or
    `src/daemon.rs` for any parsing, routing, or model change. A model change
    must keep every row of `FIXTURES` in `src/alsa_state.rs` passing; change a

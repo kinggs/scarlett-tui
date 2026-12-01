@@ -2,18 +2,36 @@
 name = "scarlett-tui"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.100.0"
-description = "Terminal mixer, routing matrix and live hardware meters for Focusrite Scarlett interfaces on Linux, with an optional Omarchy bar panel"
+rust-version = "1.88.0"
+description = "Terminal UI mixer for Focusrite Scarlett, Clarett and Vocaster USB audio interfaces on Linux: routing, mix matrix, live meters and a JSON interface."
 license = "MIT"
 repository = "https://github.com/kinggs/scarlett-tui"
 readme = "README.md"
 keywords = ["alsa", "audio", "focusrite", "scarlett", "tui"]
 categories = ["command-line-utilities", "multimedia::audio"]
+# The published crate carries the source and the files it embeds, nothing
+# else: no state-file fixtures, panel, screenshots or CI. Its tests do not
+# build from the tarball; build them from a git checkout or tag.
+include = [
+    "/src/**/*.rs",
+    "/docs/AGENT-BRIEF.md",
+    "/docs/JSON.md",
+    "/Cargo.toml",
+    "/Cargo.lock",
+    "/README.md",
+    "/LICENSE",
+    "/CREDITS.md",
+    "/CHANGELOG.md",
+]
 
 [dependencies]
 crossterm = "0.29"
 libc = "0.2"
-ratatui = "0.30"
+# Not the default features: the calendar widget and the macros are unused.
+# Same binary size; Cargo.lock drops from 189 packages to 94 and the build
+# from 91 crates to 83, which packagers vendor. underline-color stays on
+# through ratatui-crossterm's defaults.
+ratatui = { version = "0.30", default-features = false, features = ["crossterm", "layout-cache"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
