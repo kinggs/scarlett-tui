@@ -364,6 +364,27 @@ mod tests {
         assert_eq!(rec.first(), Some(&"Rec 01"), "{rec:?}");
     }
 
+    /// The sandbox advice (issue #56) names fields docs/JSON.md lists and
+    /// the exit code `--json` really gives for a card it cannot open.
+    #[test]
+    fn sandbox_advice_names_real_fields_and_the_exit_code() {
+        let flat = STATIC.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(flat.contains("`control_open: false`"), "{flat}");
+        assert!(flat.contains("`control_error`"));
+        assert!(flat.contains(&format!(
+            "exits {} with `control_error`",
+            crate::daemon::EXIT_UNOPENED
+        )));
+        assert!(flat.contains("never conclude") || flat.contains("Never conclude"));
+        for field in ["[].control_open ", "control_error ", "[].control_error "] {
+            assert!(JSON_DOC.contains(field), "docs/JSON.md lists {field:?}");
+        }
+        assert!(
+            !flat.contains("needs only `/dev/snd`"),
+            "the old claim is gone"
+        );
+    }
+
     #[test]
     fn wrapping_keeps_every_word_and_the_indent() {
         let long = "word ".repeat(40);
