@@ -36,7 +36,10 @@ Panel {
   readonly property string installRoute: "To do it by hand instead, click Open install page (or press O) for the README at " + repoUrl + "."
   // The link is a button, not rich text: every Text here is PlainText. The
   // address is a fixed string; nothing read from the device goes into it.
+  // After a failed update the link is offered too, because the failure line
+  // then names the by-hand route (docs/DESIGN.md "Update available").
   readonly property bool installLinkOffered: barState === "missing" || barState === "outdated"
+    || (updateAvailable && installState === "failed")
   function openInstallPage() {
     if (!root.installLinkOffered) return
     Quickshell.execDetached(["xdg-open", root.repoUrl + "#install"])
@@ -51,6 +54,10 @@ Panel {
   readonly property int requiredProtocol: svc ? svc.requiredProtocol : 0
   readonly property bool daemonOutdated: !!svc && svc.daemonOutdated
   readonly property string daemonVersion: svc ? svc.daemonVersion : ""
+  // The program is older than this panel (Kenny's ruling, 1 December 2026):
+  // quiet, nothing disabled; the "too old" state wins (Service.qml).
+  readonly property bool updateAvailable: !!svc && svc.updateAvailable
+  readonly property string panelVersion: svc ? svc.panelVersion : ""
   readonly property int daemonProtocol: svc ? svc.daemonProtocol : 0
   readonly property bool connected: !!svc && svc.connected
   readonly property bool mixerAvailable: !!svc && svc.mixerAvailable
@@ -177,7 +184,17 @@ Panel {
     return names.join(", ")
   }
 
-  readonly property string barTooltip: {
+  // Shown as plain text only; neither version goes into a command.
+  readonly property string updateText: "scarlett-tui " + daemonVersion + " is installed; this panel is "
+    + panelVersion + ". Click Update TUI (or press I) to get the fixes."
+
+  // The update line comes first, above whatever the state says.
+  readonly property string barTooltip: updateAvailable
+    ? "Update available: scarlett-tui " + daemonVersion + " is installed, the panel is " + panelVersion
+      + "\nOpen the panel and press I to update\n" + barStateTooltip
+    : barStateTooltip
+
+  readonly property string barStateTooltip: {
     var mouse = "Left: panel · Right: TUI · Scroll: nothing"
     if (barState === "backend") return "Scarlett backend restarting\n" + mouse
     if (barState === "starting") return "Scarlett backend starting\n" + mouse
@@ -274,9 +291,9 @@ Panel {
     ["m", "mute the output under the cursor"],
     ["C", "clear clip latches"],
     !root.tuiOffered ? ["r / I / O", "look again / install / install page"]
-      : root.agentOffered ? ["r / T / A", "refresh / TUI / ask agent"] : ["r / T", "refresh / open the TUI"],
-    ["Esc", "collapse, then close"]
-  ]
+      : root.agentOffered ? ["r / T / A", "refresh / TUI / ask agent"] : ["r / T", "refresh / open the TUI"]
+  ].concat(root.updateAvailable ? [["I", "update scarlett-tui to " + root.panelVersion]] : [],
+    [["Esc", "collapse, then close"]])
 
   // Stereo pairs: neighbours in the same group share one row with two bars.
   readonly property var meterPairs: {
@@ -516,18 +533,22 @@ Panel {
   // on this click only, once at a time for every monitor. "Install TUI"
   // stands where TUI is while scarlett-tui is not installed; "Update TUI"
   // sits beside Open install page while it is too old, and TUI stays.
+  // "Update TUI" also stands in that row while the program is older than
+  // the panel ("update available"), without Open install page.
   readonly property bool installOffered: !!svc && svc.installOffered
-    && (barState === "missing" || barState === "outdated")
+    && (barState === "missing" || barState === "outdated" || updateAvailable)
   readonly property string installState: svc ? svc.installState : ""
   readonly property bool installRunning: installState === "running"
   readonly property string installLabel: installRunning ? "Installing…"
-    : barState === "outdated" ? "Update TUI" : "Install TUI"
+    : (barState === "outdated" || updateAvailable) ? "Update TUI" : "Install TUI"
   // What the install is doing or did, in plain words; empty before a click.
   readonly property string installStatusText: {
     if (!svc || installState === "") return ""
     if (installState === "failed")
       // The by-hand route is already in the hint above; not said twice.
+      // The update state has no hint, so there it is said here.
       return "Could not install: " + svc.installError
+        + (updateAvailable ? " " + installRoute : "")
     var s = svc.installMessage
     if (svc.installNote !== "") s += " " + svc.installNote
     return s
@@ -714,6 +735,22 @@ Panel {
     anchors.rightMargin: Style.space(3)
   }
 
+  // Update available: a small "↑" at the icon's lower right, in the bar's
+  // own foreground (quiet: a shape, not a colour), apart from the "!" and
+  // "?" badges and the 48V dot at the top right.
+  Text {
+    visible: root.updateAvailable
+    textFormat: Text.PlainText
+    text: "↑"
+    color: root.barFg
+    font.family: root.fontFamily
+    font.pixelSize: Style.font.caption
+    font.bold: true
+    anchors.bottom: button.bottom
+    anchors.right: button.right
+    anchors.rightMargin: Style.space(1)
+  }
+
   KeyboardPanel {
     id: panel
     anchorItem: button
@@ -871,10 +908,22 @@ Panel {
             wrapMode: Text.WordWrap
           }
 
+          // Update available: one line; the controls below stay.
+          Text {
+            visible: root.updateAvailable
+            width: parent.width
+            textFormat: Text.PlainText
+            text: "↑ " + root.updateText
+            color: root.fg
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.WordWrap
+          }
+
           // The one-click install's progress, or why it stopped (issue #52).
           // The script's own words, as plain text.
           Text {
-            visible: root.installStatusText !== "" && root.installLinkOffered
+            visible: root.installStatusText !== "" && (root.installLinkOffered || root.updateAvailable)
             width: parent.width
             textFormat: Text.PlainText
             text: root.installStatusText
@@ -888,12 +937,14 @@ Panel {
           // Not installed or too old: the README's install section, in the
           // browser; too old also gets Update TUI (the TUI button stays,
           // because the old binary still runs).
+          // Update available: Update TUI alone, with Open install page only
+          // after a failed update.
           Row {
-            visible: root.installLinkOffered
+            visible: root.installLinkOffered || (root.updateAvailable && root.installOffered)
             spacing: Style.space(6)
 
             Button {
-              visible: root.barState === "outdated" && root.installOffered
+              visible: (root.barState === "outdated" || root.updateAvailable) && root.installOffered
               enabled: !root.installRunning
               text: root.installLabel
               bordered: true
@@ -906,6 +957,7 @@ Panel {
             }
 
             Button {
+              visible: root.installLinkOffered
               text: "Open install page"
               bordered: true
               foreground: root.fg

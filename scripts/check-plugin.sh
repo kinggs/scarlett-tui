@@ -222,6 +222,70 @@ if 'command: ["bash", root.installScript]' not in service:
 print(f"install-binary check ok (HTTPS from {RELEASES}/v{version} only, no sudo)")
 PY
 
+# "Update available" (Kenny's ruling, 1 December 2026): Service.qml compares
+# the program's version with manifest.json's in one pure function. The
+# repository has no QML test runner and adds none; this checks what it can.
+# Always: the manifest version is three numbers, the function and its
+# documented cases are there, and the service reads the manifest's version.
+# When Qt's `qml` tool is installed: the real function, copied out of
+# Service.qml, run on every documented case and on the manifest's version.
+python3 - <<'PY'
+import json, os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+service = Path("Service.qml").read_text(encoding="utf-8")
+version = json.loads(Path("manifest.json").read_text(encoding="utf-8"))["version"]
+if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+    sys.exit(f"manifest.json: version {version!r} is not three numbers such as 0.1.0")
+if "manifest.version" not in service:
+    sys.exit("Service.qml: panelVersion must come from the shell's manifest (manifest.version)")
+
+start = service.find("  function versionNewer(a, b) {")
+if start < 0:
+    sys.exit("Service.qml: function versionNewer(a, b) is missing")
+depth, i = 0, service.index("{", start)
+while True:
+    depth += {"{": 1, "}": -1}.get(service[i], 0)
+    i += 1
+    if depth == 0:
+        break
+func = service[start:i]
+
+cases = re.findall(r"^\s*//\s*case: (versionNewer\(.*\)) === (true|false)\s*$", service, re.M)
+# The cases the comment must keep: numeric parts, a suffix, empty, garbage.
+for needed in ('versionNewer("0.10.0", "0.9.0")', 'versionNewer("0.9.0", "0.10.0")',
+               'versionNewer("0.1.1", "0.1.1-rc.1")', 'versionNewer("0.1.1", "")',
+               'versionNewer("0.1.1", "dev")', 'versionNewer("0.1.0", "0.1.0")'):
+    if needed not in [c for c, _ in cases]:
+        sys.exit(f"Service.qml: the versionNewer comment must list the case {needed}")
+# The panel's own version must parse (newer than 0.0.0 unless it is 0.0.0).
+cases.append((f'versionNewer("{version}", "0.0.0")', "true" if version != "0.0.0" else "false"))
+
+qml_tool = shutil.which("qml6") or shutil.which("qml") or (
+    "/usr/lib/qt6/bin/qml" if os.access("/usr/lib/qt6/bin/qml", os.X_OK) else None)
+if not qml_tool:
+    print(f"version check ok ({len(cases) - 1} documented cases; Qt's qml tool not installed, so not run)")
+    sys.exit(0)
+
+# The qml tool prints nothing from console.* here, so the result is the exit
+# code: 42 when every case holds, otherwise the first failing case's number.
+# Qt.exit does not stop the script, so it is called once, at the end.
+checks = "\n".join(f"    if (fail === 42 && ({c}) !== {e}) fail = {n + 1}" for n, (c, e) in enumerate(cases))
+src = (f"import QtQml\nQtObject {{\n{func}\n  Component.onCompleted: {{\n    var fail = 42\n"
+       f"{checks}\n    Qt.exit(fail)\n  }}\n}}\n")
+with tempfile.TemporaryDirectory() as d:
+    path = Path(d) / "VersionCheck.qml"
+    path.write_text(src, encoding="utf-8")
+    code = subprocess.run([qml_tool, "-platform", "offscreen", str(path)],
+                          capture_output=True, timeout=60).returncode
+if code != 42:
+    if 1 <= code <= len(cases):
+        c, e = cases[code - 1]
+        sys.exit(f"Service.qml: {c} is not {e}")
+    sys.exit(f"Service.qml: versionNewer did not run in {qml_tool} (exit {code})")
+print(f"version check ok ({len(cases)} cases run in {os.path.basename(qml_tool)}, manifest {version} parses)")
+PY
+
 if command -v shellcheck >/dev/null 2>&1 && shellcheck --version >/dev/null 2>&1; then
   shellcheck scripts/*.sh
   echo "shellcheck ok"

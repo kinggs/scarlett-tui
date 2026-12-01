@@ -183,6 +183,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   each step and, on failure, the reason in one sentence and the by-hand
   route. A newer binary already there is left alone. `make check-install`
   plants each refusal with stand-in `curl` and `uname`.
+- **Bar panel: update available** (Kenny's ruling, 1 December 2026): when
+  the program's `version` is older than the panel's own `manifest.json`
+  version, the panel shows a small `↑` on its bar icon, one line naming
+  both versions, and **Update TUI** (or `I`), and everything keeps working.
+  A local comparison only: nothing asks GitHub before the click. A program
+  as new as the panel or newer offers nothing, and the protocol "too old"
+  state still takes precedence. `scripts/check-plugin.sh` runs the
+  comparison's documented cases in Qt's `qml` tool when it is installed.
 - **Bar panel:** the service shows "Starting" again when it starts the
   daemon (a lost line break had left the previous state showing until the
   daemon's first answer).

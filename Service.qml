@@ -12,8 +12,9 @@ import Quickshell.Io
 Item {
   id: root
 
-  // Set by the shell (shell.qml ensureService); unused here, declared so the
-  // shell's "shell" in inst / "manifest" in inst checks find them.
+  // Set by the shell (shell.qml ensureService), declared so the shell's
+  // "shell" in inst / "manifest" in inst checks find them. `manifest` is this
+  // plugin's manifest.json as the shell read it; only its version is used.
   property var shell: null
   property var manifest: null
 
@@ -47,6 +48,52 @@ Item {
 
   property bool daemonOutdated: false
   property string daemonVersion: ""
+
+  // Update available (Kenny's ruling, 1 December 2026, docs/DESIGN.md
+  // "Rulings"): the installed program is older than this panel. A local
+  // check only: the program's `version` from its `state` against this
+  // plugin's own manifest.json version. Nothing leaves the machine and no
+  // timer asks GitHub. Everything keeps working; the panel only offers
+  // Update TUI. The "too old" protocol state takes precedence. The version
+  // strings are shown as plain text and never go into a command.
+  readonly property string panelVersion: (manifest && manifest.version !== undefined)
+    ? String(manifest.version) : ""
+  readonly property bool updateAvailable: status === "running" && !daemonOutdated
+    && versionNewer(panelVersion, daemonVersion)
+
+  // Is version `a` newer than version `b`? Three numbers, compared part by
+  // part as numbers. A pre-release or build suffix (-rc.1, +build) is
+  // ignored: a release candidate's binary says its release's version
+  // (docs/RELEASING.md). Anything else, an empty string included, is never
+  // newer and never older, so nothing is offered. Pure: no state, no I/O.
+  // Cases, one per line (scripts/check-plugin.sh runs them when Qt's `qml`
+  // tool is installed, and checks they are here):
+  //   case: versionNewer("0.1.1", "0.1.0") === true
+  //   case: versionNewer("0.10.0", "0.9.0") === true
+  //   case: versionNewer("1.0.0", "0.99.99") === true
+  //   case: versionNewer("0.1.0", "0.1.0") === false
+  //   case: versionNewer("0.1.0", "0.1.1") === false
+  //   case: versionNewer("0.9.0", "0.10.0") === false
+  //   case: versionNewer("0.1.1", "0.1.1-rc.1") === false
+  //   case: versionNewer("0.1.1-rc.1", "0.1.0") === true
+  //   case: versionNewer("0.1.1", "0.1.0+abc") === true
+  //   case: versionNewer("0.1.1", "") === false
+  //   case: versionNewer("", "0.1.0") === false
+  //   case: versionNewer("0.1.1", "dev") === false
+  //   case: versionNewer("0.1.1", "0.1") === false
+  //   case: versionNewer(undefined, null) === false
+  function versionNewer(a, b) {
+    function parts(v) {
+      var m = String(v === undefined || v === null ? "" : v).trim()
+        .match(/^(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.+-]*)?$/)
+      return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
+    }
+    var x = parts(a), y = parts(b)
+    if (!x || !y) return false
+    for (var i = 0; i < 3; i++)
+      if (x[i] !== y[i]) return x[i] > y[i]
+    return false
+  }
   property int daemonProtocol: 0
   property bool connected: false
   property bool mixerAvailable: false
@@ -85,9 +132,11 @@ Item {
   // or Update TUI is clicked, never at load, and once at a time for every
   // monitor. Its lines are shown as plain text; nothing from them goes into
   // a command. installState: "" (not run), "running", "done", "failed".
+  // Offered while the program is missing, too old, or older than the panel.
   readonly property string installScript: decodeURIComponent(
     String(Qt.resolvedUrl("scripts/install-binary.sh")).replace(/^file:\/\//, ""))
-  readonly property bool installOffered: status === "missing" || (status === "running" && daemonOutdated)
+  readonly property bool installOffered: status === "missing"
+    || (status === "running" && (daemonOutdated || updateAvailable))
   property string installState: ""
   property string installMessage: ""
   property string installError: ""
@@ -267,8 +316,12 @@ Item {
     }
   }
 
+  // A stopped daemon's version is not the next one's: the update state
+  // clears with it, and comes back only if the new daemon is still older.
   function clearDeviceState() {
     daemonOutdated = false
+    daemonVersion = ""
+    daemonProtocol = 0
     connected = false
     controlError = ""
     controlErrorMessage = ""

@@ -61,6 +61,12 @@ Kenny ruled on this on 1 December 2026 (issue #51).
 | Install TUI | While `scarlett-tui` is not installed, an **Install TUI** button (also `I`) stands where **TUI** is in every other state, and the panel's text says to click it and keeps the by-hand route (Kenny's rulings, issue #52). The click runs `scripts/install-binary.sh` through the service: one download of this repository's own release for this machine, a SHA-256 check (and the build attestation when `gh` is logged in), one file in `~/.local/bin`. Nothing downloads before the click. While it runs the button reads **Installing…**, is disabled, and cannot start a second install from any monitor; the step it is on is shown below the text; a failure shows "Could not install:" and the script's one-sentence reason (the by-hand route is already in the text above it; first it was repeated, which Kenny saw in the live panel on 1 December 2026). The existing `PATH` probe starts the daemon when it is done. While the binary is too old, **Update TUI** (also `I`) does the same beside **Open install page**, and **TUI** stays, because the old binary still runs; afterwards the service restarts the daemon on the new one. Update TUI is not a ruling by Kenny: it is offered for the maintainer to keep or drop. |
 | Install link | In the "not installed" and "Update" states an **Open install page** button (also `O`) opens the README's install section with `xdg-open`. It is a button, not a link inside the sentence, because every `Text` in the panel stays `Text.PlainText`; the address is a fixed string. Kenny's request, 1 December 2026. The panel looks for the program every 3 s (first 10 s, which felt slow when Kenny installed it). |
 
+Kenny ruled on this on 1 December 2026.
+
+| Topic | Ruling |
+|---|---|
+| Update available | A local version check, and no network check. The panel compares the program's `version` (from the daemon's `state`) with its own version from `manifest.json`, which the shell hands the service. Nothing leaves the machine and no timer asks GitHub; "nothing downloads without a click" stands. When the program is older than the panel, a quiet "update available" state: a small `↑` on the bar icon, one line in the panel, and **Update TUI** (also `I`). Everything keeps working and nothing is disabled. The "too old" protocol state stays as it is and takes precedence. The click runs the same `scripts/install-binary.sh`, unchanged in what it trusts. When the program is as new as the panel or newer (a package manager can be ahead), nothing is offered. There is no dismiss. Why: the panel is updated by `omarchy plugin update` and the program separately, so a bug-fix release with an unchanged protocol prompted nobody, and a one-click install kept the old program without saying so. |
+
 ## Six rules
 
 1. **Text is foreground.** Readable content uses `Color::Reset`. Secondary
@@ -115,6 +121,7 @@ a glyph, a word, a modifier or a badge.
 | No service (panel only) | — | Slashed glyph, faint outline, `!` badge; "NEEDS THE BUILT-IN BAR" and one line saying so | The widget runs under a replacement bar, which gives third-party widgets no service. ⚠ Read from the shell's code, not seen. |
 | Installing (panel only) | — | The "not installed" or "too old" look; the install button reads **Installing…** and is disabled; the script's current step below the text ("Downloading…", "Checking the SHA-256…", "Checking that it starts…", "Installed…") | Ends in the daemon starting, or in "Could not install:" in the caution colour and bold, with the reason, and the button back. |
 | Binary too old (panel only) | — | Dim glyph and `!` badge; "SCARLETT-TUI TOO OLD · UPDATE IT", one line naming the fix, **Update TUI** and **Open install page**; no controls | The `state` `protocol` is below the panel's `requiredProtocol`, or absent ([JSON.md](JSON.md#version-and-protocol)). |
+| Update available (panel only) | — | Whatever the other state shows, plus a `↑` at the bar icon's lower right in the bar's foreground (a shape, not a colour, apart from the `!` and `?` badges and the 48V dot at the top right); the tooltip's first line says "Update available" with both versions and `I`; one line in the panel, "↑ scarlett-tui X is installed; this panel is Y. Click Update TUI (or press I) to get the fixes.", and **Update TUI**; the `?` key list gains an `I` row. Controls stay. **Open install page** appears only after a failed update, whose line then names the by-hand route | The daemon's `version` is older than `manifest.json`'s: three numbers compared as numbers, a pre-release or build suffix ignored; an empty or unparseable version offers nothing (`versionNewer` in `Service.qml`). Not while "too old". Clears when the restarted daemon reports the panel's version or newer. Kenny's ruling, above. |
 | PipeWire link | Magenta type tag; loopback `⟲ loopback` | Not shown; the PipeWire graph is in the TUI | Software, not stored on the interface. |
 
 ## Glyphs
@@ -272,7 +279,7 @@ Any other key also cancels an armed action, then acts normally.
 | `C` | Clear clip latches |
 | `r` / `T` | Refresh / open the TUI |
 | `A` | Ask the default coding agent (only while the button shows) |
-| `I` / `O` | Install TUI or Update TUI / open the install page (only while `scarlett-tui` is missing or too old) |
+| `I` / `O` | Install TUI or Update TUI (while `scarlett-tui` is missing, too old, or older than the panel) / open the install page (while it is missing or too old, or after a failed update) |
 | `?` | Show or hide the key list in the footer |
 | `Esc` | Collapse, then close |
 
