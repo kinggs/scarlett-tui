@@ -79,6 +79,23 @@ Item {
   // Meters stream only while at least one panel is open, on any monitor.
   property int openPanels: 0
 
+  // One-click install (issue #52): scripts/install-binary.sh in this plugin's
+  // folder downloads this repository's own release for this machine, checks
+  // it and puts it in ~/.local/bin. It runs only when the panel's Install TUI
+  // or Update TUI is clicked, never at load, and once at a time for every
+  // monitor. Its lines are shown as plain text; nothing from them goes into
+  // a command. installState: "" (not run), "running", "done", "failed".
+  readonly property string installScript: decodeURIComponent(
+    String(Qt.resolvedUrl("scripts/install-binary.sh")).replace(/^file:\/\//, ""))
+  readonly property bool installOffered: status === "missing" || (status === "running" && daemonOutdated)
+  property string installState: ""
+  property string installMessage: ""
+  property string installError: ""
+  property string installNote: ""
+  property bool installLaunched: false
+  // An update replaces the binary under a running daemon: start the new one.
+  property bool restartAfterStop: false
+
   // One launch of the process is handled once, although a normal exit
   // reports both runningChanged and exited, and a start that fails (command
   // not on PATH) reports runningChanged with no exited (seen with
@@ -108,6 +125,45 @@ Item {
     recheckTimer.stop()
     failures = 0
     start()
+  }
+
+  function install() {
+    if (installer.running || installLaunched || !installOffered) return
+    installState = "running"
+    installMessage = "Starting the install…"
+    installError = ""
+    installNote = ""
+    installLaunched = true
+    installer.running = true
+  }
+
+  // One line of the script's output, kept short; shown as plain text only.
+  // stdout is progress ("Downloading…", "Checking…", "Installed…") and
+  // notes; stderr is the one-sentence reason it stopped.
+  function installLine(line, isError) {
+    var s = String(line || "").replace(/^install-binary: /, "").trim()
+    if (s === "") return
+    if (s.length > 240) s = s.slice(0, 240) + "…"
+    if (isError) installError = s
+    else if (s.indexOf("Note: ") === 0) installNote = s.slice(6)
+    else installMessage = s
+  }
+
+  // Called on exit and on a start that fails (no bash), possibly both.
+  function installFinished(code) {
+    if (!installLaunched) return
+    installLaunched = false
+    if (code === 0) {
+      installState = "done"
+      if (status === "missing") recheckNow()
+      else if (daemon.running) {
+        restartAfterStop = true
+        daemon.running = false
+      }
+    } else {
+      installState = "failed"
+      if (installError === "") installError = "the install stopped (exit " + code + ")."
+    }
   }
 
   function clearClips() {
@@ -140,7 +196,8 @@ Item {
   }
 
   function start() {
-    if (daemon.running || launched) return    status = "starting"
+    if (daemon.running || launched) return
+    status = "starting"
     spoke = false
     launched = true
     daemon.running = true
@@ -228,6 +285,16 @@ Item {
     launched = false
     stableTimer.stop()
     clearDeviceState()
+    // After an update: start the new binary soon, outside this call (it can
+    // come twice for one exit), and not as a failure.
+    if (restartAfterStop) {
+      restartAfterStop = false
+      failures = 0
+      status = "restarting"
+      restartTimer.interval = 250
+      restartTimer.restart()
+      return
+    }
     // A process that stops before its first line: is the binary on PATH?
     if (!spoke) {
       status = "restarting"
@@ -289,6 +356,32 @@ Item {
       waitForEnd: true
       onStreamFinished: root.probeFinished(String(text || "").trim() !== "")
     }
+  }
+
+  // A fixed command: the script's own path and no arguments, so it installs
+  // the release whose version is this plugin's manifest.json version.
+  Process {
+    id: installer
+    command: ["bash", root.installScript]
+    running: false
+    stdout: SplitParser {
+      onRead: function(data) { root.installLine(data, false) }
+    }
+    stderr: SplitParser {
+      onRead: function(data) { root.installLine(data, true) }
+    }
+    onRunningChanged: if (!running) exitFallback.restart()
+    onExited: function(exitCode) {
+      exitFallback.stop()
+      root.installFinished(exitCode)
+    }
+  }
+
+  // A start that fails (no bash) reports runningChanged with no exited.
+  Timer {
+    id: exitFallback
+    interval: 1000
+    onTriggered: root.installFinished(127)
   }
 
   Timer {

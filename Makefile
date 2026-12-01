@@ -6,7 +6,7 @@ APPDIR      := $(PREFIX)/share/applications
 PLUGIN_ID   := io.github.kinggs.scarlett-tui
 PLUGIN_DIR  := $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/omarchy/plugins/$(PLUGIN_ID)
 
-.PHONY: all build test cargo-test lint check fmt-check clippy check-toolchain check-versions check-plugin check-release screenshots install install-plugin reload watch uninstall clean
+.PHONY: all build test cargo-test lint check fmt-check clippy check-toolchain check-versions check-plugin check-release check-install screenshots install install-plugin reload watch uninstall clean
 
 all: build
 
@@ -46,7 +46,7 @@ check-versions:
 build: check-toolchain
 	cargo build --release --locked
 
-test: check-toolchain check-versions check-plugin cargo-test check-release
+test: check-toolchain check-versions check-plugin check-install cargo-test check-release
 
 cargo-test:
 	cargo test --locked
@@ -68,10 +68,16 @@ check-plugin:
 check-release:
 	@bash scripts/release-test.sh
 
+# The panel's one-click installer: every refusal (bad hash, unknown machine,
+# cut-off download, missing tools, a newer binary in the way), planted one at
+# a time with stand-in curl and uname. No network (scripts/install-binary-test.sh).
+check-install:
+	@bash scripts/install-binary-test.sh
+
 # The one command to run before pushing: every step of `make test` and
 # `make lint`, each shared step once. Quiet on success; on failure it prints
 # the failing step's output (kept in target/make-check.log) and exits 1.
-CHECK_STEPS := check-toolchain check-versions fmt-check clippy check-plugin cargo-test check-release
+CHECK_STEPS := check-toolchain check-versions fmt-check clippy check-plugin check-install cargo-test check-release
 CHECK_LOG   := target/make-check.log
 
 check:

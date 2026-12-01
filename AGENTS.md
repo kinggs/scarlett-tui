@@ -48,7 +48,9 @@ event-driven `--daemon` JSON-lines interface.
 | `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons`: a view of `Service.qml`, read through `bar.shell.serviceFor(...)`, one per monitor |
 | `scripts/reload-panel.sh` | Used by `make reload` and `make install-plugin`: rescans the shell's plugins when only the binary changed, restarts the shell when the QML, manifest or plugin link did |
 | `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent (`omarchy-default-agent`) in a terminal with a fixed prompt and no permission flag; `--agent` for the panel's probe, `--print [AGENT]` for a dry run |
-| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (no permission flag, no `omarchy-agent`, also in its `--print` output), `shellcheck` when installed, and `omarchy plugin validate` |
+| `scripts/install-binary.sh` | The panel's **Install TUI** / **Update TUI** (issue #52), also run by hand: downloads release `v<manifest version>` for `uname -m` from this repository's GitHub releases, checks its SHA-256 against `SHA256SUMS` (and its build attestation when `gh` is logged in), extracts only the binary, checks `--version`, and renames it into `~/.local/bin` in one step. `--print`, `--version`, `--tag` / `SCARLETT_TUI_RELEASE_TAG`, `--bin-dir` / `SCARLETT_TUI_BIN_DIR`, `--force`; exit codes in its header. What it trusts: docs/RELEASING.md "What the one-click install checks" |
+| `scripts/install-binary-test.sh` | `make check-install`: every refusal of `install-binary.sh` (bad hash, unknown machine, cut-off download, missing tools, a newer binary in the way, a link in the archive), with stand-in `curl` and `uname`; no network |
+| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (no permission flag, no `omarchy-agent`, also in its `--print` output), `install-binary.sh` (HTTPS from this repository's releases only, one `curl` with `--proto =https`, no `sudo`, `eval` or piping into a shell; the service's fixed command), `shellcheck` when installed, and `omarchy plugin validate` |
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
@@ -63,7 +65,7 @@ event-driven `--daemon` JSON-lines interface.
 | `scripts/release.sh` | Every decision the release workflow makes: the one version, the tag and its `CHANGELOG.md` section, the tag on `main`, `stable` fast-forward only, the glibc floor and linked libraries, the licence file (`cargo-about`), the archive, `SHA256SUMS` |
 | `scripts/release-test.sh` | Plants each refusal of `release.sh` in a scratch copy (and a scratch git repository) and shows it refused; `make check-release` |
 | `scripts/about.toml`, `scripts/about.hbs` | `cargo-about` configuration and template for `THIRD-PARTY-LICENSES.txt` in each release archive; `accepted` is `deny.toml`'s allow list |
-| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `check-release` (`scripts/release-test.sh`), `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean` |
+| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `check-install`, `check-release` (`scripts/release-test.sh`), `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean` |
 
 ## Invariants — do not break these
 
@@ -99,6 +101,15 @@ event-driven `--daemon` JSON-lines interface.
     without widening what runs unasked
     ([docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md)); adding one would
     need a new ruling from Kenny.
+  - `scripts/install-binary.sh` downloads only on the panel's **Install
+    TUI** / **Update TUI** click, never at load (Kenny's ruling, issue #52);
+    only over HTTPS from `https://github.com/kinggs/scarlett-tui/releases/download/`;
+    installs only after the SHA-256 check passes; writes only
+    `~/.local/bin/scarlett-tui` (or the folder given), by one rename; and
+    never replaces a newer binary, or one that does not say its version,
+    without `--force`, which the panel never passes. The service runs it
+    with no arguments; its output reaches the panel as plain text only.
+    Enforced by `scripts/check-plugin.sh` and `scripts/install-binary-test.sh`.
   - Keep `manifest.json`, `Panel.qml` and `Service.qml` at the repository root, and no
     symlinks anywhere in the repository. `omarchy plugin add <git URL>` and
     the Omarchy plugin marketplace (`omacom/omarchy-plugin-marketplace`,
@@ -163,7 +174,7 @@ folder):
 |---|---|
 | `mise install` | Install the pinned Rust toolchain once |
 | `make check` | Everything `make test` and `make lint` run, each step once; prints one pass line, or the failing step's output and exits non-zero |
-| `make test` | Check toolchain pin and versions, check plugin & QML safety, run `cargo test --locked`, then the release refusals (`make check-release`) |
+| `make test` | Check toolchain pin and versions, check plugin & QML safety, run `cargo test --locked`, then the release refusals (`make check-release`) and the installer's (`make check-install`) |
 | `make check-release` | Every refusal of the release workflow, planted and shown refused (`scripts/release-test.sh`; no network, no device) |
 | `make lint` | Check toolchain pin and versions, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |
