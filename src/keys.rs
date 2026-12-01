@@ -1,5 +1,6 @@
-//! The keymap. One table drives the event loop, the footer hints and the `?`
-//! overlay, so they cannot drift (docs/DESIGN.md "Keymap").
+//! The keymap. One table drives the event loop, the footer hints, the `?`
+//! overlay and the brief's key list (`src/brief.rs`), so they cannot drift
+//! (docs/DESIGN.md "Keymap").
 
 use crossterm::event::KeyCode as K;
 

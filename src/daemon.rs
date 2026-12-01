@@ -38,7 +38,9 @@ struct SnapshotPayload<'a> {
     routes: Vec<RouteSummary>,
     has_matrix: bool,
     matrix_size: String,
+    matrix: MatrixSummary,
     pw_scarlett_links: usize,
+    pipewire_available: bool,
     meter_labels: Vec<MeterLabel>,
 }
 
@@ -106,6 +108,68 @@ struct RouteSummary {
     items: Vec<String>,
     val: Option<i64>,
     rw: bool,
+}
+
+/// The mix matrix as the Matrix tab shows it: one row per mixer input, one
+/// cell per mix, in `mixes` order (docs/JSON.md "matrix").
+#[derive(Serialize)]
+struct MatrixSummary {
+    mixes: Vec<String>,
+    inputs: Vec<MatrixRow>,
+}
+
+#[derive(Serialize)]
+struct MatrixRow {
+    index: u32,
+    source: String,
+    cells: Vec<Option<MatrixCell>>,
+}
+
+#[derive(Serialize)]
+struct MatrixCell {
+    numid: u32,
+    /// Raw value, the one `set` takes: record it to put the level back.
+    value: Option<i64>,
+    db: Option<f64>,
+    muted: bool,
+    rw: bool,
+}
+
+fn matrix_summary(model: &ScarlettModel) -> MatrixSummary {
+    let m = &model.matrix;
+    if m.is_empty() {
+        return MatrixSummary {
+            mixes: Vec::new(),
+            inputs: Vec::new(),
+        };
+    }
+    let inputs = m
+        .inputs
+        .iter()
+        .map(|&index| MatrixRow {
+            index,
+            source: model.mixer_input_source(index).to_string(),
+            cells: m
+                .mixes
+                .iter()
+                .map(|&mix| {
+                    let numid = *m.cells.get(&(mix, index))?;
+                    let c = model.controls.get(&numid)?;
+                    Some(MatrixCell {
+                        numid,
+                        value: c.opt_val(),
+                        db: c.current_db().map(|db| (db * 100.0).round() / 100.0),
+                        muted: c.opt_val().is_some_and(|v| v <= c.min),
+                        rw: c.is_editable(),
+                    })
+                })
+                .collect(),
+        })
+        .collect();
+    MatrixSummary {
+        mixes: m.mixes.iter().map(|c| c.to_string()).collect(),
+        inputs,
+    }
 }
 
 #[derive(Serialize)]
@@ -212,7 +276,9 @@ impl LineAccumulator {
 
 struct PwShared {
     card: Option<CardEntry>,
-    count: usize,
+    /// Scarlett links from the last `pw-link` run; `None` when it was
+    /// missing, failed or timed out, or has not answered yet.
+    count: Option<usize>,
     dirty: bool,
     trigger: bool,
     stop: bool,
@@ -230,7 +296,7 @@ impl PwMonitor {
         let shared = Arc::new((
             Mutex::new(PwShared {
                 card: None,
-                count: 0,
+                count: None,
                 dirty: false,
                 trigger: false,
                 stop: false,
@@ -257,10 +323,8 @@ impl PwMonitor {
                 };
 
                 let new_count = match card {
-                    Some(ref c) => pipewire::list_links_for_card(Some(c))
-                        .map(|ls| ls.iter().filter(|l| l.is_scarlett).count())
-                        .unwrap_or(0),
-                    None => 0,
+                    Some(ref c) => scarlett_link_count(c),
+                    None => None,
                 };
 
                 let (lock, _) = &*worker_shared;
@@ -292,7 +356,7 @@ impl PwMonitor {
         cv.notify_one();
     }
 
-    fn count(&self) -> usize {
+    fn count(&self) -> Option<usize> {
         let (lock, _) = &*self.shared;
         lock.lock().unwrap_or_else(|e| e.into_inner()).count
     }
@@ -352,10 +416,18 @@ fn toggle_from(model: &ScarlettModel, numid: u32, label: &str) -> Option<ToggleS
     })
 }
 
+/// PipeWire links to `card`, or `None` when `pw-link` is missing, fails or
+/// times out: "unreachable" is not "no links".
+fn scarlett_link_count(card: &CardEntry) -> Option<usize> {
+    pipewire::list_links_for_card(Some(card))
+        .ok()
+        .map(|ls| ls.iter().filter(|l| l.is_scarlett).count())
+}
+
 fn build_snapshot<'a>(
     model: &'a ScarlettModel,
     generation: u64,
-    pw_scarlett_links: usize,
+    pw_links: Option<usize>,
 ) -> SnapshotPayload<'a> {
     let inputs = model
         .inputs
@@ -534,7 +606,9 @@ fn build_snapshot<'a>(
         } else {
             format!("{}×{}", model.matrix.mixes.len(), model.matrix.inputs.len())
         },
-        pw_scarlett_links,
+        matrix: matrix_summary(model),
+        pw_scarlett_links: pw_links.unwrap_or(0),
+        pipewire_available: pw_links.is_some(),
         meter_labels,
     }
 }
@@ -543,7 +617,7 @@ fn build_snapshot<'a>(
 /// the crate (`alsa_state` builds one for every vendored state file).
 #[cfg(test)]
 pub(crate) fn snapshot_json(model: &ScarlettModel) -> serde_json::Value {
-    serde_json::to_value(build_snapshot(model, 1, 0)).expect("snapshot serialises")
+    serde_json::to_value(build_snapshot(model, 1, Some(0))).expect("snapshot serialises")
 }
 
 fn emit_json<T: Serialize>(val: &T) -> io::Result<()> {
@@ -579,7 +653,9 @@ fn disconnected_json(generation: u64) -> serde_json::Value {
         "routes": [],
         "has_matrix": false,
         "matrix_size": "",
+        "matrix": {"mixes": [], "inputs": []},
         "pw_scarlett_links": 0,
+        "pipewire_available": false,
         "meter_labels": []
     })
 }
@@ -619,9 +695,7 @@ pub fn snapshot_document(card_override: Option<u32>) -> (i32, Option<CardEntry>,
     let Some((_alsa, model)) = open_model(card_override) else {
         return (1, None, disconnected_json(0).to_string());
     };
-    let pw_count = pipewire::list_links_for_card(Some(&model.card))
-        .map(|ls| ls.iter().filter(|l| l.is_scarlett).count())
-        .unwrap_or(0);
+    let pw_count = scarlett_link_count(&model.card);
     let line = serde_json::to_string(&build_snapshot(&model, 1, pw_count)).unwrap_or_else(|e| {
         serde_json::json!({"type": "error", "message": e.to_string()}).to_string()
     });
@@ -1476,7 +1550,7 @@ mod tests {
         assert_eq!(ch[12]["clipped"], true);
         assert_eq!(ch[2]["peak_dbfs"], -96.0, "silence");
         // The same label as the snapshot's meter_labels.
-        let snap = serde_json::to_value(build_snapshot(&model, 1, 0)).unwrap();
+        let snap = serde_json::to_value(build_snapshot(&model, 1, Some(0))).unwrap();
         assert_eq!(ch[5]["label"], snap["meter_labels"][5]["label"]);
     }
 
@@ -1499,7 +1573,7 @@ mod tests {
     #[test]
     fn snapshot_names_each_inputs_meter() {
         let model = crate::model::fixtures::model_demo();
-        let v = serde_json::to_value(build_snapshot(&model, 1, 0)).unwrap();
+        let v = serde_json::to_value(build_snapshot(&model, 1, Some(0))).unwrap();
         let inputs = v["inputs"].as_array().unwrap();
         assert_eq!(inputs[0]["label"], "Input 1");
         assert_eq!(inputs[0]["meter"], 12, "Input 1 → PC capture 1's meter");
@@ -1554,5 +1628,79 @@ mod tests {
         assert_eq!(parse_command("set 22 11 bogus"), DaemonCmd::Unknown);
         assert_eq!(parse_command(" clip clear "), DaemonCmd::ClipClear);
         assert_eq!(parse_command("clip"), DaemonCmd::Unknown);
+    }
+
+    /// The matrix export follows the model: every mix and mixer input in
+    /// order, each cell's numid from the model, never a hardcoded count.
+    #[test]
+    fn matrix_export_matches_the_model() {
+        let mut models = vec![crate::model::fixtures::model_demo()];
+        models.extend(
+            crate::alsa_state::FIXTURES
+                .iter()
+                .map(crate::alsa_state::fixture_model),
+        );
+        for model in &models {
+            let v = snapshot_json(model);
+            let mx = &v["matrix"];
+            let mixes = mx["mixes"].as_array().unwrap();
+            let rows = mx["inputs"].as_array().unwrap();
+            let name = &model.card.name;
+            assert_eq!(mixes.len(), model.matrix.mixes.len(), "{name}");
+            assert_eq!(rows.len(), model.matrix.inputs.len(), "{name}");
+            for (row, &input) in rows.iter().zip(&model.matrix.inputs) {
+                assert_eq!(row["index"], input);
+                assert_eq!(row["source"], model.mixer_input_source(input));
+                let cells = row["cells"].as_array().unwrap();
+                assert_eq!(cells.len(), mixes.len(), "{name} In {input}");
+                for (cell, &mix) in cells.iter().zip(&model.matrix.mixes) {
+                    match model.matrix.cells.get(&(mix, input)) {
+                        Some(&numid) => assert_eq!(cell["numid"], numid),
+                        None => assert!(cell.is_null()),
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn matrix_export_of_the_demo() {
+        let model = crate::model::fixtures::model_demo();
+        let v = snapshot_json(&model);
+        let mx = &v["matrix"];
+        assert_eq!(
+            mx["mixes"],
+            serde_json::json!(["A", "B", "C", "D", "E", "F"])
+        );
+        let in1 = &mx["inputs"][0];
+        assert_eq!(in1["index"], 1);
+        assert_eq!(in1["source"], "Analogue 1");
+        assert_eq!(in1["cells"][0]["db"], 0.0);
+        assert_eq!(in1["cells"][0]["muted"], false);
+        assert_eq!(in1["cells"][0]["rw"], true);
+        assert_eq!(in1["cells"][2]["db"], 3.0, "Mix C boosts the instrument");
+        assert_eq!(in1["cells"][4]["muted"], true, "Mix E is silent");
+        assert_eq!(mx["inputs"][6]["source"], "Off");
+        // The numid is the one `set` and `amixer cset` take.
+        let numid = in1["cells"][1]["numid"].as_u64().unwrap() as u32;
+        assert_eq!(
+            model.controls[&numid].name,
+            "Mix B Input 01 Playback Volume"
+        );
+    }
+
+    /// `pw-link` missing, failing or timing out is not "no links".
+    #[test]
+    fn pipewire_unreachable_is_not_zero_links() {
+        let model = crate::model::fixtures::model_demo();
+        let down = serde_json::to_value(build_snapshot(&model, 1, None)).unwrap();
+        assert_eq!(down["pipewire_available"], false);
+        assert_eq!(down["pw_scarlett_links"], 0, "still an integer");
+        let none = serde_json::to_value(build_snapshot(&model, 1, Some(0))).unwrap();
+        assert_eq!(none["pipewire_available"], true);
+        assert_eq!(none["pw_scarlett_links"], 0);
+        let six = serde_json::to_value(build_snapshot(&model, 1, Some(6))).unwrap();
+        assert_eq!(six["pw_scarlett_links"], 6);
+        assert_eq!(disconnected_json(1)["pipewire_available"], false);
     }
 }

@@ -186,8 +186,8 @@ audible a moment earlier).
 
 ## Keymap
 
-One keymap table drives the event loop, the footer hints and the `?` overlay,
-so they cannot drift. The footer has two rows: transient status and selection
+One keymap table drives the event loop, the footer hints, the `?` overlay
+and the key list `--agent-brief` prints, so they cannot drift. The footer has two rows: transient status and selection
 context on row 1; the active tab's hints on row 2, ending in `? help` and
 `q quit`. Tab, rescan and card keys are in the overlay only: the tab bar
 already shows the numbers. Block titles hold names only, never hints.
@@ -283,7 +283,12 @@ as one "activate", so in the panel Enter also toggles and arms 48V.
   them. An output's mute sits on its volume row. 48V has its own section.
   Read-only controls show `⊘`.
 - **Matrix:** the legend (`·` off, unity, boost, unrouted mix) is in the help
-  overlay, not on the tab.
+  overlay, not on the tab. The levels of an `off` input row, and of a mix
+  that feeds no output (header `—`), are secondary (`Reset + DIM`): they
+  send nothing anywhere, and a bright `0.0` there made a disconnected input
+  look live at unity (issue #46). The row's `off` and the header's `—` carry
+  the state; the dim only quiets it. `·` stays decoration, `?` stays
+  Caution, and the cursor cell is never dimmed.
 - **Help overlay About block:** model, USB, firmware, card, then
   `Agent  scarlett-tui --agent-brief`, so a person can hand the command to a
   coding agent. Labels are secondary (`Reset + DIM`), values `Reset`.

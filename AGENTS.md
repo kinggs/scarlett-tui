@@ -27,9 +27,10 @@ event-driven `--daemon` JSON-lines interface.
 
 | Path | What it holds |
 |---|---|
-| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`); tests that every `scarlett-tui` command in the brief parses |
-| `docs/AGENT-BRIEF.md` | What `--agent-brief` prints, embedded with `include_str!`: the safety rule, the read-only commands, whose problem it is, how to report and contribute. Written for an agent helping a user, not for contributors (that is this file) |
-| `tests/agent_brief.rs` | Runs the real binary as `--agent-brief` (no device) and checks exit 0 and the brief on stdout |
+| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--report [--keep-name]`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`, `--json-doc`); tests that every `scarlett-tui` command in the brief parses |
+| `docs/AGENT-BRIEF.md` | The hand-written part of what `--agent-brief` prints: the safety and approval rules, the read-only commands, whose problem it is, how to report and contribute. Its marker line in section 4 is replaced by the generated TUI section. Written for an agent helping a user, not for contributors (that is this file) |
+| `src/brief.rs` | Builds the brief: embeds `docs/AGENT-BRIEF.md` and `docs/JSON.md` (`--json-doc`), and generates section 4 (tabs, every key, the keys only the person presses, common tasks) from `Tab::title` and `KEYMAP`; tests that every tab and scope is there and every task key is bound |
+| `tests/agent_brief.rs` | Runs the real binary as `--agent-brief` and `--json-doc` (no device): exit 0, the brief's text around its generated section, and `docs/JSON.md` byte for byte |
 | `src/alsa_ctl.rs` | Safe `libasound` (`snd_ctl_*`) FFI, `/proc/asound` Focusrite discovery (`1235:*`), `/proc/asound/cardN/stream0` rate reader, USB PID generation table |
 | `src/model.rs` | Dynamic model builder (inputs, outputs, routes, `Mix A..Z` matrix, `scarlett2_ports` level-meter order, dB conversions) |
 | `src/pipewire.rs` | Read-only `pw-link -l -I` parser, `pw-link -d` disconnect helper, and read-only `pw-dump` parser for the card's profile, sink volume and connected streams' volumes (fixture: `tests/fixtures/pw-dump/`) |
@@ -38,12 +39,10 @@ event-driven `--daemon` JSON-lines interface.
 | `src/report.rs` | `--report [--keep-name]`: the plain-text bug report, `alsactl store` under a timeout, and the `Name` blanking |
 | `src/ui.rs` | 5-tab Ratatui TUI using standard ANSI terminal colours |
 | `src/keys.rs` | The keymap: one `KEYMAP` table of scope, key and action drives the event loop, the footer hints and the `?` overlay, so they cannot drift |
-| `src/alsa_state.rs` | Test-only `alsactl store` reader and the `FIXTURES` table that builds every supported model, its `--json` snapshot and each TUI tab offline |
-| `tests/fixtures/alsa-state/` | Verbatim state dumps of real devices from `alsa-scarlett-gui`; data, see its README before adding one |
+| `src/alsa_state.rs` | Test-only `alsactl store` parser (state file → `Vec<AlsaControl>`) and the `FIXTURES` expectation table that builds every supported model, its `--json` snapshot and every TUI tab offline |
+| `tests/fixtures/alsa-state/` | 20 verbatim `alsactl store` dumps of real devices from `alsa-scarlett-gui` `demo/`. Data, never edited: its README records the upstream commit, their status and what each multi-block file holds; read it before adding one |
 | `tests/daemon_stdio.rs` | Spawns the real binary as `--daemon --card 999` (no device needed) and checks the disconnected snapshot, a `refresh` split across pipe writes, a stale `set` rejected with an `error`, and exit 0 on stdin EOF; that its event log records those, that `--json` and `SCARLETT_TUI_LOG=off` write none, and `--report` without a card |
 | `src/screenshot_svg.rs` | Test-only SVG painter for the README screenshots; the only file with RGB colours |
-| `src/alsa_state.rs` | Test-only `alsactl store` parser (state file → `Vec<AlsaControl>`) and the `FIXTURES` expectation table that builds every model, its `--json` snapshot and every TUI tab offline |
-| `tests/fixtures/alsa-state/` | 20 verbatim `alsactl store` dumps of real devices from `alsa-scarlett-gui` `demo/`; its README records the upstream commit, their status and what each multi-block file holds. Never edit them |
 | `manifest.json` | Omarchy plugin manifest (`id: io.github.kinggs.scarlett-tui`) at repo root for marketplace compatibility |
 | `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons` |
 | `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent (`omarchy-default-agent`) in a terminal with a fixed prompt and no permission flag; `--agent` for the panel's probe, `--print [AGENT]` for a dry run |
@@ -160,12 +159,17 @@ Run `make reload` after any change; nothing reloads by itself.
   on the control interface; where the sandbox blocks it, the report says so
   and still prints. ⚠ Not checked inside a sandbox that restricts it.
 - `pw-link`, `wpctl`, `pw-dump` and `pactl` need the session's PipeWire
-  socket. Where the sandbox exposes it they run inside; where it hides it
-  they fail and must run outside. ⚠ Observed running inside the standard
-  agent sandbox on one machine (1 December 2026, issue #38).
+  socket. Whether a sandbox exposes it varies by agent as well as by
+  machine: where it does they run inside; where it hides it they fail and
+  must run outside. `--json` reports `pipewire_available: false` when
+  `pw-link` fails. ⚠ On one machine on 1 December 2026 they ran inside the
+  standard sandbox of one agent (issue #38) and failed inside another
+  agent's with "Host is down" (issue #46).
 - Correction: this rule first said these commands must always leave the
   sandbox. That came from one earlier session's observation, and a later
-  session on the same machine ran all four inside it.
+  session on the same machine ran all four inside it. A third session, in
+  a different agent, then saw them fail inside: neither observation holds
+  for every agent.
 - Make each command that leaves the sandbox one plain command, with no `&&`
   chains, inline interpreter blobs or environment prefixes, so the approval
   prompt stays readable.

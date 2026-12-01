@@ -601,6 +601,7 @@ mod tests {
                 "playback_running",
                 "capture_running",
                 "pw_scarlett_links",
+                "pipewire_available",
             ] {
                 o.remove(k);
             }

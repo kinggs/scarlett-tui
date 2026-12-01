@@ -23,6 +23,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     software loopbacks, with disconnect support.
 - Event-driven `--json` and `--daemon` JSON-lines modes backed by `libasound`
   `snd_ctl_*` FFI and `poll()`.
+- JSON interface additions to `state` (additive; no field renamed):
+  `matrix` (each mix, each mixer input with its source, and per cell
+  `numid`, raw `value`, `db`, `muted`, `rw`), and `pipewire_available`, false when
+  `pw-link` is missing, fails or times out, so 0 links no longer hides an
+  unreachable PipeWire (issue #46).
 - `--meters [SECS]`: one command that reads the meters once, or at 20 Hz
   for `SECS` seconds (up to 3600), prints one JSON document of each
   channel's peak raw value, peak dBFS and clip latch, and exits. Control
@@ -46,6 +51,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   ask before each write, never enable 48V, raise a level or unmute by
   itself; whose problem it is; how to report a bug and contribute a fix. The
   `?` overlay names it in its About block. Plain Linux, no device needed.
+  Its TUI section (tabs, every key, the keys only the person presses, and
+  common tasks) is built at run time from the keymap and the tab titles,
+  so it names what is on screen. One yes covers one stated action with all
+  its writes; the agent names the keys that undo it, prefers a mute to an
+  unroute, and may undo its own change (issue #46).
+- `--json-doc`: prints `docs/JSON.md`, embedded at build time, so an agent
+  needs no network to read the fields.
 - Bar panel **Ask agent** button (`A`), Omarchy only: starts the default
   coding agent in a terminal with a fixed prompt to run `--agent-brief`,
   under the person's own permission settings, never Omarchy's unattended
