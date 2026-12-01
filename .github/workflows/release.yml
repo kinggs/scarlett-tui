@@ -120,7 +120,7 @@ jobs:
       - name: Install cargo-about
         run: |
           name="cargo-about-$ABOUT_VERSION-x86_64-unknown-linux-musl"
-          curl -fsSL -o about.tgz "https://github.com/EmbarkStudios/cargo-about/releases/download/$ABOUT_VERSION/$name.tar.gz"
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o about.tgz "https://github.com/EmbarkStudios/cargo-about/releases/download/$ABOUT_VERSION/$name.tar.gz"
           echo "$ABOUT_SHA256  about.tgz" | sha256sum -c
           mkdir -p "$RUNNER_TEMP/bin"
           tar -xzf about.tgz -C "$RUNNER_TEMP/bin" --strip-components=1 "$name/cargo-about"
@@ -175,7 +175,7 @@ jobs:
 
       - name: Install Rust (from rust-toolchain.toml)
         run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          curl --proto '=https' --tlsv1.2 -sSf --retry 5 --retry-delay 5 --retry-all-errors https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           "$HOME/.cargo/bin/rustup" toolchain install
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 

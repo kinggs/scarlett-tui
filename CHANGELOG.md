@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-03
+
 ### Added
 - Standalone 5-tab Rust + Ratatui TUI (`scarlett-tui`):
   - Live 12-bit hardware `Level Meter` view with peak hold and dBFS readouts
@@ -125,7 +127,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   pre-release; a release fast-forwards the `stable` branch plugin users
   will follow. Pull requests that touch release files get a dry run that
   publishes nothing. `make check-release` shows every refusal; CI fails a
-  pull request into `stable`. ⚠ Not yet run on GitHub.
+  pull request into `stable`. ⚠ Dry runs pass on GitHub; attesting and
+  publishing are first proven by `v0.1.0-rc.1`.
 - **Found but cannot be opened** (JSON protocol 2, issue #56): a card in
   `/proc/asound` whose control device does not open, as in a sandbox that
   hides `/dev/snd`, is no longer reported like no card at all. `--json`,
@@ -146,8 +149,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Antigravity's and Copilot's other approval and sandbox flags, with an
   allow-list that is empty; adding to it needs a ruling from Kenny
   (issue #56).
-
-### Changed
 - **Clip latch on outputs:** Analogue, S/PDIF and ADAT output meters latch
   `CLIP` only at full scale (0 dBFS); capture, mixer, DSP and neutral
   `Meter NN` meters still latch from −1 dBFS. Mastered playback peaks at
@@ -159,3 +160,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   devices (Gen 4 `16i16`, `18i16`, `18i20`) publish a four-part version, which
   now shows in full (`2.0.2464.0`) instead of "FW 2". Scripts that read
   `firmware` as a number must parse the string.
+
+[Unreleased]: https://github.com/kinggs/scarlett-tui/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/kinggs/scarlett-tui/releases/tag/v0.1.0
