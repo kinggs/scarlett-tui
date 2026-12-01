@@ -243,7 +243,7 @@ flowchart LR
   pw --> tui
   pw --> daemon
   daemon <-->|"stdin/stdout JSON-lines"| plugin
-  plugin -. "T / right-click\nomarchy-launch-or-focus-tui" .-> tui
+  plugin -. "T / right-click\nomarchy-launch-or-focus" .-> tui
 ```
 
 ## Requirements
@@ -281,7 +281,7 @@ make install      # release build -> ~/.local/bin/scarlett-tui, plus a desktop e
 
 `make install` also writes `Scarlett TUI.desktop`: a plain `Terminal=true`
 entry, or Omarchy's floating terminal window where
-`omarchy-launch-or-focus-tui` exists. `PREFIX=/some/dir` installs elsewhere.
+`omarchy-launch-or-focus` exists. `PREFIX=/some/dir` installs elsewhere.
 
 To update, run `git pull` and `make install` again in the same checkout.
 `scarlett-tui --version` prints the installed version.
@@ -314,7 +314,7 @@ source pickers, and the full TUI one key away.
 ### Requirements for the panel
 
 - **The Omarchy 4 shell.** The panel imports Omarchy's `qs.Ui` and
-  `qs.Commons`, and opens the TUI with `omarchy-launch-or-focus-tui`.
+  `qs.Commons`, and opens the TUI with `omarchy-launch-or-focus`.
 - **`scarlett-tui` on the shell's `PATH`.** The panel runs
   `scarlett-tui --daemon` and nothing else. The panel's **Install TUI**
   button ([below](#install-the-binary-from-the-panel)) or `make install`

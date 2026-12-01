@@ -38,8 +38,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The desktop entry on Omarchy finds its own window: it opens a floating
   `TUI.float` window titled `io.github.kinggs.scarlett-tui` and focuses it
   by that title, so another program launched as `TUI.float` no longer takes
-  its launcher (issue #60). ⚠ The bar panel's **Open TUI** still launches
-  by the shared id until `Panel.qml` follows.
+  its launcher (issue #60). The bar panel's **TUI** button and `T` use the
+  same launcher.
 - `--agent-brief` tells an agent contributing a fix to run
   `make verify-and-fix` after each edit and `make verify` before the pull
   request, in place of `make check` and `make build`.
