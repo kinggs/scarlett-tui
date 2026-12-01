@@ -144,12 +144,38 @@ On Omarchy only:
   style of Omarchy's built-in `omarchy.audio` panel — one block per channel
   with live meters while open, input chips, a two-step `48V` switch, output
   mutes and source pickers, and `T` or right-click to open `scarlett-tui` in
-  Omarchy's floating terminal window.
+  Omarchy's floating terminal window. **Ask agent** starts your default
+  coding agent ([Ask an agent](#ask-an-agent)).
 
 ### What this does not do (yet)
 
 - **No preset save/load yet** inside the TUI (`alsactl store` / `restore` works alongside it).
 - **No PipeWire sample-rate / quantum switching** (intentionally focused on the hardware interface and routing visibility; PipeWire clock stays under PipeWire/WirePlumber).
+
+## Ask an agent
+
+A coding agent can help set up an interface or find out why it is silent.
+Tell it to run `scarlett-tui --agent-brief` and follow it. The brief, in
+[docs/AGENT-BRIEF.md](docs/AGENT-BRIEF.md), tells the agent to:
+
+- read controls, meters and PipeWire freely, and ask before each change;
+- never enable 48V, raise an output level or unmute by itself, but tell you
+  which key to press;
+- fix a machine setup problem locally, and report only a `scarlett-tui` bug,
+  showing you the draft and filing it only after you say yes.
+
+The brief is instructions, not enforcement. Your agent's own permission
+prompts are the first brake.
+
+On Omarchy, the bar panel's **Ask agent** button (or `A`) starts Omarchy's
+default agent in a terminal with that prompt. It starts the agent with your
+own permission settings, not Omarchy's unattended mode: the button adds no
+"do not stop to ask" flag, so the agent asks before it acts as you have set
+it to. The button is hidden while no default agent is set
+(`omarchy default agent <name>`). Claude Code, Codex and Antigravity get the
+prompt directly; any other agent opens with the prompt on the clipboard to
+paste. ⚠ Not yet started for real from the button for any agent; the commands
+are checked by a dry run only.
 
 ## What it is not
 
@@ -306,6 +332,7 @@ scarlett-tui --list [--json]      # List detected Focusrite USB cards (a JSON ar
 scarlett-tui --json [--card N]    # Print current state snapshot as JSON
 scarlett-tui --daemon [--card N]  # Event-driven JSON-lines daemon (used by Panel.qml)
 scarlett-tui --meters [SECS] [--card N]  # Meter peaks as JSON: one read, or 20 Hz for SECS (max 3600)
+scarlett-tui --agent-brief        # Print the brief for a coding agent (docs/AGENT-BRIEF.md)
 ```
 
 The JSON fields, daemon commands and exit codes are in

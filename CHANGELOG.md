@@ -30,6 +30,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `--list --json` (either order): the detected cards as one JSON array, in
   the snapshot's `card` form; `[]` when none are found. `--list` alone still
   prints text.
+- `--agent-brief`: prints a brief for a coding agent helping with the
+  interface (`docs/AGENT-BRIEF.md`, embedded at build time): read freely,
+  ask before each write, never enable 48V, raise a level or unmute by
+  itself; whose problem it is; how to report a bug and contribute a fix. The
+  `?` overlay names it in its About block. Plain Linux, no device needed.
+- Bar panel **Ask agent** button (`A`), Omarchy only: starts the default
+  coding agent in a terminal with a fixed prompt to run `--agent-brief`,
+  under the person's own permission settings, never Omarchy's unattended
+  mode. Hidden while no default agent is set. ⚠ Not yet started for real.
 - Root-level Omarchy bar plugin (`io.github.kinggs.scarlett-tui`, `manifest.json`
   and `Panel.qml`) inspired by `omarchy.audio`, with live meters while open,
   quick input/48V/routing controls, and floating `TUI.float` launcher (`T` /
