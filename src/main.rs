@@ -329,8 +329,8 @@ mod tests {
             "`alsactl --file scarlett-state.txt store N`",
             "`~/.local/state/scarlett-tui/scarlett-tui.log`",
             "`gh issue create --template bug.yml`",
-            "`make check`",
-            "`make build`",
+            "`make verify-and-fix`",
+            "`make verify`",
             "https://github.com/kinggs/scarlett-tui",
         ] {
             assert!(agent_brief().contains(text), "brief is missing {text:?}");
@@ -380,7 +380,7 @@ mod tests {
     #[test]
     fn agent_brief_make_targets_and_files_exist() {
         let makefile = include_str!("../Makefile");
-        for target in ["check", "build"] {
+        for target in ["verify-and-fix", "verify", "check", "build"] {
             assert!(
                 makefile
                     .lines()

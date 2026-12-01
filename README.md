@@ -633,11 +633,16 @@ Review the file before you post it.
 ## Build, test, and lint
 
 ```sh
-make check   # everything make test and make lint run, each step once
-make test    # toolchain and version checks, plugin & QML UI-safety check, cargo test (builds every model from tests/fixtures/alsa-state)
-make lint    # cargo fmt --check, cargo clippy -D warnings, plugin check
-make build   # release binary (target/release/scarlett-tui)
+make verify-and-fix  # after every edit: cargo fmt, then only the checks the change touches (seconds)
+make verify          # before a pull request: every check and the release build, side by side (also: make check)
+make help            # every target, one line each
 ```
+
+`make test` (toolchain and version checks, the plugin & QML UI-safety
+check, `cargo test`, which builds every model from
+`tests/fixtures/alsa-state`), `make lint` (`cargo fmt --check`, Clippy with
+warnings denied, the plugin check) and `make build` (the release binary,
+`target/release/scarlett-tui`) still run their parts alone.
 
 The tests need a git checkout or a release's source tarball. The published
 crate carries only the source and the files it embeds, not the state-file

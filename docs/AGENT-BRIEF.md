@@ -102,6 +102,7 @@ a key that does the wrong thing, a control the device has that
 
 1. Fork https://github.com/kinggs/scarlett-tui, branch from `main`, and
    follow `AGENTS.md` and `CONTRIBUTING.md`; they apply to agents too.
-2. Run `make check` and `make build`; both must pass.
+2. Run `make verify-and-fix` after each edit and `make verify` (every
+   check and the release build) before the pull request; it must pass.
 3. Show the person the diff. Open the pull request only after a yes, its
    template filled in and anything not tried on hardware marked ⚠.
