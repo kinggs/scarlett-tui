@@ -97,8 +97,12 @@ pub struct MeterChannel {
 pub struct ScarlettModel {
     pub card: CardEntry,
     pub stream: StreamRateInfo,
-    pub firmware: Option<i64>,
-    pub firmware_versions: Vec<(String, i64)>,
+    /// Firmware version as text. `scarlett2` publishes one integer (`1605`);
+    /// FCP publishes four (`2, 0, 2464, 0`), shown dotted as `2.0.2464.0`.
+    /// It was an `i64` holding only the first value, which made every FCP
+    /// device read "FW 2" (found by the state-file tests, issue #36).
+    pub firmware: Option<String>,
+    pub firmware_versions: Vec<(String, String)>,
     pub sync_status: String,
     pub controls: BTreeMap<u32, AlsaControl>,
     pub inputs: Vec<InputChannel>,
@@ -141,14 +145,20 @@ impl ScarlettModel {
             if (name == "Firmware Version" || name.ends_with(" Firmware Version"))
                 && ctrl.kind == ControlKind::Int
             {
-                if let Some(v) = ctrl.opt_val() {
-                    firmware_versions.push((ctrl.name.clone(), v));
+                if ctrl.value_valid && !ctrl.values.is_empty() {
+                    let v = ctrl
+                        .values
+                        .iter()
+                        .map(|p| p.to_string())
+                        .collect::<Vec<_>>()
+                        .join(".");
                     if name == "Firmware Version"
                         || (firmware.is_none() && name == "App Firmware Version")
                         || firmware.is_none()
                     {
-                        firmware = Some(v);
+                        firmware = Some(v.clone());
                     }
+                    firmware_versions.push((ctrl.name.clone(), v));
                 }
                 continue;
             }
@@ -1043,7 +1053,7 @@ mod tests {
             meter,
         ];
         let model = ScarlettModel::build(card, StreamRateInfo::default(), list);
-        assert_eq!(model.firmware, Some(2304));
+        assert_eq!(model.firmware.as_deref(), Some("2304"));
         assert_eq!(model.firmware_versions.len(), 2);
         assert_eq!(model.routes.len(), 5);
         assert_eq!(model.outputs.len(), 1);

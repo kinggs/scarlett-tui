@@ -69,39 +69,46 @@ thanking him through
 
 ## Status and hardware support
 
-Controls, routing tables, mix matrix dimensions, and level-meter mappings are
-discovered dynamically from `libasound` (`snd_ctl_*`), and were audited against
-control naming from the mainline Linux `7.2` `scarlett2`/`fcp` driver across
-Gen 2, Gen 3, Gen 4, Clarett+, and Vocaster models. However, **only the
-maintainer's own Scarlett 4i4 (3rd Gen) has been verified on physical
-hardware**.
+`scarlett-tui` discovers controls, routing, the mix matrix and level meters
+from `libasound` (`snd_ctl_*`) at run time; no model is hardcoded. Each model
+sits in one of three tiers:
+
+- **Verified by the maintainer on hardware:** every tab used on a real device.
+- **Reported working:** a named tester ran it on their device and said it
+  worked.
+- **Built offline from a state file** ⚠: the tests build the model, the
+  `--json` snapshot and every TUI tab from a real device's `alsactl store`
+  dump ([tests/fixtures/alsa-state](tests/fixtures/alsa-state/README.md)).
+  That checks control names and counts, not the hardware.
+
+On `scarlett2` models the meters need no hardware check: the driver puts them
+in routing order before userspace reads them (Geoffrey Bennett, by email,
+November 2026). Writes need none either: a write to a control the driver
+marks writable works on every model, and one that fails is a driver bug.
 
 | Model family | Linux driver | Status |
 |---|---|---|
-| **Scarlett 4i4 (3rd Gen)** (`1235:8212`, fw `1605`) | `scarlett2` | **Verified on physical hardware** — all 5 tabs, live 18-channel meters, 6×8 matrix, Omarchy bar plugin |
-| **Scarlett Gen 2** (`6i6`, `18i8`, `18i20`) | `scarlett2` | ⚠ Control names audited; not yet verified on physical hardware |
-| **Scarlett Gen 3** (`Solo`, `2i2`, `8i6`, `18i8`, `18i20`) | `scarlett2` | ⚠ Control names audited (`Direct Monitor` / matrix); not yet verified on physical hardware |
-| **Scarlett Gen 4** (`Solo`, `2i2`, `4i4`) | `scarlett2` | ⚠ Digital `Gain`, 3-state `Air` enum, `Clip Safe`, `Link`, `PCM Input`, `Direct Monitor` covered by unit tests; not yet verified on physical hardware |
-| **Scarlett Gen 4 large** (`16i16`, `18i16`, `18i20`) | `fcp` | ⚠ Short FCP routing names (`Analogue 1`, `Mixer 1`, `Analogue 1 Playback Volume`, scrolling matrix) covered by unit tests; not yet verified on physical hardware |
-| **Clarett USB / Clarett+ / Vocaster** | `scarlett2` | ⚠ Control names audited (`1235:*`); not yet verified on physical hardware |
+| **Scarlett 4i4 (3rd Gen)** (`1235:8212`, fw `1605`) | `scarlett2` | **Verified by the maintainer on hardware**: all 5 tabs, live 18-channel meters, 6×8 matrix, Omarchy bar panel |
+| **Scarlett 18i8 (2nd Gen)** (`1235:8204`) | `scarlett2` | **Reported working** by Geoffrey Bennett, November 2026: a brief test, scope not detailed. Also built offline from a state file |
+| **Scarlett Gen 2** (`6i6`, `18i20`) | `scarlett2` | ⚠ Built offline from a state file |
+| **Scarlett Gen 3** (`Solo`, `2i2`, `8i6`, `18i8`, `18i20`) | `scarlett2` | ⚠ Built offline from a state file |
+| **Scarlett Gen 4** (`Solo`, `2i2`, `4i4`) | `scarlett2` | ⚠ Built offline from a state file |
+| **Scarlett Gen 4 large** (`16i16`, `18i16`, `18i20`) | `fcp` + `fcp-server` | ⚠ Built offline from a state file. Meter order is unconfirmed, so meters keep neutral `Meter NN` labels. |
+| **Clarett+** (`2Pre`, `4Pre`, `8Pre`) | `scarlett2` | ⚠ Built offline from a state file |
+| **Vocaster** (`One`, `Two`) | `scarlett2` | ⚠ Built offline from a state file |
+| **Clarett USB** (`2Pre`, `4Pre`, `8Pre`) | `scarlett2` | ⚠ Control names audited against the driver; no state file |
 | **Scarlett Gen 1** (`6i6`, `8i6`, `18i6`, `18i8`, `18i20`) | `mixer_scarlett` | **Not supported** — uses an older, different ALSA control schema (`Master 1L`, `Matrix 01`) |
 
-### Call to action: help verify your Focusrite model (humans & agents)
+### Call to action: try it on your Focusrite model (humans & agents)
 
-I only own a Scarlett 4i4 (3rd Gen), so every `⚠` row above needs real-hardware
-testing. If you (or your coding agent) have another Scarlett, Clarett, or
-Vocaster plugged into Linux, follow the two-minute, read-only, privacy-safe
-playbook in **[docs/HARDWARE-TESTING.md](docs/HARDWARE-TESTING.md)**:
-
-```sh
-scarlett-tui --list
-scarlett-tui --json    # diagnostic snapshot (omits dedicated serial/path fields; review before posting)
-```
+The maintainer owns only a Scarlett 4i4 (3rd Gen). If you (or your coding
+agent) have another Scarlett, Clarett or Vocaster on Linux, try `scarlett-tui`
+on it and say what happened. The read-only, privacy-safe playbook is
+**[docs/HARDWARE-TESTING.md](docs/HARDWARE-TESTING.md)**.
 
 Open a [Device support](https://github.com/kinggs/scarlett-tui/issues/new?template=device-support.yml)
-issue with the JSON output and what worked, or send a PR adding a unit test for
-your model in `src/model.rs`. **Agents are first-class testers here** — point
-your agent at `AGENTS.md` and `docs/HARDWARE-TESTING.md`.
+issue with what you tried and what happened. **Agents are first-class testers
+here** — point your agent at `AGENTS.md` and `docs/HARDWARE-TESTING.md`.
 
 ### What this does today
 
@@ -138,7 +145,6 @@ On Omarchy only:
 
 ### What this does not do (yet)
 
-- **No firmware flashing** (use Geoffrey Bennett's [`scarlett2`](https://github.com/geoffreybennett/scarlett2) CLI for that).
 - **No preset save/load yet** inside the TUI (`alsactl store` / `restore` works alongside it).
 - **No PipeWire sample-rate / quantum switching** (intentionally focused on the hardware interface and routing visibility; PipeWire clock stays under PipeWire/WirePlumber).
 
@@ -147,6 +153,10 @@ On Omarchy only:
 - **Not affiliated with or endorsed by Focusrite Audio Engineering Ltd.**
   Focusrite, Scarlett, Clarett, and Vocaster are trademarks of Focusrite Audio
   Engineering Ltd., used here only to identify supported hardware.
+- **No firmware flashing.** Firmware flashing is a feature `scarlett-tui`
+  chooses not to implement. One model's firmware flashed onto another will
+  almost certainly brick it. To update firmware, use Geoffrey Bennett's
+  [`scarlett2`](https://github.com/geoffreybennett/scarlett2) tool.
 - **No proprietary firmware, drivers, or assets** are included in this repository.
 - **No privilege escalation:** `scarlett-tui` never runs `sudo` or `pkexec`,
   never installs system packages, and never writes under `/etc` or
@@ -297,7 +307,7 @@ scarlett-tui --daemon [--card N]  # Event-driven JSON-lines daemon (used by Pane
 ## Build, test, and lint
 
 ```sh
-make test    # toolchain pin check, plugin & QML UI-safety check, cargo test
+make test    # toolchain pin check, plugin & QML UI-safety check, cargo test (builds every model from tests/fixtures/alsa-state)
 make lint    # cargo fmt --check, cargo clippy -D warnings, plugin check
 make build   # release binary (target/release/scarlett-tui)
 ```

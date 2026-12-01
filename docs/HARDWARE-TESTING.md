@@ -1,96 +1,103 @@
 # Hardware Testing Playbook (Agent-First)
 
-This document is written so either a person or a coding agent can verify
-`scarlett-tui` against any Focusrite Scarlett, Clarett, or Vocaster interface in
-under two minutes, without modifying system audio configuration.
+Try `scarlett-tui` on your interface, then say what happened. A person or a
+coding agent can do this for any Focusrite Scarlett, Clarett or Vocaster in a
+few minutes, without changing system audio configuration.
+
+The tests already build every supported model offline from real `alsactl
+store` dumps ([tests/fixtures/alsa-state](../tests/fixtures/alsa-state/README.md)).
+What they cannot know is how the program feels on a real device. That is what
+a report adds.
 
 ## Safety guarantees
 
-- Read-only discovery (`--list` and `--json`) opens only the ALSA control
-  interface (`snd_ctl_open("hw:N")`), never PCM streams. It cannot disrupt
-  PipeWire or JACK playback.
-- `scarlett-tui --json` is a diagnostic snapshot: it omits dedicated serial
-  number and local filesystem path fields, but it does include ALSA card IDs,
-  device names, and enum strings. **Review the JSON before posting publicly**
-  and scrub anything you do not want to share.
+- `scarlett-tui` opens only the ALSA control interface
+  (`snd_ctl_open("hw:N")`), never PCM streams. It cannot disrupt PipeWire or
+  JACK playback.
 - Never run `sudo` or `pkexec`. Never paste raw `/proc/asound` or `lsusb -v`
   serial lines into issues or pull requests.
-- For **Scarlett Gen 4 `16i16` / `18i16` / `18i20`**, ensure `fcp-server` is
-  running before testing so ALSA mixer controls are exposed.
+- For **Scarlett Gen 4 `16i16` / `18i16` / `18i20`**, start `fcp-server`
+  before testing so ALSA mixer controls exist.
 
-## Step 1 — Run the read-only verification commands
+## Step 1 — Try it
 
 ```sh
-# 1. Confirm the kernel driver exposed Focusrite mixer controls
-scarlett-tui --list
-
-# 2. Capture the structured diagnostic snapshot (review before sharing)
-scarlett-tui --json > /tmp/scarlett-snapshot.json
-
-# 3. Verify the JSON parses and inspect detected counts
-python3 - <<'PY'
-import json
-d = json.load(open("/tmp/scarlett-snapshot.json"))
-assert d.get("connected") is True, "No Focusrite card detected"
-print("Card:      ", d.get("card"))
-print("Mixer OK:  ", d.get("mixer_available"))
-print("Firmware:  ", d.get("firmware"), "Versions:", d.get("firmware_versions", []))
-print("Sync/Rate: ", d.get("sync_status"), d.get("active_rate"))
-print("Inputs:    ", len(d.get("inputs", [])), [(i["label"], i.get("gain_db")) for i in d.get("inputs", [])])
-print("Phantom:   ", [p["label"] for p in d.get("phantom", [])])
-print("Outputs:   ", len(d.get("outputs", [])), [o["label"] for o in d.get("outputs", [])])
-print("Routes:    ", len(d.get("routes", [])))
-print("Matrix:    ", d.get("matrix_size") or "none")
-print("Meters:    ", len(d.get("meter_labels", [])))
-PY
-
-# 4. Capture read-only ALSA control names, types, counts, and ranges
-CARD=$(scarlett-tui --list | awk '{print $2; exit}')
-amixer -c "$CARD" contents | grep -E '^(numid=|  ; type=)'
+scarlett-tui --list    # is the card found, with the right generation?
+scarlett-tui           # then use it
 ```
 
-## Step 2 — Check what is verified vs. missing
+Go through the five tabs and use what your model has. Note anything that is
+missing, wrong, confusing or broken:
 
-Compare the `amixer` control metadata against `/tmp/scarlett-snapshot.json`:
+1. **Overview:** do the meters move when audio plays or you speak into an
+   input, and does each row name the right source?
+2. **I/O:** do `Line/Inst`, `Air`, `Pad`, `Gain`, `48V`, output volumes and
+   mutes change the hardware, and does pressing a front-panel button update
+   the TUI?
+3. **Routing:** can you route a source to an output and hear it?
+4. **Matrix:** do mix levels change what you hear?
+5. **PipeWire:** are the Scarlett's links shown?
 
-1. **Card & generation:** Does `card.generation` match your hardware generation,
-   and is `mixer_available` true?
-2. **Inputs (`inputs` & `phantom`):** Are all `Line In N` controls (`Gain`,
-   `Level`, `Air`, `Pad`, `Safe`, `Autogain`, `Link`, `Phantom Power`) present?
-3. **Outputs (`outputs`):** Are all analogue / speaker / headphone outputs
-   present and labelled sensibly?
-4. **Routing (`routes`):** Do all `Analogue`, `S/PDIF`, `ADAT`, `Mixer`, `DSP`,
-   and `PCM Capture` enums appear?
-5. **Mix matrix (`matrix_size`):** If your model has `Mix A..Z`, does the
-   dimension match?
-6. **Meters (`meter_labels`):** Does `len(meter_labels)` match `Level Meter`
-   count, and do bars move on Tab 1 when audio plays or you speak into an input?
-7. **Interactive write test (opt-in only, human-supervised):** Only if the user
-   explicitly opts in, toggle one safe control (e.g. `Air` or `Inst`) in
-   `scarlett-tui` and confirm the physical front-panel LED changes in sync (and
-   toggling the physical button updates the TUI immediately).
+Writes need no per-model check: a write to a control the driver marks
+writable works on every model, and one that fails is a driver bug
+(Geoffrey Bennett, by email, November 2026). Report such a failure anyway, so
+it can be passed on.
 
-## Step 3 — Report results or submit a fixture PR
+## Step 2 — Say what happened
 
-- **Report a verified model or a gap:** Open a
-  [Device support](https://github.com/kinggs/scarlett-tui/issues/new?template=device-support.yml)
-  issue (or via `gh issue create --template device-support.yml`) with a reviewed
-  excerpt of `/tmp/scarlett-snapshot.json` and what worked / did not.
-- **Add a regression test directly (agent-friendly PR):**
-  1. Add a unit test in `src/model.rs` synthesizing your model's ALSA control
-     names, types, and ranges (do **not** copy GPL `.state` files from other
-     projects).
-  2. Update the hardware support table in `README.md` (only remove `⚠` for
-     behaviour verified on physical hardware).
-  3. Run `make test` and `make lint`.
-  4. Open a PR using `.github/PULL_REQUEST_TEMPLATE.md`.
+Open a
+[Device support](https://github.com/kinggs/scarlett-tui/issues/new?template=device-support.yml)
+issue (or `gh issue create --template device-support.yml`) with the model,
+kernel and firmware, and what you tried and what happened. A short report is
+useful; "it worked" from a named tester moves a model to *Reported working*
+in the README.
+
+## Step 3 — For a bug, attach a state dump
+
+An `alsactl store` dump lets the maintainer load your device's exact state
+and reproduce the bug. It holds every control's name, type, range and value:
+
+```sh
+CARD=$(scarlett-tui --list | awk '{print $2; exit}')
+alsactl --file scarlett-state.txt store "$CARD"
+```
+
+Attach `scarlett-state.txt` to the issue; large models' dumps are too long to
+paste.
+
+**Review it before posting.** The large Gen 4 interfaces store a user-set
+device name in a `Name` control (hex-encoded), which may include part of the
+serial number. Remove that control if you do not want to share it.
+
+`scarlett-tui --json` is optional extra detail. It omits serial numbers and
+local paths, but includes ALSA card IDs, device names and enum strings, so
+review it too.
+
+## Adding a model to the offline tests
+
+To add a model that has no state file yet:
+
+1. Put its `alsactl store` dump in `tests/fixtures/alsa-state/` and describe
+   it in that folder's README.
+2. Add a row for each of its card blocks to `FIXTURES` in
+   `src/alsa_state.rs`. Derive the expected counts from the dump and the
+   kernel's port tables, never from the program's output.
+3. Run `make test` and `make lint`, then open a pull request using
+   `.github/PULL_REQUEST_TEMPLATE.md`.
+
+Only a report from someone running the model changes its README tier.
 
 ## Notes for coding agents
 
-- Do not assume a model works from its USB ID alone. Distinguish **control-name
-  audited** (checked against documented kernel `scarlett2`/`fcp` naming) from
-  **hardware-verified** (tested live on physical hardware with write readback).
+- Keep the tiers apart. **Built offline from a state file** means the tests
+  pass on a real device's dump. **Reported working** means a named tester ran
+  the program on the device. **Verified by the maintainer on hardware** means
+  the maintainer did. Mark anything below the top tier with `⚠`.
+- Meter order is settled for `scarlett2` models: the driver puts meters in
+  routing order before userspace reads them. The FCP models (Gen 4 `16i16`,
+  `18i16`, `18i20`) are not covered by that, so their meters keep neutral
+  `Meter NN` labels ⚠.
 - **Scarlett Gen 1** (`mixer_scarlett.c`, USB `1235:8002/8004/800c/8012/8014`)
-  uses a completely different ALSA control schema (`Master 1L ...`,
-  `Matrix 01 Input ...`) and is currently out of scope unless a contributor
-  adds a dedicated Gen 1 mapper.
+  uses a different ALSA control schema (`Master 1L ...`,
+  `Matrix 01 Input ...`) and is out of scope unless a contributor adds a
+  dedicated Gen 1 mapper.

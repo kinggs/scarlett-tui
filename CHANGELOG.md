@@ -27,5 +27,19 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   and `Panel.qml`) inspired by `omarchy.audio`, with live meters while open,
   quick input/48V/routing controls, and floating `TUI.float` launcher (`T` /
   right-click).
+- Offline tests for every supported model: 20 `alsactl store` dumps of real
+  devices from `alsa-scarlett-gui` build each model, its `--json` snapshot
+  and every TUI tab, checked against counts derived from the kernel's port
+  tables.
+- README support tiers: verified by the maintainer, reported working by a
+  named tester (Scarlett 18i8 2nd Gen, Geoffrey Bennett), and built offline
+  from a state file ⚠.
 - Hardware-verified on Focusrite Scarlett 4i4 (3rd Gen) (`1235:8212`, firmware
   `1605`, Linux `7.2.15`).
+
+### Changed
+- **JSON interface:** `firmware` and the values in `firmware_versions` from
+  `--json` and `--daemon` are now strings, not numbers (`"1605"`). FCP
+  devices (Gen 4 `16i16`, `18i16`, `18i20`) publish a four-part version, which
+  now shows in full (`2.0.2464.0`) instead of "FW 2". Scripts that read
+  `firmware` as a number must parse the string.

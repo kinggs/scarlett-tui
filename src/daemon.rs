@@ -23,9 +23,9 @@ struct SnapshotPayload<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     card: Option<&'a CardEntry>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    firmware: Option<i64>,
+    firmware: Option<&'a str>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    firmware_versions: &'a [(String, i64)],
+    firmware_versions: &'a [(String, String)],
     sync_status: String,
     locked: bool,
     active_rate: Option<u32>,
@@ -512,7 +512,7 @@ fn build_snapshot<'a>(
         mixer_available,
         generation,
         card: Some(&model.card),
-        firmware: model.firmware,
+        firmware: model.firmware.as_deref(),
         firmware_versions: &model.firmware_versions,
         sync_status,
         locked: model.is_locked(),
@@ -532,6 +532,13 @@ fn build_snapshot<'a>(
         pw_scarlett_links,
         meter_labels,
     }
+}
+
+/// The `--json` snapshot of `model` as a JSON value, for tests elsewhere in
+/// the crate (`alsa_state` builds one for every vendored state file).
+#[cfg(test)]
+pub(crate) fn snapshot_json(model: &ScarlettModel) -> serde_json::Value {
+    serde_json::to_value(build_snapshot(model, 1, 0)).expect("snapshot serialises")
 }
 
 fn emit_json<T: Serialize>(val: &T) -> io::Result<()> {

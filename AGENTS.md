@@ -34,6 +34,8 @@ event-driven `--daemon` JSON-lines interface.
 | `src/daemon.rs` | Event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
 | `src/ui.rs` | 5-tab Ratatui TUI using standard ANSI terminal colours |
 | `src/screenshot_svg.rs` | Test-only SVG painter for the README screenshots; the only file with RGB colours |
+| `src/alsa_state.rs` | Test-only `alsactl store` parser (state file → `Vec<AlsaControl>`) and the `FIXTURES` expectation table that builds every model, its `--json` snapshot and every TUI tab offline |
+| `tests/fixtures/alsa-state/` | 20 verbatim `alsactl store` dumps of real devices from `alsa-scarlett-gui` `demo/`; its README records the upstream commit, their status and what each multi-block file holds. Never edit them |
 | `manifest.json` | Omarchy plugin manifest (`id: io.github.kinggs.scarlett-tui`) at repo root for marketplace compatibility |
 | `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons` |
 | `scripts/check-plugin.sh` | Static verification for `manifest.json`, `Panel.qml` `Text.PlainText` safety, `Style.duration(...)` motion, and `omarchy plugin validate` |
@@ -111,7 +113,9 @@ folder):
 
 1. Branch from `main`. Never commit directly to `main`.
 2. Add or update unit tests in `src/model.rs`, `src/pipewire.rs`, or
-   `src/daemon.rs` for any parsing, routing, or model change.
+   `src/daemon.rs` for any parsing, routing, or model change. A model change
+   must keep every row of `FIXTURES` in `src/alsa_state.rs` passing; change a
+   row only when the state file or the kernel's port table says it is wrong.
 3. Run `make test` and `make lint` before pushing.
 4. If the TUI changed visibly, run `make screenshots` and commit `design/`.
 5. Fill in `.github/PULL_REQUEST_TEMPLATE.md`, noting which hardware model (if

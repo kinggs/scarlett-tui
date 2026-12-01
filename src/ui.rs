@@ -1517,6 +1517,7 @@ impl App {
             };
             let fw = m
                 .firmware
+                .as_ref()
                 .map(|v| format!("FW {v}"))
                 .unwrap_or_else(|| "FW ?".into());
             let pw_count = self.pw_links.iter().filter(|l| l.is_scarlett).count();
@@ -2592,9 +2593,7 @@ impl App {
             right.push(about("USB", m.card.usb_id.clone()));
             right.push(about(
                 "FW",
-                m.firmware
-                    .map(|v| v.to_string())
-                    .unwrap_or_else(|| "?".into()),
+                m.firmware.clone().unwrap_or_else(|| "?".into()),
             ));
             right.push(about(
                 "Card",
@@ -3034,6 +3033,25 @@ mod tests {
                                 tab.title()
                             );
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every model built from a vendored `alsactl store` file draws every
+    /// tab, with and without the help overlay, at the smallest supported
+    /// size and a wide one, without panicking.
+    #[test]
+    fn every_state_file_model_renders_every_tab() {
+        for f in crate::alsa_state::FIXTURES {
+            let mut app = App::for_test(Some(crate::alsa_state::fixture_model(f)));
+            for tab in Tab::ALL {
+                app.tab = tab;
+                for help in [false, true] {
+                    app.show_help = help;
+                    for (w, h) in [(95, 30), (160, 36)] {
+                        render_to_buffer(&app, w, h);
                     }
                 }
             }
