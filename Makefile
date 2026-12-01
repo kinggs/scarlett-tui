@@ -6,7 +6,7 @@ APPDIR      := $(PREFIX)/share/applications
 PLUGIN_ID   := io.github.kinggs.scarlett-tui
 PLUGIN_DIR  := $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/omarchy/plugins/$(PLUGIN_ID)
 
-.PHONY: all build test cargo-test lint check fmt-check clippy check-toolchain check-plugin screenshots install install-plugin reload watch uninstall clean
+.PHONY: all build test cargo-test lint check fmt-check clippy check-toolchain check-versions check-plugin screenshots install install-plugin reload watch uninstall clean
 
 all: build
 
@@ -24,10 +24,21 @@ check-toolchain:
 	fi; \
 	echo "toolchain pin ok ($$pin_rt)"
 
+# Cargo.toml and manifest.json name the same version: the panel installs
+# from this repository and the binary from a release, so they must agree.
+check-versions:
+	@v_cargo=$$(awk -F'"' '/^version[[:space:]]*=/{print $$2; exit}' Cargo.toml); \
+	v_manifest=$$(awk -F'"' '/^  "version"[[:space:]]*:/{print $$4; exit}' manifest.json); \
+	if [ -z "$$v_cargo" ] || [ "$$v_cargo" != "$$v_manifest" ]; then \
+	  echo "Version mismatch: Cargo.toml ($$v_cargo), manifest.json ($$v_manifest)" >&2; \
+	  exit 1; \
+	fi; \
+	echo "versions ok ($$v_cargo)"
+
 build: check-toolchain
 	cargo build --release --locked
 
-test: check-toolchain check-plugin cargo-test
+test: check-toolchain check-versions check-plugin cargo-test
 
 cargo-test:
 	cargo test --locked
@@ -38,7 +49,7 @@ fmt-check:
 clippy:
 	cargo clippy --all-targets --locked -- -D warnings
 
-lint: check-toolchain fmt-check clippy check-plugin
+lint: check-toolchain check-versions fmt-check clippy check-plugin
 
 check-plugin:
 	@bash scripts/check-plugin.sh
@@ -46,7 +57,7 @@ check-plugin:
 # The one command to run before pushing: every step of `make test` and
 # `make lint`, each shared step once. Quiet on success; on failure it prints
 # the failing step's output (kept in target/make-check.log) and exits 1.
-CHECK_STEPS := check-toolchain fmt-check clippy check-plugin cargo-test
+CHECK_STEPS := check-toolchain check-versions fmt-check clippy check-plugin cargo-test
 CHECK_LOG   := target/make-check.log
 
 check:

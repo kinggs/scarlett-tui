@@ -37,6 +37,23 @@ the code.
 `numid`s identify ALSA controls for this device and boot only. Never store
 them; read them from the latest `state`.
 
+## Version and protocol
+
+Every `state`, connected or not, carries `version` (the binary's version,
+as `scarlett-tui --version` prints it) and `protocol`, an integer for this
+JSON interface. The current protocol is **1**.
+
+`protocol` goes up by one with every change a reader could notice: a field,
+message or stdin command added, removed or renamed, or a field's type or
+meaning changed. Fixes that leave every field's type and meaning alone do
+not bump it. Every change before the first release is protocol 1. A reader
+needs only one check: refuse a `protocol` lower than the lowest that has
+what it uses, or a `state` without `protocol` (a binary from before it
+existed). The bar panel does this and asks for an update instead of
+showing controls. A change that removes, renames or re-types a field is
+also breaking for older readers, so it also bumps the minor version while
+the project is 0.x, and the changelog names it.
+
 ## `--list --json`: the cards
 
 Every detected Focusrite card, in the same form as the snapshot's `card`
@@ -62,6 +79,8 @@ numbers (`"1605"`, or `"2.0.2464.0"` on FCP devices).
 <!-- shape: state -->
 ```text
 type                         string          required  Always "state"
+version                      string          required  The binary's version, e.g. "0.1.0" (see "Version and protocol")
+protocol                     integer         required  The JSON interface's protocol number (see "Version and protocol")
 connected                    boolean         required  true here; see the disconnected form below
 mixer_available              boolean         required  false when the card is present but has no mixer controls (FCP without fcp-server)
 generation                   integer         required  Bumps on every structural change; pass it to `set` to reject stale writes
@@ -182,6 +201,8 @@ Written by `--json` (exit 1) and by `--daemon` while no card can be read
 <!-- shape: state-disconnected -->
 ```text
 type                 string   required  "state"
+version              string   required  As in the connected form
+protocol             integer  required  As in the connected form
 connected            boolean  required  false
 mixer_available      boolean  required  false
 generation           integer  required
