@@ -253,6 +253,7 @@ Any other key also cancels an armed action, then acts normally.
 | `m` | Mute the output under the cursor |
 | `C` | Clear clip latches |
 | `r` / `T` | Refresh / open the TUI |
+| `A` | Ask the default coding agent (only while the button shows) |
 | `?` | Show or hide the key list in the footer |
 | `Esc` | Collapse, then close |
 
@@ -283,9 +284,17 @@ as one "activate", so in the panel Enter also toggles and arms 48V.
   Read-only controls show `⊘`.
 - **Matrix:** the legend (`·` off, unity, boost, unrouted mix) is in the help
   overlay, not on the tab.
+- **Help overlay About block:** model, USB, firmware, card, then
+  `Agent  scarlett-tui --agent-brief`, so a person can hand the command to a
+  coding agent. Labels are secondary (`Reset + DIM`), values `Reset`.
 - **Panel:** 400 px wide, up to 760 px tall (the shell also stops it at the screen edge; longer content scrolls). Model name on line one; status pills on line two
-  (`● Locked · 48 kHz · Gen 3`); firmware in the tooltip. One `TUI` button.
-  Sections: INPUTS (meter, then chips, then the 48V row) and OUTPUTS (meter,
+  (`● Locked · 48 kHz · Gen 3`); firmware in the tooltip. One `TUI` button,
+  and an `Ask agent` button left of it in the same row and style, so the
+  header is no taller. `Ask agent` is hidden while Omarchy has no default
+  agent; its tooltip names the agent and says it asks before each change.
+  It runs `scripts/ask-agent.sh`, which starts the agent with the person's
+  own permission settings (Kenny's ruling, issue #40). In the `?` key list,
+  `A` shares the `r / T` row. Sections: INPUTS (meter, then chips, then the 48V row) and OUTPUTS (meter,
   level, `MUTE`, then source). The alert strip is for clips only. The footer
   is the key line, and `?` swaps it for the key list. When a model's meters
   cannot be matched to its outputs by name, a separate LEVELS list is shown

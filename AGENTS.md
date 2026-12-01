@@ -27,7 +27,9 @@ event-driven `--daemon` JSON-lines interface.
 
 | Path | What it holds |
 |---|---|
-| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--card N`, `--no-color`, `--ascii`) |
+| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`); tests that every `scarlett-tui` command in the brief parses |
+| `docs/AGENT-BRIEF.md` | What `--agent-brief` prints, embedded with `include_str!`: the safety rule, the read-only commands, whose problem it is, how to report and contribute. Written for an agent helping a user, not for contributors (that is this file) |
+| `tests/agent_brief.rs` | Runs the real binary as `--agent-brief` (no device) and checks exit 0 and the brief on stdout |
 | `src/alsa_ctl.rs` | Safe `libasound` (`snd_ctl_*`) FFI, `/proc/asound` Focusrite discovery (`1235:*`), `/proc/asound/cardN/stream0` rate reader, USB PID generation table |
 | `src/model.rs` | Dynamic model builder (inputs, outputs, routes, `Mix A..Z` matrix, `scarlett2_ports` level-meter order, dB conversions) |
 | `src/pipewire.rs` | Read-only `pw-link -l -I` parser and `pw-link -d` disconnect helper |
@@ -42,7 +44,8 @@ event-driven `--daemon` JSON-lines interface.
 | `tests/fixtures/alsa-state/` | 20 verbatim `alsactl store` dumps of real devices from `alsa-scarlett-gui` `demo/`; its README records the upstream commit, their status and what each multi-block file holds. Never edit them |
 | `manifest.json` | Omarchy plugin manifest (`id: io.github.kinggs.scarlett-tui`) at repo root for marketplace compatibility |
 | `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons` |
-| `scripts/check-plugin.sh` | Static verification for `manifest.json`, `Panel.qml` `Text.PlainText` safety, `Style.duration(...)` motion, and `omarchy plugin validate` |
+| `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent (`omarchy-default-agent`) in a terminal with a fixed prompt and no permission flag; `--agent` for the panel's probe, `--print [AGENT]` for a dry run |
+| `scripts/check-plugin.sh` | Static verification for `manifest.json`, `Panel.qml` `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (no permission flag, no `omarchy-agent`, also in its `--print` output), `shellcheck` when installed, and `omarchy plugin validate` |
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
@@ -71,6 +74,11 @@ event-driven `--daemon` JSON-lines interface.
   - Never use bare `duration: <ms>` in QML animations; wrap every duration in
     `Style.duration(<ms>)` (enforced by `scripts/check-plugin.sh`).
   - Never call `sudo` or `pkexec` from the plugin or binary.
+  - `scripts/ask-agent.sh` starts the agent with the person's own permission
+    settings: no permission-bypass flag, and never `omarchy-agent` or
+    `omarchy-agent-prompt`, which always add one (Kenny's ruling, issue #40;
+    enforced by `scripts/check-plugin.sh`). The prompt stays a fixed string;
+    nothing read from the device goes into it.
   - Keep `manifest.json` and `Panel.qml` at the repository root so the repo
     remains valid for the Omarchy Plugin Marketplace.
 - **ANSI palette colours only in `src/ui.rs`.** Avoid hardcoded RGB hex colours

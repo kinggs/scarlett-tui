@@ -187,13 +187,14 @@ Panel {
 
   // The ? key shows the key list in the footer.
   property bool showKeys: false
+  // A shares the T row, so the list is no taller with an agent set.
   readonly property var keyHelp: [
     ["↑ ↓ ← →", "move (also h j k l)"],
     ["Space", "toggle · 48V takes two"],
     ["Enter", "open an output's sources · set"],
     ["m", "mute the output under the cursor"],
     ["C", "clear clip latches"],
-    ["r / T", "refresh / open the TUI"],
+    root.defaultAgent !== "" ? ["r / T / A", "refresh / TUI / ask agent"] : ["r / T", "refresh / open the TUI"],
     ["Esc", "collapse, then close"]
   ]
 
@@ -442,6 +443,34 @@ Panel {
     root.close()
   }
 
+  // "Ask agent": scripts/ask-agent.sh in this plugin's folder (the repository)
+  // starts the default coding agent with one fixed prompt and no permission
+  // flag (issue #40). The button is hidden while no default agent is set.
+  readonly property string askAgentScript: decodeURIComponent(
+    String(Qt.resolvedUrl("scripts/ask-agent.sh")).replace(/^file:\/\//, ""))
+  property string defaultAgent: ""
+
+  function probeAgent() {
+    if (!agentProbe.running) agentProbe.running = true
+  }
+
+  function askAgent() {
+    if (root.defaultAgent === "") return
+    Quickshell.execDetached(["bash", root.askAgentScript])
+    root.close()
+  }
+
+  Process {
+    id: agentProbe
+    command: ["bash", root.askAgentScript, "--agent"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.defaultAgent = String(text || "").trim()
+    }
+  }
+
+  Component.onCompleted: root.probeAgent()
+
   function meterFraction(idx) {
     if (idx < 0 || idx >= meterDbfs.length) return 0
     var db = Number(meterDbfs[idx])
@@ -524,6 +553,7 @@ Panel {
     routeCursor = -1
     showKeys = false
     if (opened) {
+      probeAgent()
       send("refresh")
       send("meters on")
     } else {
@@ -671,6 +701,7 @@ Panel {
       onActivateRequested: root.activateCursor()
       onTextKey: function(t) {
         if (t === "t" || t === "T") root.openTui()
+        else if (t === "a" || t === "A") root.askAgent()
         else if (t === "r" || t === "R") root.send("refresh")
         else if (t === "m" || t === "M") root.muteCursor()
         else if (t === "c" || t === "C") root.clearClips()
@@ -720,11 +751,27 @@ Panel {
               onClicked: root.openTui()
             }
 
+            // Same row and size as TUI, so the header is no taller.
+            Button {
+              id: agentBtn
+              visible: root.defaultAgent !== ""
+              text: "Ask agent"
+              bordered: true
+              foreground: root.fg
+              fontFamily: root.fontFamily
+              fontSize: Style.font.caption
+              tooltipText: "Ask " + root.defaultAgent + " to help set up or fix this interface (A). It asks before each change."
+              anchors.right: tuiBtn.left
+              anchors.rightMargin: Style.space(6)
+              anchors.verticalCenter: parent.verticalCenter
+              onClicked: root.askAgent()
+            }
+
             Column {
               id: heroLabels
               anchors.left: heroIcon.right
               anchors.leftMargin: Style.space(12)
-              anchors.right: tuiBtn.left
+              anchors.right: agentBtn.visible ? agentBtn.left : tuiBtn.left
               anchors.rightMargin: Style.space(10)
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(2)
