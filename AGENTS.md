@@ -119,9 +119,9 @@ folder):
 | `make lint` | Check toolchain pin, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |
 | `make build` | Build stripped release binary (`target/release/scarlett-tui`) |
-| `make install` | Install binary to `~/.local/bin/scarlett-tui` and create `Scarlett TUI.desktop` |
-| `make install-plugin` | Run `make install`, symlink repo into `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`, and enable |
-| `make reload` | Build, install the binary, and reload the shell's plugins. Run it after every pull, merge or edit to see the change in the live panel |
+| `make install` | Install binary to `~/.local/bin/scarlett-tui` and write `Scarlett TUI.desktop` (the only place it is written; it uses Omarchy's floating launcher when that is installed) |
+| `make install-plugin` | Run `make install`, symlink repo into `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`, and enable it if it is not enabled yet (an enabled widget keeps its place on the bar) |
+| `make reload` | Run `make install`, then reload the shell's plugins. Run it after every pull, merge or edit to see the change in the live panel |
 | `make watch` | Run `make reload` on every save to `Panel.qml`, `manifest.json`, `scripts/` or `src/` (needs `inotifywait`) |
 | `make uninstall` | Disable plugin and remove symlink, binary, and desktop file |
 
