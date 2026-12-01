@@ -27,12 +27,16 @@ event-driven `--daemon` JSON-lines interface.
 
 | Path | What it holds |
 |---|---|
-| `src/main.rs` | CLI parsing (`tui`, `--list`, `--json`, `--daemon`, `--card N`) |
+| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--card N`, `--no-color`, `--ascii`) |
 | `src/alsa_ctl.rs` | Safe `libasound` (`snd_ctl_*`) FFI, `/proc/asound` Focusrite discovery (`1235:*`), `/proc/asound/cardN/stream0` rate reader, USB PID generation table |
 | `src/model.rs` | Dynamic model builder (inputs, outputs, routes, `Mix A..Z` matrix, `scarlett2_ports` level-meter order, dB conversions) |
 | `src/pipewire.rs` | Read-only `pw-link -l -I` parser and `pw-link -d` disconnect helper |
-| `src/daemon.rs` | Event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
+| `src/daemon.rs` | `--json` snapshot, `--list --json` card list, `--meters` peak report, and the event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
 | `src/ui.rs` | 5-tab Ratatui TUI using standard ANSI terminal colours |
+| `src/keys.rs` | The keymap: one `KEYMAP` table of scope, key and action drives the event loop, the footer hints and the `?` overlay, so they cannot drift |
+| `src/alsa_state.rs` | Test-only `alsactl store` reader and the `FIXTURES` table that builds every supported model, its `--json` snapshot and each TUI tab offline |
+| `tests/fixtures/alsa-state/` | Verbatim state dumps of real devices from `alsa-scarlett-gui`; data, see its README before adding one |
+| `tests/daemon_stdio.rs` | Spawns the real binary as `--daemon --card 999` (no device needed) and checks the disconnected snapshot, a `refresh` split across pipe writes, a stale `set` rejected with an `error`, and exit 0 on stdin EOF |
 | `src/screenshot_svg.rs` | Test-only SVG painter for the README screenshots; the only file with RGB colours |
 | `src/alsa_state.rs` | Test-only `alsactl store` parser (state file → `Vec<AlsaControl>`) and the `FIXTURES` expectation table that builds every model, its `--json` snapshot and every TUI tab offline |
 | `tests/fixtures/alsa-state/` | 20 verbatim `alsactl store` dumps of real devices from `alsa-scarlett-gui` `demo/`; its README records the upstream commit, their status and what each multi-block file holds. Never edit them |
@@ -43,8 +47,9 @@ event-driven `--daemon` JSON-lines interface.
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
+| `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
-| `Makefile` | `build`, `test`, `lint`, `check-toolchain`, `check-plugin`, `install`, `install-plugin`, `uninstall` |
+| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-plugin`, `screenshots`, `install`, `install-plugin`, `uninstall`, `clean` |
 
 ## Invariants — do not break these
 
@@ -79,8 +84,8 @@ event-driven `--daemon` JSON-lines interface.
   word, a modifier or a badge, because yellow and magenta are 2.3:1 in light
   themes. The state table is in [docs/DESIGN.md](docs/DESIGN.md), which wins
   over any drawing.
-- **Stable Rust only.** `rust-toolchain.toml` and `mise.toml` must name the same
-  stable version (`make check-toolchain`).
+- **Stable Rust only.** `rust-toolchain.toml`, `mise.toml` and `rust-version`
+  in `Cargo.toml` must name the same stable version (`make check-toolchain`).
 - **Screenshots follow the code.** After any change that alters what the TUI
   draws, run `make screenshots` and commit `design/` in the same pull request.
   `make test` fails when `design/tui-*.svg` are stale, because a README that
@@ -101,13 +106,26 @@ folder):
 | Command | What it does |
 |---|---|
 | `mise install` | Install the pinned Rust toolchain once |
+| `make check` | Everything `make test` and `make lint` run, each step once; prints one pass line, or the failing step's output and exits non-zero |
 | `make test` | Check toolchain pin, check plugin & QML safety, run `cargo test --locked` |
-| `make lint` | `cargo fmt --check`, `cargo clippy -- -D warnings`, `scripts/check-plugin.sh` |
+| `make lint` | Check toolchain pin, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |
 | `make build` | Build stripped release binary (`target/release/scarlett-tui`) |
 | `make install` | Install binary to `~/.local/bin/scarlett-tui` and create `Scarlett TUI.desktop` |
 | `make install-plugin` | Run `make install`, symlink repo into `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`, and enable |
 | `make uninstall` | Disable plugin and remove symlink, binary, and desktop file |
+
+## Running inside an agent sandbox
+
+- Run `scarlett-tui --list`, `--json`, `--daemon`, `--meters` and
+  `amixer -c N` inside the sandbox: they need only `/dev/snd` and
+  `/proc/asound`. ⚠ Observed working in standard agent terminal sandboxes on
+  one machine.
+- Run `pw-link`, `wpctl` and `pw-dump` outside the sandbox: they need the
+  host PipeWire socket. ⚠ Observed on one machine.
+- Make each command that leaves the sandbox one plain command, with no `&&`
+  chains, inline interpreter blobs or environment prefixes, so the approval
+  prompt stays readable.
 
 ## Pull request flow
 
@@ -116,7 +134,13 @@ folder):
    `src/daemon.rs` for any parsing, routing, or model change. A model change
    must keep every row of `FIXTURES` in `src/alsa_state.rs` passing; change a
    row only when the state file or the kernel's port table says it is wrong.
-3. Run `make test` and `make lint` before pushing.
-4. If the TUI changed visibly, run `make screenshots` and commit `design/`.
-5. Fill in `.github/PULL_REQUEST_TEMPLATE.md`, noting which hardware model (if
+3. Run `make check` and `make build` before pushing. `make check` covers
+   `make test` and `make lint`; with `make build` that is every box the pull
+   request template ticks.
+4. If you changed what the TUI shows on a device, run the hardware-only test
+   with a Scarlett attached and look at `target/device-shots/tui-*.svg`:
+   `cargo test --locked -- --ignored capture_device_screens`. It is read-only
+   and skipped by `make test`, because CI has no device.
+5. If the TUI changed visibly, run `make screenshots` and commit `design/`.
+6. Fill in `.github/PULL_REQUEST_TEMPLATE.md`, noting which hardware model (if
    any) you verified on and marking anything untested with `⚠`.

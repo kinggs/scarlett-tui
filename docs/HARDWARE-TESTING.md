@@ -30,7 +30,10 @@ Go through the five tabs and use what your model has. Note anything that is
 missing, wrong, confusing or broken:
 
 1. **Overview:** do the meters move when audio plays or you speak into an
-   input, and does each row name the right source?
+   input, and does each row name the right source? Without the TUI,
+   `scarlett-tui --meters 5` samples for five seconds while you play or
+   speak and prints each meter's peak; a channel you fed should read well
+   above `-96` dBFS.
 2. **I/O:** do `Line/Inst`, `Air`, `Pad`, `Gain`, `48V`, output volumes and
    mutes change the hardware, and does pressing a front-panel button update
    the TUI?
@@ -61,6 +64,10 @@ and reproduce the bug. It holds every control's name, type, range and value:
 CARD=$(scarlett-tui --list | awk '{print $2; exit}')
 alsactl --file scarlett-state.txt store "$CARD"
 ```
+
+Scripts and agents can read the card from JSON instead:
+`scarlett-tui --list --json` prints an array of cards; pass a card's `index`
+to `alsactl`.
 
 Attach `scarlett-state.txt` to the issue; large models' dumps are too long to
 paste.

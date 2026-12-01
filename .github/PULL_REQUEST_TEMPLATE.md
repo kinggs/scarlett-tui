@@ -11,6 +11,8 @@ Closes #
 
 ## How it was checked
 
+<!-- `make check` runs `make test` and `make lint` in one go. -->
+
 - [ ] `make test` passed
 - [ ] `make lint` passed (`rustfmt`, `clippy -D warnings`, `scripts/check-plugin.sh`)
 - [ ] `make build` succeeded

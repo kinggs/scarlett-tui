@@ -121,7 +121,8 @@ struct MeterPayload {
     msg_type: &'static str,
     raw: Vec<i64>,
     dbfs: Vec<f64>,
-    /// Per-channel clip latch (≥ −1 dBFS), held until `clip clear`.
+    /// Per-channel clip latch (`model::meter_clips`: full scale on outputs,
+    /// ≥ −1 dBFS on every other meter), held until `clip clear`.
     clip: Vec<bool>,
     clip_any: bool,
 }
@@ -146,6 +147,9 @@ fn clip_payload(clips: &ClipLatch) -> ClipPayload {
 
 /// How often the daemon reads meters for clips while the panel is closed.
 const CLIP_WATCH_EVERY: Duration = Duration::from_millis(200);
+
+/// Meter frame interval while meters stream (20 Hz), also used by `--meters`.
+const METER_EVERY: Duration = Duration::from_millis(50);
 
 /// Incremental, bounded byte accumulator for non-blocking line-oriented stdin.
 /// Preserves partial lines across `WouldBlock` reads and handles multiple
@@ -556,7 +560,12 @@ fn emit_error(msg: &str) -> io::Result<()> {
 }
 
 fn emit_disconnected(generation: u64) -> io::Result<()> {
-    emit_json(&serde_json::json!({
+    emit_json(&disconnected_json(generation))
+}
+
+/// The `state` message sent while no card can be read.
+fn disconnected_json(generation: u64) -> serde_json::Value {
+    serde_json::json!({
         "type": "state",
         "connected": false,
         "mixer_available": false,
@@ -571,33 +580,168 @@ fn emit_disconnected(generation: u64) -> io::Result<()> {
         "matrix_size": "",
         "pw_scarlett_links": 0,
         "meter_labels": []
-    }))
+    })
+}
+
+/// Find the selected (or first) Focusrite card, open its control interface
+/// and build its model. `None` when no card is found or it cannot be read.
+fn open_model(card_override: Option<u32>) -> Option<(AlsaCard, ScarlettModel)> {
+    let cards = discover_focusrite_cards();
+    let entry = match card_override {
+        Some(idx) => cards.into_iter().find(|c| c.index == idx),
+        None => cards.into_iter().next(),
+    }?;
+    let alsa = AlsaCard::open(entry.index).ok()?;
+    let ctrls = alsa.enumerate().ok()?;
+    let stream = read_stream_rate(entry.index);
+    Some((alsa, ScarlettModel::build(entry, stream, ctrls)))
+}
+
+/// `--list --json`: every detected Focusrite card, serialised as the
+/// snapshot's `card` block, as one JSON array. Always exits 0; no card is `[]`.
+pub fn run_list_json() -> i32 {
+    let _ = emit_json(&discover_focusrite_cards());
+    0
 }
 
 pub fn run_once_json(card_override: Option<u32>) -> i32 {
-    let cards = discover_focusrite_cards();
-    let selected = match card_override {
-        Some(idx) => cards.into_iter().find(|c| c.index == idx),
-        None => cards.into_iter().next(),
-    };
-    let Some(entry) = selected else {
+    let Some((_alsa, model)) = open_model(card_override) else {
         let _ = emit_disconnected(0);
         return 1;
     };
-    let Ok(alsa) = AlsaCard::open(entry.index) else {
-        let _ = emit_disconnected(0);
-        return 1;
-    };
-    let Ok(ctrls) = alsa.enumerate() else {
-        let _ = emit_disconnected(0);
-        return 1;
-    };
-    let pw_count = pipewire::list_links_for_card(Some(&entry))
+    let pw_count = pipewire::list_links_for_card(Some(&model.card))
         .map(|ls| ls.iter().filter(|l| l.is_scarlett).count())
         .unwrap_or(0);
-    let stream = read_stream_rate(entry.index);
-    let model = ScarlettModel::build(entry, stream, ctrls);
     let _ = emit_json(&build_snapshot(&model, 1, pw_count));
+    0
+}
+
+/// Peak of each meter over a `--meters` run, with the clip latch over the
+/// same frames.
+#[derive(Debug, Default)]
+struct MeterPeaks {
+    peak_raw: Vec<i64>,
+    clips: ClipLatch,
+    samples: u64,
+}
+
+impl MeterPeaks {
+    /// Fold one raw meter frame into the peaks and the clip latch.
+    fn push(&mut self, raw: &[i64], model: &ScarlettModel) {
+        if self.peak_raw.len() != raw.len() {
+            self.peak_raw.resize(raw.len(), 0);
+        }
+        for (peak, &v) in self.peak_raw.iter_mut().zip(raw) {
+            *peak = (*peak).max(v);
+        }
+        self.clips
+            .update(raw, model.meter_max, |i| model.meter_group(i));
+        self.samples += 1;
+    }
+}
+
+#[derive(Serialize)]
+struct MetersReport<'a> {
+    #[serde(rename = "type")]
+    msg_type: &'static str,
+    connected: bool,
+    mixer_available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    card: Option<&'a CardEntry>,
+    /// Time from the first frame to the last; 0 for a single read.
+    seconds: f64,
+    samples: u64,
+    /// Full scale of the `Level Meter` control; `null` when there is none.
+    meter_max: Option<i64>,
+    clip_any: bool,
+    channels: Vec<MeterPeak>,
+}
+
+#[derive(Serialize)]
+struct MeterPeak {
+    index: usize,
+    label: String,
+    group: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
+    peak_raw: i64,
+    peak_dbfs: f64,
+    /// The same latch as the TUI and the daemon (`model::meter_clips`).
+    clipped: bool,
+}
+
+/// The `--meters` report for `model` (`None`: no card), from `peaks`.
+fn meters_report<'a>(
+    model: Option<&'a ScarlettModel>,
+    peaks: &MeterPeaks,
+    seconds: f64,
+) -> MetersReport<'a> {
+    let has_meter = model.is_some_and(|m| m.meter_numid.is_some());
+    let channels = match model {
+        Some(m) if has_meter => peaks
+            .peak_raw
+            .iter()
+            .enumerate()
+            .map(|(i, &raw)| {
+                let mc = m.meter_channels.get(i);
+                MeterPeak {
+                    index: i,
+                    label: mc.map_or_else(|| format!("Meter {:02}", i + 1), |c| c.label.clone()),
+                    group: m.meter_group(i).title().into(),
+                    source: mc.map(|c| c.source.clone()).filter(|s| !s.is_empty()),
+                    peak_raw: raw,
+                    peak_dbfs: (meter_to_dbfs_with_max(raw, m.meter_max) * 100.0).round() / 100.0,
+                    clipped: peaks.clips.get(i),
+                }
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    MetersReport {
+        msg_type: "meters_peak",
+        connected: model.is_some(),
+        mixer_available: model.is_some_and(|m| m.has_mixer_controls()),
+        card: model.map(|m| &m.card),
+        seconds: (seconds * 100.0).round() / 100.0,
+        samples: peaks.samples,
+        meter_max: model.filter(|_| has_meter).map(|m| m.meter_max),
+        clip_any: peaks.clips.any(),
+        channels,
+    }
+}
+
+/// `--meters [SECS]`: read the meters once, or at the daemon's 20 Hz for
+/// `secs`, then print one JSON document of each channel's peak. Exit codes
+/// follow `--json`: 1 when no card can be read, 0 otherwise (also when the
+/// device has no `Level Meter` control: `channels` is then empty).
+pub fn run_meters(card_override: Option<u32>, secs: f64) -> i32 {
+    let mut peaks = MeterPeaks::default();
+    let Some((alsa, model)) = open_model(card_override) else {
+        let _ = emit_json(&meters_report(None, &peaks, 0.0));
+        return 1;
+    };
+    let Some(meter) = model.meter_numid.and_then(|id| model.controls.get(&id)) else {
+        let _ = emit_json(&meters_report(Some(&model), &peaks, 0.0));
+        return 0;
+    };
+    let length = Duration::from_secs_f64(secs);
+    let start = Instant::now();
+    let seconds = loop {
+        match alsa.read_values(meter.numid, meter.kind, meter.count) {
+            Ok(raw) => peaks.push(&raw, &model),
+            Err(e) => {
+                let _ = emit_error(&format!("Level Meter read failed: {e}"));
+                return 1;
+            }
+        }
+        let read_at = start.elapsed();
+        let next = METER_EVERY * peaks.samples as u32;
+        if next > length {
+            break read_at.as_secs_f64();
+        }
+        thread::sleep(next.saturating_sub(start.elapsed()));
+    };
+    let _ = emit_json(&meters_report(Some(&model), &peaks, seconds));
     0
 }
 
@@ -926,7 +1070,7 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
         }
 
         let timeout_ms = if state.meters_on && state.alsa.is_some() {
-            50
+            METER_EVERY.as_millis() as i32
         } else if state.alsa.is_some() {
             CLIP_WATCH_EVERY.as_millis() as i32
         } else {
@@ -980,18 +1124,17 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
             && let Ok(raw) = alsa.read_values(mid, mc.kind, mc.count)
         {
             last_clip_watch = Instant::now();
-            let dbfs: Vec<f64> = raw
-                .iter()
-                .map(|&v| meter_to_dbfs_with_max(v, model.meter_max))
-                .collect();
-            if state.clips.update(&dbfs) && emit_json(&clip_payload(&state.clips)).is_err() {
+            let newly = state
+                .clips
+                .update(&raw, model.meter_max, |i| model.meter_group(i));
+            if newly && emit_json(&clip_payload(&state.clips)).is_err() {
                 return 0;
             }
         }
 
         // 4. Stream hardware meters when requested (panel open)
         if state.meters_on
-            && last_meter.elapsed() >= Duration::from_millis(50)
+            && last_meter.elapsed() >= METER_EVERY
             && let (Some(alsa), Some(model)) = (&state.alsa, &state.model)
             && let Some(mid) = model.meter_numid
             && let Some(mc) = model.controls.get(&mid)
@@ -1002,7 +1145,9 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
                 .iter()
                 .map(|&v| meter_to_dbfs_with_max(v, model.meter_max))
                 .collect();
-            state.clips.update(&dbfs);
+            state
+                .clips
+                .update(&raw, model.meter_max, |i| model.meter_group(i));
             if emit_json(&MeterPayload {
                 msg_type: "meters",
                 raw,
@@ -1021,15 +1166,256 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    /// Key path → JSON types seen there. Object keys join with `.`; array
+    /// elements add `[]` (`inputs[].toggles[].label`).
+    type Shape = BTreeMap<String, BTreeSet<&'static str>>;
+
+    fn json_type(v: &Value) -> &'static str {
+        match v {
+            Value::Null => "null",
+            Value::Bool(_) => "boolean",
+            Value::Number(n) if n.is_f64() => "number",
+            Value::Number(_) => "integer",
+            Value::String(_) => "string",
+            Value::Array(_) => "array",
+            Value::Object(_) => "object",
+        }
+    }
+
+    fn collect_shape(v: &Value, path: &str, out: &mut Shape) {
+        let mut visit = |child: &Value, p: String| {
+            out.entry(p.clone()).or_default().insert(json_type(child));
+            collect_shape(child, &p, out);
+        };
+        match v {
+            Value::Object(map) => {
+                for (k, child) in map {
+                    let p = if path.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{path}.{k}")
+                    };
+                    visit(child, p);
+                }
+            }
+            Value::Array(items) => {
+                for child in items {
+                    visit(child, format!("{path}[]"));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// One documented field: its allowed types, and whether it may be absent.
+    struct DocField {
+        types: BTreeSet<String>,
+        optional: bool,
+    }
+
+    /// Read the ```text block after `<!-- shape: NAME -->` in docs/JSON.md.
+    /// Each line is `path  type[|type]  required|optional  description…`.
+    fn doc_shape(name: &str) -> BTreeMap<String, DocField> {
+        const DOC: &str = include_str!("../docs/JSON.md");
+        let marker = format!("<!-- shape: {name} -->");
+        let after = DOC
+            .split_once(&marker)
+            .unwrap_or_else(|| panic!("docs/JSON.md has no {marker}"))
+            .1;
+        let body = after
+            .split_once("```text\n")
+            .and_then(|(_, rest)| rest.split_once("```"))
+            .unwrap_or_else(|| panic!("{marker} is not followed by a text block"))
+            .0;
+        body.lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| {
+                let mut cols = l.split_whitespace();
+                let path = cols.next().unwrap().to_string();
+                let types = cols
+                    .next()
+                    .unwrap_or_else(|| panic!("{name}: {path} has no type"))
+                    .split('|')
+                    .map(String::from)
+                    .collect();
+                let optional = match cols.next() {
+                    Some("optional") => true,
+                    Some("required") => false,
+                    other => panic!("{name}: {path}: want required|optional, got {other:?}"),
+                };
+                (path, DocField { types, optional })
+            })
+            .collect()
+    }
+
+    /// Fail on any field the doc does not list, any type it does not allow,
+    /// and any required field no sample carried.
+    fn assert_documented(name: &str, samples: &[Value]) {
+        let mut seen = Shape::new();
+        for s in samples {
+            collect_shape(s, "", &mut seen);
+        }
+        let doc = doc_shape(name);
+        let mut problems = Vec::new();
+        for (path, types) in &seen {
+            match doc.get(path) {
+                None => problems.push(format!("undocumented field {path} ({types:?})")),
+                Some(d) => {
+                    for t in types {
+                        if !d.types.contains(*t) {
+                            problems.push(format!("{path} is {t}, docs say {:?}", d.types));
+                        }
+                    }
+                }
+            }
+        }
+        for (path, d) in &doc {
+            if !d.optional && !seen.contains_key(path) {
+                problems.push(format!("documented field {path} never appeared"));
+            }
+        }
+        assert!(
+            problems.is_empty(),
+            "docs/JSON.md `{name}` is out of date:\n  {}",
+            problems.join("\n  ")
+        );
+    }
+
+    #[test]
+    fn json_doc_matches_every_message_shape() {
+        // The snapshot of the demo and of every vendored real-device dump.
+        let mut snapshots = vec![snapshot_json(&crate::model::fixtures::model_demo())];
+        for f in crate::alsa_state::FIXTURES {
+            snapshots.push(snapshot_json(&crate::alsa_state::fixture_model(f)));
+        }
+        assert_documented("state", &snapshots);
+        assert_documented("state-disconnected", &[disconnected_json(3)]);
+
+        let model = crate::model::fixtures::model_demo();
+        let mut raw = vec![0; model.meter_channels.len()];
+        raw[12] = model.meter_max;
+        let mut peaks = MeterPeaks::default();
+        peaks.push(&raw, &model);
+        assert_documented(
+            "meters_peak",
+            &[
+                serde_json::to_value(meters_report(Some(&model), &peaks, 1.0)).unwrap(),
+                serde_json::to_value(meters_report(None, &MeterPeaks::default(), 0.0)).unwrap(),
+            ],
+        );
+        assert_documented(
+            "meters",
+            &[serde_json::to_value(MeterPayload {
+                msg_type: "meters",
+                raw: raw.clone(),
+                dbfs: raw
+                    .iter()
+                    .map(|&v| meter_to_dbfs_with_max(v, model.meter_max))
+                    .collect(),
+                clip: peaks.clips.as_slice().to_vec(),
+                clip_any: peaks.clips.any(),
+            })
+            .unwrap()],
+        );
+        assert_documented(
+            "clip",
+            &[serde_json::to_value(clip_payload(&peaks.clips)).unwrap()],
+        );
+        let cards = vec![model.card.clone()];
+        let list = serde_json::to_value(&cards).unwrap();
+        assert_documented("list", &[list.clone(), serde_json::json!([])]);
+        // The same serialisation as the snapshot's card block.
+        assert_eq!(list[0], snapshot_json(&model)["card"]);
+        assert_documented(
+            "error",
+            &[serde_json::to_value(ErrorPayload {
+                msg_type: "error",
+                message: "Control #1 not found",
+            })
+            .unwrap()],
+        );
+    }
 
     #[test]
     fn clip_payload_reports_latched_channels() {
         let mut clips = ClipLatch::default();
-        clips.update(&[-20.0, 0.0]);
+        clips.update(&[400, 4095], 4095, |_| RouteGroup::Unknown);
         let v = serde_json::to_value(clip_payload(&clips)).unwrap();
         assert_eq!(v["type"], "clip");
         assert_eq!(v["clip"], serde_json::json!([false, true]));
         assert_eq!(v["clip_any"], true);
+    }
+
+    #[test]
+    fn meter_peaks_keep_the_highest_frame_and_latch() {
+        let model = crate::model::fixtures::model_demo();
+        let n = model.meter_channels.len();
+        let max = model.meter_max;
+        let mut peaks = MeterPeaks::default();
+        let mut a = vec![0; n];
+        a[0] = 1000;
+        a[12] = max; // capture channel at full scale
+        let mut b = vec![0; n];
+        b[0] = 2000;
+        b[12] = 10;
+        peaks.push(&a, &model);
+        peaks.push(&b, &model);
+        assert_eq!(peaks.samples, 2);
+        assert_eq!(peaks.peak_raw[0], 2000);
+        assert_eq!(peaks.peak_raw[12], max, "peak holds after the level drops");
+        assert!(peaks.clips.get(12) && !peaks.clips.get(0));
+    }
+
+    #[test]
+    fn meters_report_shape_from_the_demo() {
+        let model = crate::model::fixtures::model_demo();
+        let max = model.meter_max;
+        let mut raw = vec![0; model.meter_channels.len()];
+        let hot = (max as f64 * 10f64.powf(-0.5 / 20.0)).round() as i64;
+        raw[0] = hot; // output: mastered playback, no latch
+        raw[12] = hot; // capture: latches from −1 dBFS
+        let mut peaks = MeterPeaks::default();
+        peaks.push(&raw, &model);
+        let v = serde_json::to_value(meters_report(Some(&model), &peaks, 1.0)).unwrap();
+        assert_eq!(v["type"], "meters_peak");
+        assert_eq!(v["connected"], true);
+        assert_eq!(v["card"]["index"], 1);
+        assert_eq!(v["seconds"], 1.0);
+        assert_eq!(v["samples"], 1);
+        assert_eq!(v["meter_max"], max);
+        assert_eq!(v["clip_any"], true);
+        let ch = v["channels"].as_array().unwrap();
+        assert_eq!(ch.len(), model.meter_channels.len());
+        assert_eq!(ch[0]["group"], "Analogue Outputs");
+        assert_eq!(ch[0]["peak_raw"], hot);
+        assert_eq!(ch[0]["peak_dbfs"], -0.5);
+        assert_eq!(ch[0]["clipped"], false);
+        assert_eq!(ch[12]["group"], "PC Capture (Rec)");
+        assert_eq!(ch[12]["source"], "Analogue 1");
+        assert_eq!(ch[12]["clipped"], true);
+        assert_eq!(ch[2]["peak_dbfs"], -96.0, "silence");
+        // The same label as the snapshot's meter_labels.
+        let snap = serde_json::to_value(build_snapshot(&model, 1, 0)).unwrap();
+        assert_eq!(ch[5]["label"], snap["meter_labels"][5]["label"]);
+    }
+
+    #[test]
+    fn meters_report_without_a_card_or_meter() {
+        let peaks = MeterPeaks::default();
+        let v = serde_json::to_value(meters_report(None, &peaks, 0.0)).unwrap();
+        assert_eq!(v["connected"], false);
+        assert!(v.get("card").is_none());
+        assert_eq!(v["meter_max"], serde_json::Value::Null);
+        assert_eq!(v["channels"], serde_json::json!([]));
+        let mut model = crate::model::fixtures::model_demo();
+        model.meter_numid = None;
+        let v = serde_json::to_value(meters_report(Some(&model), &peaks, 0.0)).unwrap();
+        assert_eq!(v["connected"], true);
+        assert_eq!(v["samples"], 0);
+        assert_eq!(v["channels"], serde_json::json!([]));
     }
 
     #[test]

@@ -133,7 +133,10 @@ The terminal UI, on any Linux:
   hardware routing, with `x` to disconnect. These links are software and are
   not stored on the interface.
 - **JSON for your own bar or scripts:** `--json` prints one state snapshot;
-  `--daemon` is an event-driven JSON-lines interface on stdin/stdout.
+  `--daemon` is an event-driven JSON-lines interface on stdin/stdout;
+  `--meters [SECS]` prints each meter's peak over one read or `SECS` seconds,
+  with the same clip latch as the TUI, and exits. Every field, command and
+  exit code is in [docs/JSON.md](docs/JSON.md).
 
 On Omarchy only:
 
@@ -173,7 +176,7 @@ flowchart LR
     alsa["alsa_ctl.rs\nlibasound snd_ctl_* FFI\n+ event poll()"]
     model["model.rs\ndynamic control, matrix\n& meter model"]
     tui["ui.rs\n5-tab Ratatui TUI\n(ANSI theme colours)"]
-    daemon["daemon.rs\n--json / --daemon\nJSON-lines protocol"]
+    daemon["daemon.rs\n--json / --meters / --daemon\nJSON-lines protocol"]
   end
 
   plugin["Panel.qml\nOmarchy bar panel (optional)\n(Quickshell + qs.Ui)"]
@@ -299,10 +302,14 @@ A key means one thing on every tab; the full table is in
 scarlett-tui [--card N]           # Interactive TUI
 scarlett-tui --no-color           # TUI without colour (also NO_COLOR=1 or TERM=dumb)
 scarlett-tui --ascii              # TUI with ASCII glyphs and borders
-scarlett-tui --list               # List detected Focusrite USB cards
+scarlett-tui --list [--json]      # List detected Focusrite USB cards (a JSON array with --json)
 scarlett-tui --json [--card N]    # Print current state snapshot as JSON
 scarlett-tui --daemon [--card N]  # Event-driven JSON-lines daemon (used by Panel.qml)
+scarlett-tui --meters [SECS] [--card N]  # Meter peaks as JSON: one read, or 20 Hz for SECS (max 3600)
 ```
+
+The JSON fields, daemon commands and exit codes are in
+[docs/JSON.md](docs/JSON.md).
 
 ## Build, test, and lint
 
