@@ -23,8 +23,9 @@ tested pull request that follows the rules below gets merged soonest.
   through Gen 4, Clarett, Vocaster) should degrade cleanly.
 - **Control device only, never PCM.** Never call `snd_pcm_open`; touching PCM
   directly steals the interface from PipeWire.
-- **Stable Rust only.** Keep `rust-toolchain.toml` and `mise.toml` in sync
-  (`make check-toolchain`).
+- **Stable Rust only.** Keep `rust-toolchain.toml` and `mise.toml` in sync,
+  and keep the code building on the minimum version, `rust-version` in
+  `Cargo.toml` (`make check-toolchain`; CI tests on both).
 - **Keep `Panel.qml` safe and native.** Every `Text` element must set
   `textFormat: Text.PlainText`, every animation duration must use
   `Style.duration(...)`, and no `sudo`/`pkexec` calls are permitted.

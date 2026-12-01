@@ -18,11 +18,19 @@ check-toolchain:
 	  echo "Invalid rust-toolchain.toml pin (expected X.Y.Z): '$$pin_rt'" >&2; \
 	  exit 1; \
 	fi; \
-	if [ "$$pin_rt" != "$$pin_mise" ] || [ "$$pin_rt" != "$$pin_cargo" ]; then \
-	  echo "Toolchain mismatch: rust-toolchain.toml ($$pin_rt), mise.toml ($$pin_mise), Cargo.toml ($$pin_cargo)" >&2; \
+	if [ "$$pin_rt" != "$$pin_mise" ]; then \
+	  echo "Toolchain mismatch: rust-toolchain.toml ($$pin_rt), mise.toml ($$pin_mise)" >&2; \
 	  exit 1; \
 	fi; \
-	echo "toolchain pin ok ($$pin_rt)"
+	if ! printf '%s' "$$pin_cargo" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$$'; then \
+	  echo "Invalid Cargo.toml rust-version (expected X.Y or X.Y.Z): '$$pin_cargo'" >&2; \
+	  exit 1; \
+	fi; \
+	if [ "$$(printf '%s\n%s\n' "$$pin_cargo" "$$pin_rt" | sort -V | tail -n1)" != "$$pin_rt" ]; then \
+	  echo "Cargo.toml rust-version ($$pin_cargo) is newer than the development pin ($$pin_rt)" >&2; \
+	  exit 1; \
+	fi; \
+	echo "toolchain pin ok ($$pin_rt; MSRV $$pin_cargo)"
 
 # Cargo.toml and manifest.json name the same version: the panel installs
 # from this repository and the binary from a release, so they must agree.

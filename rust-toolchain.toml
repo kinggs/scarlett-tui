@@ -1,5 +1,7 @@
-# The single Rust version this repository builds with. Stable only.
-# mise.toml beside it names the same version; `make check-toolchain` fails if they differ.
+# The Rust version this repository develops and runs CI with. Stable only.
+# mise.toml beside it names the same version. Cargo.toml's rust-version is
+# the separate, lower minimum (MSRV) that the CI msrv job proves;
+# `make check-toolchain` checks all three.
 [toolchain]
 channel = "1.100.0"
 profile = "minimal"

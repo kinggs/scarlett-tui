@@ -93,8 +93,21 @@ event-driven `--daemon` JSON-lines interface.
   word, a modifier or a badge, because yellow and magenta are 2.3:1 in light
   themes. The state table is in [docs/DESIGN.md](docs/DESIGN.md), which wins
   over any drawing.
-- **Stable Rust only.** `rust-toolchain.toml`, `mise.toml` and `rust-version`
-  in `Cargo.toml` must name the same stable version (`make check-toolchain`).
+- **Stable Rust only, one pin and one minimum.** `rust-toolchain.toml` and
+  `mise.toml` name the same stable version, used for development and CI.
+  `rust-version` in `Cargo.toml` is the minimum supported Rust version
+  (MSRV): the lowest version the CI `msrv` job builds and tests on, never
+  newer than the pin (`make check-toolchain` checks both). Raise it only
+  when a dependency or the code needs it, and find the new floor by running
+  `cargo test --locked` on older toolchains through mise
+  (`mise x rust@1.88.0 -- cargo test --locked`).
+  - Correction (Kenny's ruling, 1 December 2026, issue #5): this rule first
+    said all three must name the same version. With `rust-version` at the
+    pin (1.100.0), Cargo refused to build on Debian, whose `rustc` (1.99.1
+    in unstable, 1.85.1 in trixie) was older, and for anyone whose
+    toolchain was a few weeks old. The MSRV found by building was 1.88.0,
+    where `let` chains became stable: `ratatui`'s `time` dependency and
+    this code both use them, and 1.87.0 stops on `time`'s.
 - **Screenshots follow the code.** After any change that alters what the TUI
   draws, run `make screenshots` and commit `design/` in the same pull request.
   `make test` fails when `design/tui-*.svg` are stale, because a README that
