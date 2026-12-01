@@ -21,11 +21,12 @@ fn print_help() {
            scarlett-tui --ascii              TUI with ASCII glyphs and borders\n  \
            scarlett-tui --json [--card N]    Print current hardware state as JSON and exit\n  \
            scarlett-tui --daemon [--card N]  Run JSON-lines daemon (for bars and scripts)\n  \
-           scarlett-tui --meters [SECS] [--card N]\n  \
-                                             Print meter peaks as JSON and exit: one read,\n  \
-                                             or 20 Hz for SECS seconds (0.5, 5; max 3600)\n  \
+           scarlett-tui --meters [SECS] [--card N]\n    \
+             Print meter peaks as JSON and exit: one read, or 20 Hz for SECS\n    \
+             seconds (e.g. 5 or 0.5, at most 3600)\n  \
            scarlett-tui --list               List detected Focusrite USB cards\n  \
-           scarlett-tui --help               Show this help"
+           scarlett-tui --help               Show this help\n\n\
+         JSON fields, daemon commands and exit codes: docs/JSON.md in the source repository"
     );
 }
 

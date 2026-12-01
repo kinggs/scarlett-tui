@@ -135,7 +135,8 @@ The terminal UI, on any Linux:
 - **JSON for your own bar or scripts:** `--json` prints one state snapshot;
   `--daemon` is an event-driven JSON-lines interface on stdin/stdout;
   `--meters [SECS]` prints each meter's peak over one read or `SECS` seconds,
-  with the same clip latch as the TUI, and exits.
+  with the same clip latch as the TUI, and exits. Every field, command and
+  exit code is in [docs/JSON.md](docs/JSON.md).
 
 On Omarchy only:
 
@@ -306,6 +307,9 @@ scarlett-tui --json [--card N]    # Print current state snapshot as JSON
 scarlett-tui --daemon [--card N]  # Event-driven JSON-lines daemon (used by Panel.qml)
 scarlett-tui --meters [SECS] [--card N]  # Meter peaks as JSON: one read, or 20 Hz for SECS (max 3600)
 ```
+
+The JSON fields, daemon commands and exit codes are in
+[docs/JSON.md](docs/JSON.md).
 
 ## Build, test, and lint
 

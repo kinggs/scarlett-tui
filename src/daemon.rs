@@ -560,7 +560,12 @@ fn emit_error(msg: &str) -> io::Result<()> {
 }
 
 fn emit_disconnected(generation: u64) -> io::Result<()> {
-    emit_json(&serde_json::json!({
+    emit_json(&disconnected_json(generation))
+}
+
+/// The `state` message sent while no card can be read.
+fn disconnected_json(generation: u64) -> serde_json::Value {
+    serde_json::json!({
         "type": "state",
         "connected": false,
         "mixer_available": false,
@@ -575,7 +580,7 @@ fn emit_disconnected(generation: u64) -> io::Result<()> {
         "matrix_size": "",
         "pw_scarlett_links": 0,
         "meter_labels": []
-    }))
+    })
 }
 
 /// Find the selected (or first) Focusrite card, open its control interface
@@ -1154,6 +1159,173 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    /// Key path → JSON types seen there. Object keys join with `.`; array
+    /// elements add `[]` (`inputs[].toggles[].label`).
+    type Shape = BTreeMap<String, BTreeSet<&'static str>>;
+
+    fn json_type(v: &Value) -> &'static str {
+        match v {
+            Value::Null => "null",
+            Value::Bool(_) => "boolean",
+            Value::Number(n) if n.is_f64() => "number",
+            Value::Number(_) => "integer",
+            Value::String(_) => "string",
+            Value::Array(_) => "array",
+            Value::Object(_) => "object",
+        }
+    }
+
+    fn collect_shape(v: &Value, path: &str, out: &mut Shape) {
+        let mut visit = |child: &Value, p: String| {
+            out.entry(p.clone()).or_default().insert(json_type(child));
+            collect_shape(child, &p, out);
+        };
+        match v {
+            Value::Object(map) => {
+                for (k, child) in map {
+                    let p = if path.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{path}.{k}")
+                    };
+                    visit(child, p);
+                }
+            }
+            Value::Array(items) => {
+                for child in items {
+                    visit(child, format!("{path}[]"));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// One documented field: its allowed types, and whether it may be absent.
+    struct DocField {
+        types: BTreeSet<String>,
+        optional: bool,
+    }
+
+    /// Read the ```text block after `<!-- shape: NAME -->` in docs/JSON.md.
+    /// Each line is `path  type[|type]  required|optional  description…`.
+    fn doc_shape(name: &str) -> BTreeMap<String, DocField> {
+        const DOC: &str = include_str!("../docs/JSON.md");
+        let marker = format!("<!-- shape: {name} -->");
+        let after = DOC
+            .split_once(&marker)
+            .unwrap_or_else(|| panic!("docs/JSON.md has no {marker}"))
+            .1;
+        let body = after
+            .split_once("```text\n")
+            .and_then(|(_, rest)| rest.split_once("```"))
+            .unwrap_or_else(|| panic!("{marker} is not followed by a text block"))
+            .0;
+        body.lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| {
+                let mut cols = l.split_whitespace();
+                let path = cols.next().unwrap().to_string();
+                let types = cols
+                    .next()
+                    .unwrap_or_else(|| panic!("{name}: {path} has no type"))
+                    .split('|')
+                    .map(String::from)
+                    .collect();
+                let optional = match cols.next() {
+                    Some("optional") => true,
+                    Some("required") => false,
+                    other => panic!("{name}: {path}: want required|optional, got {other:?}"),
+                };
+                (path, DocField { types, optional })
+            })
+            .collect()
+    }
+
+    /// Fail on any field the doc does not list, any type it does not allow,
+    /// and any required field no sample carried.
+    fn assert_documented(name: &str, samples: &[Value]) {
+        let mut seen = Shape::new();
+        for s in samples {
+            collect_shape(s, "", &mut seen);
+        }
+        let doc = doc_shape(name);
+        let mut problems = Vec::new();
+        for (path, types) in &seen {
+            match doc.get(path) {
+                None => problems.push(format!("undocumented field {path} ({types:?})")),
+                Some(d) => {
+                    for t in types {
+                        if !d.types.contains(*t) {
+                            problems.push(format!("{path} is {t}, docs say {:?}", d.types));
+                        }
+                    }
+                }
+            }
+        }
+        for (path, d) in &doc {
+            if !d.optional && !seen.contains_key(path) {
+                problems.push(format!("documented field {path} never appeared"));
+            }
+        }
+        assert!(
+            problems.is_empty(),
+            "docs/JSON.md `{name}` is out of date:\n  {}",
+            problems.join("\n  ")
+        );
+    }
+
+    #[test]
+    fn json_doc_matches_every_message_shape() {
+        // The snapshot of the demo and of every vendored real-device dump.
+        let mut snapshots = vec![snapshot_json(&crate::model::fixtures::model_demo())];
+        for f in crate::alsa_state::FIXTURES {
+            snapshots.push(snapshot_json(&crate::alsa_state::fixture_model(f)));
+        }
+        assert_documented("state", &snapshots);
+        assert_documented("state-disconnected", &[disconnected_json(3)]);
+
+        let model = crate::model::fixtures::model_demo();
+        let mut raw = vec![0; model.meter_channels.len()];
+        raw[12] = model.meter_max;
+        let mut peaks = MeterPeaks::default();
+        peaks.push(&raw, &model);
+        assert_documented(
+            "meters_peak",
+            &[
+                serde_json::to_value(meters_report(Some(&model), &peaks, 1.0)).unwrap(),
+                serde_json::to_value(meters_report(None, &MeterPeaks::default(), 0.0)).unwrap(),
+            ],
+        );
+        assert_documented(
+            "meters",
+            &[serde_json::to_value(MeterPayload {
+                msg_type: "meters",
+                raw: raw.clone(),
+                dbfs: raw
+                    .iter()
+                    .map(|&v| meter_to_dbfs_with_max(v, model.meter_max))
+                    .collect(),
+                clip: peaks.clips.as_slice().to_vec(),
+                clip_any: peaks.clips.any(),
+            })
+            .unwrap()],
+        );
+        assert_documented(
+            "clip",
+            &[serde_json::to_value(clip_payload(&peaks.clips)).unwrap()],
+        );
+        assert_documented(
+            "error",
+            &[serde_json::to_value(ErrorPayload {
+                msg_type: "error",
+                message: "Control #1 not found",
+            })
+            .unwrap()],
+        );
+    }
 
     #[test]
     fn clip_payload_reports_latched_channels() {
