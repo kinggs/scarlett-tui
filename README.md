@@ -280,9 +280,13 @@ omarchy plugin add https://github.com/kinggs/scarlett-tui.git --enable
 ```
 
 A checkout added with `omarchy plugin add` lives in
-`~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`; running
-`make install` there once also builds the binary. To put the icon next to
-the volume icon:
+`~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`. Build the binary
+in a separate clone, as above, not in that folder: the shell watches the
+plugins folder recursively for changes (`inotifywait -r` in its
+`PluginRegistry.qml`), and a Cargo build there writes `target/` into it,
+which may make the panel reload over and over. ⚠ Read from the shell's
+code, not tested. The linked install below is not affected, because the
+watcher does not follow the link. To put the icon next to the volume icon:
 
 ```sh
 omarchy bar move io.github.kinggs.scarlett-tui --before omarchy.audio
@@ -290,7 +294,9 @@ omarchy bar move io.github.kinggs.scarlett-tui --before omarchy.audio
 
 The panel follows this repository's default branch: `main` today, and the
 `stable` branch, which moves only at a release, once there is one
-([docs/RELEASING.md](docs/RELEASING.md)). The binary may be older. When the binary is missing, the panel says how to install it; when it
+([docs/RELEASING.md](docs/RELEASING.md)). The binary may be older. When
+the binary is missing, the panel says how to install it (a one-click
+install is planned: [#52](https://github.com/kinggs/scarlett-tui/issues/52)); when it
 is too old for the panel, the panel says "Update scarlett-tui" and shows no
 controls until it is ([docs/JSON.md](docs/JSON.md#version-and-protocol)).
 ⚠ Both messages are checked by `make check` only, not yet seen in a

@@ -2,7 +2,8 @@
 
 **Status: decided (Kenny, 1 December 2026), not yet built.** No release has
 been cut. This file records decisions only; the release workflow and the
-`stable` branch do not exist yet.
+`stable` branch do not exist yet; building them, and the first release, is
+[issue #50](https://github.com/kinggs/scarlett-tui/issues/50).
 
 ## The `stable` branch
 
@@ -73,6 +74,11 @@ process, not its recipes:
 
 The channel plan (GitHub Releases, crates.io, AUR, the marketplace) is in
 [issue #5](https://github.com/kinggs/scarlett-tui/issues/5).
+
+Plugin users get the binary in one click (Kenny's ruling, 1 December 2026):
+a hash-checked download of this repository's own release, behind a button
+in the panel ([issue #52](https://github.com/kinggs/scarlett-tui/issues/52)).
+It builds on these release files.
 
 ## Versioning
 
