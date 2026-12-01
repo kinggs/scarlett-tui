@@ -534,6 +534,13 @@ fn build_snapshot<'a>(
     }
 }
 
+/// The `--json` snapshot of `model` as a JSON value, for tests elsewhere in
+/// the crate (`alsa_state` builds one for every vendored state file).
+#[cfg(test)]
+pub(crate) fn snapshot_json(model: &ScarlettModel) -> serde_json::Value {
+    serde_json::to_value(build_snapshot(model, 1, 0)).expect("snapshot serialises")
+}
+
 fn emit_json<T: Serialize>(val: &T) -> io::Result<()> {
     let line = serde_json::to_string(val).map_err(io::Error::other)?;
     let mut out = io::stdout().lock();

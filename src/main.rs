@@ -1,4 +1,6 @@
 mod alsa_ctl;
+#[cfg(test)]
+mod alsa_state;
 mod daemon;
 mod keys;
 mod model;

@@ -3040,6 +3040,25 @@ mod tests {
         }
     }
 
+    /// Every model built from a vendored `alsactl store` file draws every
+    /// tab, with and without the help overlay, at the smallest supported
+    /// size and a wide one, without panicking.
+    #[test]
+    fn every_state_file_model_renders_every_tab() {
+        for f in crate::alsa_state::FIXTURES {
+            let mut app = App::for_test(Some(crate::alsa_state::fixture_model(f)));
+            for tab in Tab::ALL {
+                app.tab = tab;
+                for help in [false, true] {
+                    app.show_help = help;
+                    for (w, h) in [(95, 30), (160, 36)] {
+                        render_to_buffer(&app, w, h);
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn footer_hints_are_dim_default_foreground() {
         let app = App::for_test(Some(model_4i4()));
