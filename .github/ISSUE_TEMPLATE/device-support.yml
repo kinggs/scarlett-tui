@@ -1,5 +1,5 @@
 name: Device support
-description: Report how a Scarlett, Clarett, or Vocaster model behaves on real hardware.
+description: Say what happened when you tried scarlett-tui on a Scarlett, Clarett, or Vocaster.
 labels: ["hardware"]
 body:
   - type: markdown
@@ -22,16 +22,20 @@ body:
     validations:
       required: true
   - type: textarea
-    id: works
+    id: tried
     attributes:
-      label: What worked and what did not
-      description: Check Overview/Meters, I/O & Device switches, Routing, Mix Matrix, and the Omarchy bar plugin if used.
+      label: What you tried and what happened
+      description: |
+        Say what you did and what you saw, in your own words. A short report is fine.
+        For example: which tabs you used (Overview meters, I/O, Routing, Matrix, PipeWire), which controls you changed, whether the hardware followed, and anything missing, wrong or confusing. Mention the Omarchy bar panel if you used it.
     validations:
       required: true
   - type: textarea
-    id: dump
+    id: state_dump
     attributes:
-      label: Output of `scarlett-tui --json`
-      render: json
+      label: Output of `alsactl store` for the card (optional)
+      description: |
+        Helps add your model to the offline tests. Run `alsactl --file scarlett-state.txt store N`, where N is the card number from `scarlett-tui --list`, then attach `scarlett-state.txt` here (drag it into this box).
+        **Review it before posting.** Large Gen 4 interfaces store a user-set device name in a hex-encoded `Name` control, which may include part of the serial number; delete that control if you do not want to share it.
     validations:
-      required: true
+      required: false

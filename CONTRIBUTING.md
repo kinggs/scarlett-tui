@@ -37,15 +37,21 @@ tested pull request that follows the rules below gets merged soonest.
 - **Licence hygiene.** This project is MIT. Do not copy GPL/LGPL code (such as
   kernel driver C code or `alsa-scarlett-gui` source) into this repository.
   Credit every reference in [CREDITS.md](CREDITS.md).
+- **State files are data, not code.** The `alsactl store` dumps in
+  `tests/fixtures/alsa-state/` come verbatim from `alsa-scarlett-gui`'s
+  `demo/` directory. Geoffrey D. Bennett confirmed by email, November 2026,
+  that he considers them uncopyrightable lists of facts. Keep them verbatim;
+  see that folder's README before adding one.
 
 ## Testing new Focusrite models
 
 If you own a Scarlett, Clarett, or Vocaster model marked `⚠` in the README:
 
-1. Run `scarlett-tui --json` (it omits serial numbers and personal paths).
-2. Test toggling inputs, outputs, routing, and meters in `scarlett-tui`.
-3. Open a **Device support** issue or a pull request adding a unit test fixture
-   for your model in `src/model.rs`.
+1. Try `scarlett-tui` on it: inputs, outputs, routing, the matrix and meters.
+2. Open a **Device support** issue saying what you tried and what happened.
+3. For a bug, attach an `alsactl store` dump, reviewed for a device name
+   first. [docs/HARDWARE-TESTING.md](docs/HARDWARE-TESTING.md) has the
+   commands.
 
 ## AI-assisted contributions
 
