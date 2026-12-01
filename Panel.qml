@@ -33,7 +33,15 @@ Panel {
   readonly property string repoUrl: "https://github.com/kinggs/scarlett-tui"
   // How to get the binary: the one place to change once a release binary
   // can be downloaded (the README's "Install the binary" says the same).
-  readonly property string installRoute: "See the README at " + repoUrl + ", or run make install in a checkout of it."
+  readonly property string installRoute: "Click Open install page (or press O) for the README at " + repoUrl + ", or run make install in a checkout of it."
+  // The link is a button, not rich text: every Text here is PlainText. The
+  // address is a fixed string; nothing read from the device goes into it.
+  readonly property bool installLinkOffered: barState === "missing" || barState === "outdated"
+  function openInstallPage() {
+    if (!root.installLinkOffered) return
+    Quickshell.execDetached(["xdg-open", root.repoUrl + "#install"])
+    root.close()
+  }
 
   // Read-only views of the service's state, so the view code below reads as
   // it did when the daemon lived here.
@@ -265,7 +273,7 @@ Panel {
     ["Enter", "open an output's sources · set"],
     ["m", "mute the output under the cursor"],
     ["C", "clear clip latches"],
-    !root.tuiOffered ? ["r", "look for scarlett-tui again"]
+    !root.tuiOffered ? ["r / O", "look again / open the install page"]
       : root.agentOffered ? ["r / T / A", "refresh / TUI / ask agent"] : ["r / T", "refresh / open the TUI"],
     ["Esc", "collapse, then close"]
   ]
@@ -705,6 +713,7 @@ Panel {
       onMoveRequested: function(dx, dy) { root.moveCursor(dx, dy) }
       onActivateRequested: root.activateCursor()
       onTextKey: function(t) {
+        if ((t === "o" || t === "O") && root.installLinkOffered) root.openInstallPage()
         if (t === "t" || t === "T") root.openTui()
         else if (t === "a" || t === "A") root.askAgent()
         else if (t === "r" || t === "R") root.refresh()
@@ -816,6 +825,19 @@ Panel {
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
             wrapMode: Text.WordWrap
+          }
+
+          // Not installed or too old: the README's install section, in the browser.
+          Button {
+            visible: root.installLinkOffered
+            text: "Open install page"
+            bordered: true
+            foreground: root.fg
+            fontFamily: root.fontFamily
+            fontSize: Style.font.caption
+            verticalPadding: Style.space(2)
+            tooltipText: root.repoUrl + "#install (O)"
+            onClicked: root.openInstallPage()
           }
 
           // The daemon stopped for good: the state's one action (also `r`).

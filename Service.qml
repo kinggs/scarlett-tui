@@ -41,7 +41,7 @@ Item {
   readonly property int maxFailures: 6
   readonly property int maxDelayMs: 30000
   readonly property int stableMs: 30000
-  readonly property int missingRecheckMs: 10000
+  readonly property int missingRecheckMs: 3000
   property int failures: 0
   property int restartDelayMs: 0
 

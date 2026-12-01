@@ -158,13 +158,16 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   and 16 s instead of every 3 s for ever; "Backend stopped" with **Start
   again** after six failures in a row; "Needs the built-in bar" under a
   replacement bar ⚠ (not tested). A missing binary is looked for on `PATH`
-  every 10 s and when the panel opens, without starting it. The cursor row
+  every 3 s and when the panel opens, without starting it. The cursor row
   scrolls into view on tall devices ⚠ (not seen).
 - **Bar panel: no Ask agent and no TUI button while scarlett-tui is not
   installed** (Kenny's rulings, 1 December 2026): both are hidden and `A`
   and `T` do nothing. The agent's first step runs `scarlett-tui
   --agent-brief`, and the TUI button started a terminal that could not run
   it.
+  An **Open install page** button (or `O`) opens the README's install
+  section in the browser, in the "not installed" and "Update" states; the
+  address is a fixed string and every `Text` stays plain text.
 - **`make reload` and `make install-plugin`** restart the shell when the
   panel's QML, manifest or plugin link changed, and otherwise only reload
   the plugins (which restarts the daemon on the new binary). A plugin reload
