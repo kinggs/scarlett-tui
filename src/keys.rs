@@ -54,6 +54,35 @@ pub enum Action {
     Filter,
 }
 
+impl Action {
+    /// Moves the cursor, changes the view, or leaves. Everything else writes
+    /// to the device or the PipeWire graph, opens a source to set, or
+    /// clears clip latches; the brief lists only those (`src/brief.rs`).
+    pub fn is_navigation(self) -> bool {
+        matches!(
+            self,
+            Action::Quit
+                | Action::GoTab(_)
+                | Action::NextTab
+                | Action::PrevTab
+                | Action::Rescan
+                | Action::SwitchCard
+                | Action::Help
+                | Action::Cancel
+                | Action::Up
+                | Action::Down
+                | Action::Left
+                | Action::Right
+                | Action::PageUp
+                | Action::PageDown
+                | Action::First
+                | Action::Last
+                | Action::ShowAll
+                | Action::Filter
+        )
+    }
+}
+
 /// One line of the help overlay, and optionally one footer hint.
 pub struct Binding {
     pub scope: Scope,
@@ -526,6 +555,42 @@ mod tests {
         assert_eq!(lookup(Scope::Io, K::Char('L')), None);
         assert_eq!(lookup(Scope::Io, K::Char(' ')), Some(Action::Toggle));
         assert_eq!(lookup(Scope::Io, K::Enter), Some(Action::Confirm));
+    }
+
+    /// Every key that writes, picks a source or clears clips is an action;
+    /// moving, switching tabs, filtering and leaving are navigation.
+    #[test]
+    fn navigation_never_includes_a_write() {
+        for (scope, k) in [
+            (Scope::Io, K::Char('+')),
+            (Scope::Io, K::Char('}')),
+            (Scope::Io, K::Char('m')),
+            (Scope::Io, K::Char(' ')),
+            (Scope::Io, K::Enter),
+            (Scope::Routing, K::Enter),
+            (Scope::Routing, K::Char('x')),
+            (Scope::Matrix, K::Char('0')),
+            (Scope::PipeWire, K::Char('x')),
+            (Scope::Picker, K::Enter),
+            (Scope::Overview, K::Char('C')),
+        ] {
+            let a = lookup(scope, k).unwrap();
+            assert!(!a.is_navigation(), "{scope:?} {k:?} {a:?}");
+        }
+        for (scope, k) in [
+            (Scope::Matrix, K::Char('h')),
+            (Scope::Routing, K::Char('j')),
+            (Scope::Matrix, K::PageDown),
+            (Scope::Matrix, K::Home),
+            (Scope::PipeWire, K::Char('a')),
+            (Scope::Picker, K::Char('/')),
+            (Scope::Io, K::Char('3')),
+            (Scope::Io, K::Char('q')),
+            (Scope::Io, K::Char('?')),
+        ] {
+            let a = lookup(scope, k).unwrap();
+            assert!(a.is_navigation(), "{scope:?} {k:?} {a:?}");
+        }
     }
 
     #[test]

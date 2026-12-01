@@ -65,8 +65,10 @@ fn tab(t: Tab) -> String {
     format!("tab `{}`", t.title())
 }
 
-/// The words of `text`, keeping each `code span` and (short aside) whole.
-fn words(text: &str) -> Vec<String> {
+/// The words of `text`, keeping each `code span` whole. With `asides`, a
+/// short (parenthesised aside) also stays whole, so "(1 dB)" never splits;
+/// a long one breaks like plain text.
+fn words_with(text: &str, asides: bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut in_code = false;
@@ -74,8 +76,8 @@ fn words(text: &str) -> Vec<String> {
     for c in text.chars() {
         match c {
             '`' => in_code = !in_code,
-            '(' if !in_code => depth += 1,
-            ')' if !in_code => depth = depth.saturating_sub(1),
+            '(' if asides && !in_code => depth += 1,
+            ')' if asides && !in_code => depth = depth.saturating_sub(1),
             _ => {}
         }
         if c == ' ' && !in_code && depth == 0 {
@@ -92,9 +94,30 @@ fn words(text: &str) -> Vec<String> {
     out
 }
 
+fn words(text: &str) -> Vec<String> {
+    words_with(text, true)
+        .into_iter()
+        .flat_map(|w| {
+            if w.contains('(') && w.chars().count() > 24 {
+                words_with(&w, false)
+            } else {
+                vec![w]
+            }
+        })
+        .collect()
+}
+
+/// A paragraph, wrapped to 76 columns.
+fn para(text: &str) -> String {
+    wrap("", "", text)
+}
+
 /// One list item, wrapped to 76 columns with a hanging indent under its text.
 fn item(prefix: &str, text: &str) -> String {
-    let indent = " ".repeat(prefix.chars().count() + 1);
+    wrap(prefix, &" ".repeat(prefix.chars().count() + 1), text)
+}
+
+fn wrap(prefix: &str, indent: &str, text: &str) -> String {
     let mut out = String::new();
     let mut line = prefix.to_string();
     let mut empty = true;
@@ -102,8 +125,8 @@ fn item(prefix: &str, text: &str) -> String {
         if !empty && line.chars().count() + 1 + word.chars().count() > 76 {
             out.push_str(&line);
             out.push('\n');
-            line = indent.clone();
-        } else {
+            line = indent.to_string();
+        } else if !line.is_empty() {
             line.push(' ');
         }
         line.push_str(&word);
@@ -114,27 +137,9 @@ fn item(prefix: &str, text: &str) -> String {
     out
 }
 
-/// What each keymap scope is called in the brief, in the order it lists them.
-fn scope_names() -> Vec<(Scope, String)> {
-    let mut v = vec![(Scope::Global, "Everywhere".to_string())];
-    v.extend(
-        Tab::ALL
-            .iter()
-            .map(|t| (t.scope(), format!("`{}`", t.title()))),
-    );
-    v.push((
-        Scope::Picker,
-        format!(
-            "Route picker (`{}` on a route)",
-            key(Scope::Routing, Action::Toggle)
-        ),
-    ));
-    v.push((
-        Scope::Help,
-        format!("Help overlay (`{}`)", key(Scope::Global, Action::Help)),
-    ));
-    v.push((Scope::Safety, "Safety, on any tab".to_string()));
-    v
+/// The bindings of `scope` that do more than navigate (`Action::is_navigation`).
+fn action_bindings(scope: Scope) -> impl Iterator<Item = &'static keys::Binding> {
+    keys::bindings(scope).filter(|b| b.keys.iter().any(|(_, a)| !a.is_navigation()))
 }
 
 /// The generated part of section 4.
@@ -146,77 +151,62 @@ pub fn tui_section() -> String {
     let rt_s = routing.scope();
     let mx_s = matrix.scope();
     let space = key(io_s, Action::Toggle);
+    let pick = key(rt_s, Action::Toggle);
+    let set = key(Scope::Picker, Action::Confirm);
     let mut s = String::new();
 
     s.push_str(&format!(
-        "Built from the TUI's own keymap, so these are the names on screen.\n\
-         Start the TUI with `scarlett-tui`. Name a tab by its number and title,\n\
+        "Taken from the TUI's keymap. Start it with `scarlett-tui`; name a tab\n\
          as in {}.\n\n",
         tab(routing)
     ));
 
-    s.push_str("Keys only the person presses (section 1):\n\n");
-    s.push_str(&item(
-        "-",
-        &format!(
-            "48V: {}, the input's row under {SEC_PHANTOM}, `{space}`, then `{space}` again within {} s.",
-            tab(io),
-            PHANTOM_ARM_WINDOW.as_secs()
-        ),
-    ));
-    s.push_str(&item(
-        "-",
-        &format!(
-            "Raise an output level: {}, the output's row under {SEC_OUTPUTS}, `{}` (1 dB) or `{}` (6 dB).",
-            tab(io),
-            key(io_s, Action::Inc),
-            key(io_s, Action::IncBig)
-        ),
-    ));
-    s.push_str(&item(
-        "-",
-        &format!(
-            "Unmute an output: {}, the output's row under {SEC_OUTPUTS}, `{}`.",
-            tab(io),
-            key(io_s, Action::Mute)
-        ),
-    ));
+    s.push_str(&para(&format!(
+        "Only the person presses these, on {}: 48V is `{space}` on the input's row \
+         under {SEC_PHANTOM}, then `{space}` again within {} s; an output's row under \
+         {SEC_OUTPUTS} takes `{}` (1 dB), `{}` (6 dB) or `{}` (unmute).",
+        tab(io),
+        PHANTOM_ARM_WINDOW.as_secs(),
+        key(io_s, Action::Inc),
+        key(io_s, Action::IncBig),
+        key(io_s, Action::Mute)
+    )));
 
-    s.push_str("\nEvery key, by tab:\n\n");
-    for (scope, name) in scope_names() {
-        let list: Vec<String> = keys::bindings(scope)
+    s.push_str("\nKeys that change something, by tab:\n\n");
+    for t in Tab::ALL {
+        let list: Vec<String> = action_bindings(t.scope())
             .map(|b| format!("`{}` {}", b.label, b.help))
             .collect();
-        let list = if list.is_empty() {
-            "no keys of its own".to_string()
-        } else {
-            list.join(" · ")
-        };
-        s.push_str(&item("-", &format!("{name}: {list}.")));
+        if !list.is_empty() {
+            let line = format!("`{}`: {}.", t.title(), list.join(" · "));
+            s.push_str(&item("-", &line));
+        }
     }
-
-    let pick = key(rt_s, Action::Toggle);
-    s.push_str(&format!(
-        "\nOn a route, `{}` and `{}` write every source they pass, in\n\
-         `routes[].items` order. To set one source: `{pick}`, move to it, `{}`.\n",
-        key(rt_s, Action::Dec),
-        key(rt_s, Action::Inc),
-        key(Scope::Picker, Action::Confirm),
+    s.push_str(&item(
+        "-",
+        &format!(
+            "Otherwise: move with `{}` or the arrows, `{}` switch tabs, `{}` lists \
+             every key. On a route, `{}` and `{}` write every source they pass; to \
+             set one, `{pick}`, move to it (`{}` filters), `{set}`.",
+            label(mx_s, Action::Down),
+            label(Scope::Global, Action::GoTab(0)),
+            key(Scope::Global, Action::Help),
+            key(rt_s, Action::Dec),
+            key(rt_s, Action::Inc),
+            key(Scope::Picker, Action::Filter),
+        ),
     ));
 
     let mute = key(mx_s, Action::Mute);
-    let mx_move = label(mx_s, Action::Down);
     s.push_str("\nCommon tasks:\n\n");
     s.push_str(&item(
         "1.",
         &format!(
-            "Silence an input in monitoring, still recording it: {}, row `In NN` \
-             (`matrix.inputs[].index`). In every mix whose column shows an output \
-             under \"{MATRIX_FEEDS}\", move to the cell (`{mx_move}`) and press `{mute}`. \
-             Both mixes of a stereo pair are one action. The row keeps its source \
-             name. Undo: `{mute}` on the same cell. When the mute was not made in \
-             the same TUI session, `{mute}` asks for `{}` and sets 0 dB; `{}` then \
-             steps down to the old level.",
+            "Silence an input in monitoring, still recorded: {}, row `In NN`. In \
+             each mix with an output under \"{MATRIX_FEEDS}\", press `{mute}` on its \
+             cell; a stereo pair is one action. Undo: \
+             `{mute}` on the cell; if this TUI session did not mute it, `{mute}` then \
+             `{}` sets 0 dB and `{}` steps down.",
             tab(matrix),
             key(mx_s, Action::Unity),
             key(mx_s, Action::Dec),
@@ -225,23 +215,20 @@ pub fn tui_section() -> String {
     s.push_str(&item(
         "2.",
         &format!(
-            "Stop an input reaching the computer: {}, the `{} NN` row whose source \
-             is that input. `{}` routes it off. Undo: `{pick}` on the row, move to the \
-             old source (`{}` filters), `{}`. Note the old source first.",
+            "Stop an input reaching the computer: {}, the `{} NN` row it feeds, \
+             `{}`. Undo: `{pick}` on the row, the old source, `{set}`; note it first.",
             tab(routing),
             RouteGroup::PcmCapture.short_prefix(),
             key(rt_s, Action::Off),
-            key(Scope::Picker, Action::Filter),
-            key(Scope::Picker, Action::Confirm),
         ),
     ));
     s.push_str(&item(
         "3.",
         &format!(
-            "Find why nothing is heard. First the meters: `scarlett-tui --meters 5 --card N` \
-             while the person plays, or {}. Then the routing: what the output plays \
-             on {}, that mix's cells on {}, the output's level and mute on {}. \
-             Then PipeWire: {}, `pw-link -l`, `wpctl status`.",
+            "Find why nothing is heard, while the person plays: the meters \
+             (`scarlett-tui --meters 5 --card N` or {}), then the routing ({}, {}, \
+             and {} for level and mute), then PipeWire ({}, `pw-link -l`, \
+             `wpctl status`).",
             tab(Tab::Overview),
             tab(routing),
             tab(matrix),
@@ -261,33 +248,27 @@ mod tests {
         text.split('`').skip(1).step_by(2)
     }
 
+    /// Every tab title appears. Each tab's line lists every binding of that
+    /// tab that does more than navigate, and none that only navigates.
     #[test]
-    fn every_tab_and_keymap_scope_is_in_the_brief() {
+    fn every_tab_and_every_tab_action_is_in_the_brief() {
         let brief = text();
-        // One line per scope, read with its wrapping undone.
+        // One item per line, read with its wrapping undone.
         let items: Vec<String> = brief
             .split("\n- ")
             .map(|i| i.split_whitespace().collect::<Vec<_>>().join(" "))
             .collect();
         for t in Tab::ALL {
             assert!(brief.contains(&format!("`{}`", t.title())), "{t:?}");
-        }
-        let names = scope_names();
-        for b in keys::KEYMAP {
-            let (_, name) = names
-                .iter()
-                .find(|(s, _)| *s == b.scope)
-                .unwrap_or_else(|| panic!("{:?} has no name in the brief", b.scope));
             let line = items
                 .iter()
-                .find(|l| l.starts_with(&format!("{name}:")))
-                .unwrap_or_else(|| panic!("no line for {name}"));
-            assert!(
-                line.contains(&format!("`{}` {}", b.label, b.help)),
-                "{:?} {} missing from {line}",
-                b.scope,
-                b.label
-            );
+                .find(|l| l.starts_with(&format!("`{}`:", t.title())));
+            for b in keys::bindings(t.scope()) {
+                let entry = format!("`{}` {}", b.label, b.help);
+                let shown = line.is_some_and(|l| l.contains(&entry));
+                let acts = b.keys.iter().any(|(_, a)| !a.is_navigation());
+                assert_eq!(shown, acts, "{t:?} {entry}");
+            }
         }
         assert!(!brief.contains("<!-- generated"), "marker left in");
     }
