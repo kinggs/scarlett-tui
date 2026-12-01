@@ -6,7 +6,7 @@ APPDIR      := $(PREFIX)/share/applications
 PLUGIN_ID   := io.github.kinggs.scarlett-tui
 PLUGIN_DIR  := $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/omarchy/plugins/$(PLUGIN_ID)
 
-.PHONY: all build test cargo-test lint check fmt-check clippy check-toolchain check-versions check-plugin screenshots install install-plugin reload watch uninstall clean
+.PHONY: all build test cargo-test lint check fmt-check clippy check-toolchain check-versions check-plugin check-release screenshots install install-plugin reload watch uninstall clean
 
 all: build
 
@@ -46,7 +46,7 @@ check-versions:
 build: check-toolchain
 	cargo build --release --locked
 
-test: check-toolchain check-versions check-plugin cargo-test
+test: check-toolchain check-versions check-plugin cargo-test check-release
 
 cargo-test:
 	cargo test --locked
@@ -62,10 +62,16 @@ lint: check-toolchain check-versions fmt-check clippy check-plugin
 check-plugin:
 	@bash scripts/check-plugin.sh
 
+# Every refusal of the release workflow, planted one at a time in a scratch
+# copy and shown to be refused (scripts/release-test.sh, docs/RELEASING.md).
+# After cargo-test: its glibc check reads target/debug/scarlett-tui.
+check-release:
+	@bash scripts/release-test.sh
+
 # The one command to run before pushing: every step of `make test` and
 # `make lint`, each shared step once. Quiet on success; on failure it prints
 # the failing step's output (kept in target/make-check.log) and exits 1.
-CHECK_STEPS := check-toolchain check-versions fmt-check clippy check-plugin cargo-test
+CHECK_STEPS := check-toolchain check-versions fmt-check clippy check-plugin cargo-test check-release
 CHECK_LOG   := target/make-check.log
 
 check:

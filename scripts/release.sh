@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# Everything the release workflow decides, in one script, so `make check`
+# and every dry run exercise the same lines a real tag runs
+# (.github/workflows/release.yml, docs/RELEASING.md).
+#
+#   release.sh version                      the one version: Cargo.toml, Cargo.lock
+#                                           and manifest.json agree; prints it
+#   release.sh tag <tag>                    the tag is v<version> or v<version>-<pre>
+#                                           and CHANGELOG.md has a section for it;
+#                                           prints tag=, version=, prerelease=, section=
+#   release.sh dry-run                      the same lines for a dry run: the tag
+#                                           v<version>-dry-run, notes from Unreleased if
+#                                           it has a line, else the newest section
+#   release.sh notes <section> <out>        the release notes: CHANGELOG.md's section
+#   release.sh on-main <commit> <main>      the tag's commit is on main
+#   release.sh stable <commit> <stable|->   stable can fast-forward to the commit
+#                                           ("-": no stable branch yet); prints what to do
+#   release.sh glibc <binary> <floor>       the binary asks glibc for nothing newer
+#                                           than <floor> (2.35) and links only glibc,
+#                                           libgcc_s and libasound
+#   release.sh licences <out>               the third-party licence file (cargo-about)
+#   release.sh archive <target> <tag> <binary> <licences> <outdir>
+#                                           scarlett-tui-<target>-<tag>.tar.gz, one
+#                                           top-level folder of the same name
+#   release.sh files <dir> <tag>            exactly the release's archives in <dir>;
+#                                           writes and checks SHA256SUMS
+#
+# A refusal exits 1 and says why on stderr; misuse exits 2. RELEASE_ROOT names
+# another tree to read (scripts/release-test.sh plants faults in a copy).
+set -euo pipefail
+
+root=${RELEASE_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
+TARGETS="aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu"
+
+refuse() {
+  echo "release: $*" >&2
+  exit 1
+}
+usage() {
+  sed -n '/^#   release.sh/,/^#$/p' "$0" | sed 's/^#//' >&2
+  exit 2
+}
+
+version() {
+  local cargo manifest lock
+  # The first `version =` line in Cargo.toml is [package]'s.
+  cargo=$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' "$root/Cargo.toml")
+  manifest=$(awk -F'"' '/^  "version"[[:space:]]*:/{print $4; exit}' "$root/manifest.json")
+  lock=$(awk -F'"' '/^name = "scarlett-tui"$/{getline; print $2; exit}' "$root/Cargo.lock")
+  [ -n "$cargo" ] || refuse "no version in Cargo.toml"
+  printf '%s' "$cargo" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' ||
+    refuse "Cargo.toml's version $cargo is not MAJOR.MINOR.PATCH (a pre-release suffix belongs on the tag only)"
+  [ "$manifest" = "$cargo" ] ||
+    refuse "manifest.json says ${manifest:-nothing}, Cargo.toml $cargo: one version for both (make check-versions)"
+  [ "$lock" = "$cargo" ] ||
+    refuse "Cargo.lock says ${lock:-nothing} for scarlett-tui, Cargo.toml $cargo (run cargo build once to update it)"
+  echo "$cargo"
+}
+
+# The lines of CHANGELOG.md's "## [<section>]" up to the next "## [" or the
+# link lines at the foot. Exit 3 when there is no such heading.
+section_body() {
+  awk -v want="## [$1]" '
+    index($0, want) == 1 && (length($0) == length(want) || substr($0, length(want) + 1, 1) == " ") { on = 1; found = 1; next }
+    on && (/^## \[/ || /^\[[^]]*\]: /) { on = 0 }
+    on { print }
+    END { exit found ? 0 : 3 }' "$root/CHANGELOG.md"
+}
+has_section() { # <section>: a heading with at least one non-blank line under it
+  local body
+  body=$(section_body "$1") || return 1
+  printf '%s\n' "$body" | grep -q '[^[:space:]]'
+}
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+case $cmd in
+version)
+  [ $# -eq 0 ] || usage
+  version
+  ;;
+tag)
+  [ $# -eq 1 ] || usage
+  v=$(version)
+  t=$1
+  case $t in
+  "v$v")
+    pre=false
+    has_section "$v" ||
+      refuse "CHANGELOG.md has no section \"## [$v]\" with a line in it: fold Unreleased into it in the commit before the tag"
+    sec=$v
+    ;;
+  "v$v"-*)
+    printf '%s' "${t#"v$v"-}" | grep -Eqx '[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*' ||
+      refuse "the tag $t has a pre-release suffix that is not SemVer (dot-separated letters, digits and hyphens)"
+    pre=true
+    # A release candidate's notes: its own section if it has one, else the
+    # version's.
+    if has_section "${t#v}"; then
+      sec=${t#v}
+    elif has_section "$v"; then
+      sec=$v
+    else
+      refuse "CHANGELOG.md has no section \"## [${t#v}]\" or \"## [$v]\" with a line in it: fold Unreleased into [$v] in the commit before the tag"
+    fi
+    ;;
+  *) refuse "the tag $t is not v$v or v$v-<pre-release>: Cargo.toml and manifest.json say $v" ;;
+  esac
+  printf 'tag=%s\nversion=%s\nprerelease=%s\nsection=%s\n' "$t" "$v" "$pre" "$sec"
+  ;;
+dry-run)
+  [ $# -eq 0 ] || usage
+  v=$(version)
+  if has_section Unreleased; then
+    sec=Unreleased
+  else
+    sec=$(awk '/^## \[/ && !/^## \[Unreleased\]/ { s = $0; sub(/^## \[/, "", s); sub(/\].*$/, "", s); print s; exit }' "$root/CHANGELOG.md")
+    if [ -z "$sec" ] || ! has_section "$sec"; then
+      refuse "CHANGELOG.md has nothing for a dry run: Unreleased is empty and no version is released below it"
+    fi
+  fi
+  printf 'tag=%s\nversion=%s\nprerelease=%s\nsection=%s\n' "v$v-dry-run" "$v" true "$sec"
+  ;;
+notes)
+  [ $# -eq 2 ] || usage
+  body=$(section_body "$1") || refuse "CHANGELOG.md has no section \"## [$1]\""
+  # Drop the blank lines at either end.
+  printf '%s\n' "$body" | awk '/[^[:space:]]/ { started = 1 } started { a[++n] = $0 } /[^[:space:]]/ { last = n } END { for (i = 1; i <= last; i++) print a[i] }' >"$2"
+  [ -s "$2" ] || refuse "CHANGELOG.md's section [$1] is empty"
+  ;;
+on-main)
+  [ $# -eq 2 ] || usage
+  c=$(git -C "$root" rev-parse --verify --quiet "$1^{commit}") || refuse "no commit $1"
+  m=$(git -C "$root" rev-parse --verify --quiet "$2^{commit}") || refuse "no branch $2 to check the tag against"
+  git -C "$root" merge-base --is-ancestor "$c" "$m" ||
+    refuse "the tag's commit ${c:0:12} is not on $2: tag a commit on main"
+  echo "on main: ${c:0:12} is on $2"
+  ;;
+stable)
+  [ $# -eq 2 ] || usage
+  c=$(git -C "$root" rev-parse --verify --quiet "$1^{commit}") || refuse "no commit $1"
+  if [ "$2" = - ]; then
+    echo "create: stable does not exist yet; it starts at ${c:0:12}"
+    exit 0
+  fi
+  s=$(git -C "$root" rev-parse --verify --quiet "$2^{commit}") || refuse "no branch $2"
+  if [ "$s" = "$c" ]; then
+    echo "unchanged: stable is already at ${c:0:12}"
+  elif git -C "$root" merge-base --is-ancestor "$s" "$c"; then
+    echo "fast-forward: stable ${s:0:12} -> ${c:0:12}"
+  else
+    refuse "stable (${s:0:12}) is not an ancestor of ${c:0:12}: it cannot fast-forward, and stable is never forced (docs/RELEASING.md). Find out how stable got there before releasing"
+  fi
+  ;;
+glibc)
+  [ $# -eq 2 ] || usage
+  bin=$1 floor=$2
+  [ -f "$bin" ] || refuse "no binary $bin"
+  printf '%s' "$floor" | grep -Eqx '[0-9]+\.[0-9]+' || usage
+  readelf -h "$bin" >/dev/null 2>&1 || refuse "$bin is not an ELF binary"
+  # The version needs of the dynamic section; readelf reads any architecture.
+  top=$(readelf -W --version-info "$bin" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n1)
+  [ -n "$top" ] || refuse "$bin asks for no glibc symbol version: is it a dynamically linked glibc binary?"
+  [ "$(printf '%s\n%s\n' "$top" "$floor" | sort -V | tail -n1)" = "$floor" ] ||
+    refuse "$bin asks for GLIBC_$top, newer than the floor $floor: build it in the old-glibc image (docs/RELEASING.md)"
+  # Only glibc's own libraries, libgcc's unwinder and ALSA's: libasound is
+  # linked dynamically, never statically (AGENTS.md).
+  needed=$(readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+  printf '%s\n' "$needed" | grep -qx 'libasound\.so\.2' || refuse "$bin does not link libasound.so.2 dynamically"
+  other=$(printf '%s\n' "$needed" | grep -Evx 'lib(c|m|pthread|dl|rt)\.so\.[0-9]+|libgcc_s\.so\.1|libasound\.so\.2|ld-linux[-a-z0-9_.]*\.so\.[0-9]+' || true)
+  [ -z "$other" ] || refuse "$bin links more than glibc, libgcc_s and libasound: $(echo "$other" | xargs)"
+  echo "glibc ok: asks for GLIBC_$top at most (floor $floor); links $(echo "$needed" | xargs)"
+  ;;
+licences)
+  [ $# -eq 1 ] || usage
+  command -v cargo-about >/dev/null || refuse "cargo-about is not installed (mise x github:EmbarkStudios/cargo-about@0.9.3 -- ...)"
+  cargo-about generate --manifest-path "$root/Cargo.toml" -c "$root/scripts/about.toml" \
+    --fail -o "$1" "$root/scripts/about.hbs"
+  grep -q 'MIT License' "$1" || refuse "$1 has no MIT licence text: cargo-about wrote something unexpected"
+  echo "licences ok: $1 ($(grep -c '^Used by:$' "$1") licence texts)"
+  ;;
+archive)
+  [ $# -eq 5 ] || usage
+  target=$1 tag=$2 bin=$3 lic=$4 out=$5
+  case " $TARGETS " in *" $target "*) ;; *) refuse "unknown target $target (expected one of: $TARGETS)" ;; esac
+  case $tag in v*) ;; *) refuse "the tag $tag does not start with v" ;; esac
+  [ -x "$bin" ] || refuse "no executable $bin"
+  [ -s "$lic" ] || refuse "no licence file $lic"
+  name="scarlett-tui-$target-$tag"
+  stage=$(mktemp -d)
+  trap 'rm -rf -- "$stage"' EXIT
+  mkdir -p "$stage/$name" "$out"
+  install -m 755 "$bin" "$stage/$name/scarlett-tui"
+  for f in LICENSE README.md CREDITS.md CHANGELOG.md; do install -m 644 "$root/$f" "$stage/$name/$f"; done
+  install -m 644 "$lic" "$stage/$name/THIRD-PARTY-LICENSES.txt"
+  # The same bytes from the same inputs: fixed order, owner and times.
+  epoch=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct 2>/dev/null || echo 0)}
+  tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" \
+    -C "$stage" -cf - "$name" | gzip -n >"$out/$name.tar.gz"
+  # One top-level folder, holding the binary where cargo binstall looks:
+  # {name}-{target}-v{version}/{bin}.
+  tops=$(tar -tzf "$out/$name.tar.gz" | cut -d/ -f1 | sort -u)
+  [ "$tops" = "$name" ] || refuse "$name.tar.gz does not hold exactly one top-level folder $name"
+  tar -tzf "$out/$name.tar.gz" | grep -qx "$name/scarlett-tui" || refuse "$name.tar.gz has no $name/scarlett-tui"
+  echo "archive ok: $out/$name.tar.gz"
+  tar -tvzf "$out/$name.tar.gz"
+  ;;
+files)
+  [ $# -eq 2 ] || usage
+  dir=$1 tag=$2
+  want=$(for t in $TARGETS; do echo "scarlett-tui-$t-$tag.tar.gz"; done | sort | xargs)
+  have=$(cd "$dir" && for f in *; do [ -e "$f" ] && printf '%s\n' "$f"; done | grep -vx SHA256SUMS | sort | xargs || true)
+  [ "$have" = "$want" ] || refuse "the files are not the release's.
+  Expected: $want
+  Found:    $have"
+  # shellcheck disable=SC2086 # the names have no spaces; one word each
+  (cd "$dir" && sha256sum -- $want >SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
+  cat "$dir/SHA256SUMS"
+  ;;
+*) usage ;;
+esac
