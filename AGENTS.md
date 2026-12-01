@@ -27,9 +27,9 @@ event-driven `--daemon` JSON-lines interface.
 
 | Path | What it holds |
 |---|---|
-| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--report [--keep-name]`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`, `--json-doc`); tests that every `scarlett-tui` command in the brief parses |
+| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--report [--keep-name]`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`, `--json-doc`, `--version`); tests that every `scarlett-tui` command in the brief parses |
 | `docs/AGENT-BRIEF.md` | The hand-written part of what `--agent-brief` prints: the safety and approval rules, the read-only commands, whose problem it is, how to report and contribute. Its marker line in section 4 is replaced by the generated TUI section. Written for an agent helping a user, not for contributors (that is this file) |
-| `src/brief.rs` | Builds the brief: embeds `docs/AGENT-BRIEF.md` and `docs/JSON.md` (`--json-doc`), and generates section 4 (tabs, every key, the keys only the person presses, common tasks) from `Tab::title` and `KEYMAP`; tests that every tab and scope is there and every task key is bound |
+| `src/brief.rs` | Builds the brief: embeds `docs/AGENT-BRIEF.md` and `docs/JSON.md` (`--json-doc`), and generates section 4 (each tab's action keys, filtered with `Action::is_navigation`; the keys only the person presses; common tasks) from `Tab::title` and `KEYMAP`; tests that every tab and each tab's non-navigation keys are there and every task key is bound |
 | `tests/agent_brief.rs` | Runs the real binary as `--agent-brief` and `--json-doc` (no device): exit 0, the brief's text around its generated section, and `docs/JSON.md` byte for byte |
 | `src/alsa_ctl.rs` | Safe `libasound` (`snd_ctl_*`) FFI, `/proc/asound` Focusrite discovery (`1235:*`), `/proc/asound/cardN/stream0` rate reader, USB PID generation table |
 | `src/model.rs` | Dynamic model builder (inputs, outputs, routes, `Mix A..Z` matrix, `scarlett2_ports` level-meter order, dB conversions) |
@@ -50,6 +50,7 @@ event-driven `--daemon` JSON-lines interface.
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
+| `preview.png` | The same picture at the repository root, where the Omarchy plugin marketplace looks for a preview. A copy, never a symlink: `omarchy plugin validate` rejects a folder that contains one. Replace both files together |
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
 | `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
 | `docs/RELEASING.md` | Release decisions, not yet built: the `stable` branch plugin users follow, the release contract, versioning |
