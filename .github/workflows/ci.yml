@@ -64,6 +64,18 @@ jobs:
           test ! -e "$STAGE/bin/scarlett-tui"
           rm -rf "$STAGE"
 
+  deny:
+    name: Dependency licences, advisories and sources
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # Reads deny.toml. Advisories come from the RustSec database online.
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
   msrv:
     name: Build and test on the minimum Rust version
     runs-on: ubuntu-latest
