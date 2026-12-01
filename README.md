@@ -236,22 +236,31 @@ flowchart LR
 - **Runtime:** `alsa-lib` (`libasound.so.2`). Optional: `pipewire` (`pw-link`,
   `pw-dump`) for Tab 5. The bar panel additionally needs an Omarchy 4 desktop; nothing
   else in this project does.
-- **Build:** Rust `1.100.0` (pinned in `rust-toolchain.toml`, `mise.toml`, and
-  `Cargo.toml`), `libasound` linker library (`alsa-lib` / `libasound2-dev`),
-  and a C linker.
+- **Build:** Rust 1.88 or newer (the minimum, `rust-version` in
+  `Cargo.toml`, tested in CI; development uses the pin in
+  `rust-toolchain.toml` and `mise.toml`), a C linker, and the ALSA
+  development headers: `alsa-lib` on Arch, `libasound2-dev` on Debian and
+  Ubuntu, `alsa-lib-devel` on Fedora and openSUSE.
 
 ## Install
 
-### Standalone TUI (any Linux distro)
+### Install the binary
+
+Build it from a checkout. This is the one way today; there is no packaged
+release yet.
 
 ```sh
 git clone https://github.com/kinggs/scarlett-tui.git
 cd scarlett-tui
-mise install      # optional: installs the pinned Rust 1.100.0
-make install      # builds release binary -> ~/.local/bin/scarlett-tui + portable Terminal=true desktop entry
+mise install      # optional: installs the pinned Rust
+make install      # release build -> ~/.local/bin/scarlett-tui, plus a desktop entry
 ```
 
-Run it in any terminal with:
+`make install` also writes `Scarlett TUI.desktop`: a plain `Terminal=true`
+entry, or Omarchy's floating terminal window where
+`omarchy-launch-or-focus-tui` exists. `PREFIX=/some/dir` installs elsewhere.
+
+### Run the TUI (any Linux distro)
 
 ```sh
 scarlett-tui
@@ -261,19 +270,33 @@ The TUI uses the 16 standard ANSI terminal colours, so it inherits your
 terminal's theme automatically. It is designed for a 95×30 window and shows a
 "terminal too small" message under 80×24.
 
-### With the bar panel (Omarchy only)
+### Add the bar panel (Omarchy only)
+
+The panel runs `scarlett-tui --daemon` from `PATH`, so
+[install the binary](#install-the-binary) first. Then add the panel:
 
 ```sh
-git clone https://github.com/kinggs/scarlett-tui.git
-cd scarlett-tui
-make install-plugin
+omarchy plugin add https://github.com/kinggs/scarlett-tui.git --enable
 ```
 
-This builds and installs `~/.local/bin/scarlett-tui`, updates the desktop entry
-for `omarchy-launch-or-focus-tui`, validates `manifest.json` and `Panel.qml`,
-links the repository into `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`,
-and enables the bar widget on the right section of the Omarchy bar.
+A checkout added with `omarchy plugin add` lives in
+`~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`; running
+`make install` there once also builds the binary. To put the icon next to
+the volume icon:
 
+```sh
+omarchy bar move io.github.kinggs.scarlett-tui --before omarchy.audio
+```
+
+The panel follows this repository's `main` branch and the binary may be
+older. When the binary is missing, the panel says how to install it; when it
+is too old for the panel, the panel says "Update scarlett-tui" and shows no
+controls until it is ([docs/JSON.md](docs/JSON.md#version-and-protocol)).
+⚠ Both messages are checked by `make check` only, not yet seen in a
+running shell.
+
+**For development**, `make install-plugin` in your own checkout installs the
+binary, links the checkout into the plugin folder and enables the widget.
 After a `git pull` or an edit, run `make reload`: it rebuilds, installs the
 binary and reloads the panel. The shell does not notice changes in a linked
 plugin by itself. `make watch` does the same on every save.
@@ -286,31 +309,59 @@ plugin by itself. `make watch` does the same on every save.
 4i4 Gen 3. A screen capture, not rendered from the demo fixture, so update it
 by hand when the panel's look changes.</em></p>
 
-*(If you added the repository via `omarchy plugin add https://github.com/kinggs/scarlett-tui.git`,
-run `cd ~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui && make install`
-once to build the Rust binary. To remove a marketplace checkout, use
-`omarchy plugin remove io.github.kinggs.scarlett-tui`.)*
+### Files it writes
+
+| Path | Written by | What |
+|---|---|---|
+| `~/.local/bin/scarlett-tui` | `make install` | The binary |
+| `~/.local/share/applications/Scarlett TUI.desktop` | `make install` | The launcher entry |
+| `~/.local/state/scarlett-tui/` (or `$XDG_STATE_HOME/scarlett-tui/`) | The TUI and the daemon | The event log, about 256 KB with one rotated copy ([Event log](#event-log-and-bug-reports)) |
+| `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui` | `omarchy plugin add`, or `make install-plugin` | The panel: a checkout, or a link to yours |
+
+Nothing else: no system files, no PipeWire configuration, no `sudo`. Mixer
+settings live on the interface itself, and ALSA's `alsa-restore.service`
+restores them where it is enabled.
 
 ### Remove
 
-```sh
-cd /path/to/scarlett-tui
-make uninstall
-```
-
-Or manually:
+From a checkout, `make uninstall` removes the binary, the desktop entry and
+a plugin link made by `make install-plugin`. A panel added with
+`omarchy plugin add` is removed with:
 
 ```sh
-omarchy plugin disable io.github.kinggs.scarlett-tui
-rm -f ~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui \
-      ~/.local/bin/scarlett-tui \
-      "$HOME/.local/share/applications/Scarlett TUI.desktop"
+omarchy plugin remove io.github.kinggs.scarlett-tui
 ```
 
-Hardware settings live on the Scarlett itself (and ALSA's `alsa-restore.service`
-if enabled); uninstalling removes no system configs or saved audio state. The
-event log stays in `~/.local/state/scarlett-tui/`; delete that folder to
-remove it.
+By hand:
+
+```sh
+rm -f ~/.local/bin/scarlett-tui "$HOME/.local/share/applications/Scarlett TUI.desktop"
+rm -rf ~/.local/state/scarlett-tui    # the event log, if you want it gone
+```
+
+Uninstalling changes no setting on the interface.
+
+### Troubleshooting
+
+- **"No Focusrite USB interfaces found."** Check that the interface is
+  plugged in and shows in `scarlett-tui --list` and `cat /proc/asound/cards`.
+  A Scarlett Gen 1 uses a different driver and is not supported. On a kernel
+  older than 6.7, the `scarlett2` driver needs the `snd_usb_audio` option
+  under [Requirements](#requirements).
+- **"Mixer unavailable" on a Scarlett 16i16, 18i16 or 18i20 4th Gen.** These
+  use the FCP driver, whose mixer controls appear only while Geoffrey
+  Bennett's [`fcp-server`](https://github.com/geoffreybennett/fcp-support)
+  runs (Linux 6.14 or newer). `scarlett-tui` picks them up when they appear.
+- **The panel says "Install scarlett-tui".** The panel cannot find the
+  binary on `PATH`: [install the binary](#install-the-binary). The panel
+  checks again every 10 seconds.
+- **The panel says "Update scarlett-tui".** The installed binary is older
+  than the panel needs: install a newer one the same way
+  (`git pull` and `make install` in your checkout). `scarlett-tui --version`
+  prints the installed version.
+- **Something else.** Run `scarlett-tui --report > scarlett-report.txt`,
+  read it, and attach it to an issue ([Event log and bug
+  reports](#event-log-and-bug-reports)).
 
 ## Keybindings
 
@@ -348,6 +399,7 @@ scarlett-tui --meters [SECS] [--card N]  # Meter peaks as JSON: one read, or 20 
 scarlett-tui --report [--card N] [--keep-name]  # Plain-text bug report on stdout
 scarlett-tui --agent-brief        # Print the brief for a coding agent (docs/AGENT-BRIEF.md and the TUI's keys)
 scarlett-tui --json-doc           # Print docs/JSON.md
+scarlett-tui --version            # Print the version (also -V)
 ```
 
 The JSON fields, daemon commands and exit codes are in
@@ -379,10 +431,15 @@ Review the file before you post it.
 ## Build, test, and lint
 
 ```sh
-make test    # toolchain pin check, plugin & QML UI-safety check, cargo test (builds every model from tests/fixtures/alsa-state)
+make check   # everything make test and make lint run, each step once
+make test    # toolchain and version checks, plugin & QML UI-safety check, cargo test (builds every model from tests/fixtures/alsa-state)
 make lint    # cargo fmt --check, cargo clippy -D warnings, plugin check
 make build   # release binary (target/release/scarlett-tui)
 ```
+
+The tests need a git checkout or a release's source tarball. The published
+crate carries only the source and the files it embeds, not the state-file
+fixtures, so `cargo test` does not build from it.
 
 ## Why MIT
 

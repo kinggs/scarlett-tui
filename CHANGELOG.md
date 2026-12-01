@@ -28,6 +28,24 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `numid`, raw `value`, `db`, `muted`, `rw`), and `pipewire_available`, false when
   `pw-link` is missing, fails or times out, so 0 links no longer hides an
   unreachable PipeWire (issue #46).
+- `version` and `protocol` in every `state` (`--json` and `--daemon`,
+  connected or not): the binary's version and the JSON interface's
+  protocol number, 1 for this release. docs/JSON.md says what bumps it.
+- Bar panel version handshake: the panel declares the lowest protocol it
+  needs. Below it, or with no `protocol`, it shows "Update scarlett-tui"
+  and no controls; when `scarlett-tui` is not on `PATH` it says how to
+  install it instead of retrying silently. ⚠ Checked by `make check`
+  only, not yet seen in a running shell.
+- `--version` / `-V`: prints `scarlett-tui <version>` and exits.
+- Minimum supported Rust version 1.88 (`rust-version`), tested in CI,
+  separate from the development pin; it was the pin, 1.100.0, which
+  Debian's `rustc` could not build.
+- `make check-versions`: `Cargo.toml` and `manifest.json` versions match;
+  part of `make check`, `make test` and `make lint`.
+- `deny.toml` and a `cargo deny check` CI job: dependency licences,
+  advisories and sources.
+- The published crate carries only the source and the files it embeds
+  (an `include` list in `Cargo.toml`); its tests build from a checkout.
 - `--meters [SECS]`: one command that reads the meters once, or at 20 Hz
   for `SECS` seconds (up to 3600), prints one JSON document of each
   channel's peak raw value, peak dBFS and clip latch, and exits. Control
@@ -63,8 +81,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   under the person's own permission settings, never Omarchy's unattended
   mode. Hidden while no default agent is set. ⚠ Not yet started for real.
 - Root-level Omarchy bar plugin (`io.github.kinggs.scarlett-tui`, `manifest.json`
-  and `Panel.qml`) inspired by `omarchy.audio`, with live meters while open,
-  quick input/48V/routing controls, and floating `TUI.float` launcher (`T` /
+  and `Panel.qml`, shown as "Scarlett TUI" in the bar's widget list)
+  inspired by `omarchy.audio`, with live meters while open, quick
+  input/48V/routing controls, and floating `TUI.float` launcher (`T` /
   right-click).
 - Offline tests for every supported model: 20 `alsactl store` dumps of real
   devices from `alsa-scarlett-gui` build each model, its `--json` snapshot

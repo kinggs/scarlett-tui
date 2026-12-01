@@ -53,7 +53,8 @@ event-driven `--daemon` JSON-lines interface.
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
 | `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
-| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-plugin`, `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean` |
+| `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here |
+| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean` |
 
 ## Invariants — do not break these
 
@@ -80,8 +81,17 @@ event-driven `--daemon` JSON-lines interface.
     `omarchy-agent-prompt`, which always add one (Kenny's ruling, issue #40;
     enforced by `scripts/check-plugin.sh`). The prompt stays a fixed string;
     nothing read from the device goes into it.
-  - Keep `manifest.json` and `Panel.qml` at the repository root so the repo
-    remains valid for the Omarchy Plugin Marketplace.
+  - Keep `manifest.json` and `Panel.qml` at the repository root, and no
+    symlinks anywhere in the repository. `omarchy plugin add <git URL>` and
+    the Omarchy plugin marketplace (`omacom/omarchy-plugin-marketplace`,
+    plugins.omarchy.org) both need one plugin with its manifest at the
+    root, and `omarchy plugin validate` rejects a folder containing a
+    symlink.
+  - `requiredProtocol` in `Panel.qml` is the lowest JSON protocol the panel
+    needs. Raise it in the same pull request that makes the panel use a
+    field or command added under a higher `JSON_PROTOCOL`
+    (`src/daemon.rs`, docs/JSON.md "Version and protocol"); a test fails if
+    it is above the binary's.
 - **ANSI palette colours only in `src/ui.rs`.** Avoid hardcoded RGB hex colours
   in the TUI so it follows whichever terminal theme is active.
 - **DarkGray is decoration only.** Use `Color::DarkGray` for borders, the empty
@@ -134,8 +144,8 @@ folder):
 |---|---|
 | `mise install` | Install the pinned Rust toolchain once |
 | `make check` | Everything `make test` and `make lint` run, each step once; prints one pass line, or the failing step's output and exits non-zero |
-| `make test` | Check toolchain pin, check plugin & QML safety, run `cargo test --locked` |
-| `make lint` | Check toolchain pin, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
+| `make test` | Check toolchain pin and versions, check plugin & QML safety, run `cargo test --locked` |
+| `make lint` | Check toolchain pin and versions, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |
 | `make build` | Build stripped release binary (`target/release/scarlett-tui`) |
 | `make install` | Install binary to `~/.local/bin/scarlett-tui` and write `Scarlett TUI.desktop` (the only place it is written; it uses Omarchy's floating launcher when that is installed) |
