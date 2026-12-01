@@ -343,8 +343,9 @@ When a piece is missing, the panel says so instead of showing controls:
 One daemon serves the bar on every monitor. The "Install" state, the
 restart timing and the stop after six failures were seen in a running shell
 on one two-monitor machine; the "too old" state is checked by `make check`
-only ⚠, and the "newer version" state was seen there with a raised panel
-version, without clicking **Update TUI** ⚠ (1 December 2026). The install script was run in that shell against the release
+only ⚠. The "newer version" state's `↑` was seen on the bar there, with
+the panel's version raised by hand; its panel line and tooltip were not
+looked at and **Update TUI** was not clicked ⚠ (1 December 2026). The install script was run in that shell against the release
 candidate `v0.1.0-rc.1`, and the panel started the downloaded binary a
 second later; the **Install TUI** button itself was not clicked there, and
 its progress and failure lines were not seen ⚠ (1 December 2026).
