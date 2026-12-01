@@ -23,6 +23,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     software loopbacks, with disconnect support.
 - Event-driven `--json` and `--daemon` JSON-lines modes backed by `libasound`
   `snd_ctl_*` FFI and `poll()`.
+- JSON interface additions to `state` (additive; no field renamed):
+  `matrix` (each mix, each mixer input with its source, and per cell
+  `numid`, raw `value`, `db`, `muted`, `rw`), and `pipewire_available`, false when
+  `pw-link` is missing, fails or times out, so 0 links no longer hides an
+  unreachable PipeWire (issue #46).
 - `--meters [SECS]`: one command that reads the meters once, or at 20 Hz
   for `SECS` seconds (up to 3600), prints one JSON document of each
   channel's peak raw value, peak dBFS and clip latch, and exits. Control

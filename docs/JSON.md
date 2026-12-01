@@ -139,7 +139,22 @@ routes[].val                 integer|null    required
 routes[].rw                  boolean         required
 has_matrix                   boolean         required  The device has a Mix A..Z matrix
 matrix_size                  string          required  "mixes×inputs", e.g. "6×8"; "" without a matrix
-pw_scarlett_links            integer         required  PipeWire links to this card (0 when pw-link is unavailable)
+matrix                       object          required  The Matrix tab (tab 4) as data; see "The matrix" below
+matrix.mixes                 array           required  Mix letters in column order; [] without a matrix
+matrix.mixes[]               string          optional  "A", "B", …
+matrix.inputs                array           required  One row per mixer input; [] without a matrix
+matrix.inputs[]              object          optional
+matrix.inputs[].index        integer         optional  Mixer input number: "In 02" on the Matrix tab, routes[].label "Mix In 02"
+matrix.inputs[].source       string          optional  The input's current source, e.g. "Analogue 2"; "Off" when unrouted
+matrix.inputs[].cells        array           optional  One per mix, in matrix.mixes order
+matrix.inputs[].cells[]      object|null     optional  null when the model has no control for this cell
+matrix.inputs[].cells[].numid  integer       optional  The cell's level control, for `set`
+matrix.inputs[].cells[].value  integer|null  optional  Raw level, the value `set` takes; record it before a change to put it back. null when unreadable
+matrix.inputs[].cells[].db   number|null     optional  Level in dB, to 0.01 dB; null when unreadable
+matrix.inputs[].cells[].muted  boolean       optional  At the minimum (−∞, `·` on the Matrix tab)
+matrix.inputs[].cells[].rw   boolean         optional  Writable
+pw_scarlett_links            integer         required  PipeWire links to this card; 0 also when pipewire_available is false
+pipewire_available           boolean         required  pw-link answered. false when it is missing, failed or timed out (often a sandbox without the PipeWire socket), and in `--daemon` until its first answer
 meter_labels                 array           required  One per meter, in meter frame order
 meter_labels[]               object          required
 meter_labels[].index         integer         required
@@ -147,6 +162,16 @@ meter_labels[].label         string          required  Route label, or "Meter NN
 meter_labels[].source        string          required  Source feeding it; "" for "Meter NN"
 meter_labels[].group         string          required  A routes[].group title, or "Meters" for "Meter NN"
 ```
+
+### The matrix
+
+`matrix.inputs[i].cells[j]` is mixer input `matrix.inputs[i].index` in mix
+`matrix.mixes[j]`. A mix is heard where an output takes it as its source:
+an `outputs[].route` (or a `routes[].current`) of `"Mix A"`. To silence an
+input in monitoring, mute its cell in every such mix; its `source` stays, so
+the row keeps its name. On the largest interface (Scarlett 18i20 4th Gen,
+12×53) the matrix adds about 42 KB to a 105 KB snapshot, measured on its
+`alsactl store` fixture.
 
 ### Disconnected
 
@@ -167,7 +192,11 @@ outputs              array    required  []
 routes               array    required  []
 has_matrix           boolean  required  false
 matrix_size          string   required  ""
+matrix               object   required  {"mixes": [], "inputs": []}
+matrix.mixes         array    required  []
+matrix.inputs        array    required  []
 pw_scarlett_links    integer  required  0
+pipewire_available   boolean  required  false
 meter_labels         array    required  []
 ```
 
@@ -225,7 +254,8 @@ Unknown lines are ignored. A line over 8192 bytes is dropped.
 ### When it writes
 
 - `state`: on connect, on any ALSA control change, after `refresh` and
-  `set`, and when the PipeWire link count or the stream rate changes. The
+  `set`, and when the PipeWire link count, `pipewire_available` or the
+  stream rate changes. The
   disconnected form while no card can be read.
 - `meters`: every 50 ms while `meters on`.
 - `clip`: when a channel newly latches while `meters off`, and after

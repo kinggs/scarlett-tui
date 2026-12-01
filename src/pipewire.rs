@@ -505,6 +505,41 @@ mod tests {
         );
     }
 
+    /// PipeWire node names carry the interface's USB serial (`TEST` in these
+    /// samples). What the TUI shows of a link never does: a Focusrite node
+    /// becomes "Scarlett In" / "Scarlett Out", any other ALSA node its profile.
+    #[test]
+    fn shown_port_names_drop_the_node_name_and_its_serial() {
+        for port in [
+            "alsa_input.usb-Focusrite_Scarlett_4i4_USB_TEST-00.analog-surround-21:capture_FR",
+            "alsa_output.usb-Focusrite_Scarlett_4i4_USB_TEST-00.pro-output-0:playback_FL",
+            "alsa_output.usb-Focusrite_Vocaster_Two_USB_TEST-00.analog-stereo:playback_FL",
+            "alsa_output.usb-Other_Brand_DAC_TEST-00.analog-stereo:playback_FL",
+        ] {
+            let shown = short_port(port);
+            assert!(
+                !shown.contains("TEST") && !shown.contains("usb-"),
+                "{port} shows as {shown}"
+            );
+        }
+        // The `pw-dump` fixture names its nodes with `TEST` too.
+        assert!(PRO_AUDIO_DUMP.contains("TEST"));
+        let state = parse_pw_dump_for_card(PRO_AUDIO_DUMP, Some(&card_4i4())).unwrap();
+        let shown = format!("{:?} {:?}", state.profile, state.sinks);
+        assert!(!shown.contains("TEST"), "{shown}");
+    }
+
+    /// A missing, failing or hung program is an error, never empty output,
+    /// so `--json` can tell "PipeWire unreachable" from "no links".
+    #[test]
+    fn a_missing_failing_or_hung_program_is_an_error() {
+        let t = Duration::from_millis(200);
+        assert!(run_bounded("scarlett-tui-no-such-program", &[], t).is_err());
+        assert!(run_bounded("false", &[], Duration::from_secs(2)).is_err());
+        let e = run_bounded("sleep", &["5"], t).unwrap_err();
+        assert!(e.contains("timed out"), "{e}");
+    }
+
     /// `pw-dump` from PipeWire 1.6.9 with a Scarlett 4i4 3rd Gen on Pro Audio
     /// and one browser stream playing to it, trimmed to the objects the parser
     /// reads. Scrubbed: the serial in node and device names is `TEST`, the
