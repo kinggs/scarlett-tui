@@ -304,6 +304,63 @@ a hash-checked download of this repository's own release, behind a button
 in the panel ([issue #52](https://github.com/kinggs/scarlett-tui/issues/52)).
 It builds on these release files.
 
+## What the one-click install checks
+
+The panel's **Install TUI** and **Update TUI** run
+[`scripts/install-binary.sh`](../scripts/install-binary.sh). It installs
+the release `v<version>`, where `<version>` is `manifest.json`'s, so the
+panel and the binary agree. The release needs nothing new for it, but the
+script depends on these staying as they are:
+
+- the archive names and their one top-level folder (above);
+- `SHA256SUMS` in `sha256sum`'s format, one line per archive;
+- the attestation made by `.github/workflows/release.yml` in a run for the
+  tag itself (`refs/tags/v<version>`).
+
+Changing any of these breaks the button for everyone on the old panel, so
+the script and `scripts/install-binary-test.sh` change in the same pull
+request, and the old names keep working for one release.
+
+**Until `v<version>` is published, the button fails** with "GitHub has no
+SHA256SUMS in release v<version> (is v<version> published yet?)". Between
+the merge of this button into `main` and the `v0.1.0` release, that is what
+a panel following `main` shows. `stable` moves only at a release, so once it
+is the default branch a panel never asks for a release that does not exist.
+
+**Trust.** The hash comes from the release itself, fetched over HTTPS from
+`github.com/kinggs/scarlett-tui` only (`--proto =https`, also on
+redirects). When `gh` is installed and logged in, the archive's build
+attestation must also verify:
+`gh attestation verify --repo kinggs/scarlett-tui --signer-workflow kinggs/scarlett-tui/.github/workflows/release.yml --source-ref refs/tags/<tag> --deny-self-hosted-runners`.
+
+| Threat | Hash from `SHA256SUMS` | With the attestation |
+|---|---|---|
+| A broken or cut-off download | Stopped | Stopped |
+| A network attacker, a proxy, a wrong host | Stopped by HTTPS to GitHub, and the hash | Stopped |
+| Someone who can edit this repository's releases, replacing an archive and `SHA256SUMS` | **Not stopped** | Stopped, unless they can also run the release workflow on the tag |
+| A bad change merged and released by the workflow | Not stopped | Not stopped |
+| GitHub itself compromised | Not stopped | Not stopped |
+
+Considered and not chosen:
+
+- **Hashes pinned in the repository** (`omarchy-nearby`'s
+  `helper-release.env`). The strongest of the three, because the hash then
+  arrives with the plugin's own reviewed `git` history, not with the file.
+  But the release workflow cannot write a release's hashes into its own
+  tagged commit, so it needs a second commit after every release and either
+  a binary tag of its own (nearby's `helper-v1.2.9` under plugin 1.2.15)
+  or `stable` moved to that commit instead of the tag. Whether binary
+  releases get their own tags is still open on issue #52.
+- **Trust HTTPS alone**, as `cargo binstall` does unless the crate
+  publishes a signing key ⚠ (from its documentation, not re-read today).
+  The `SHA256SUMS` check costs nothing and catches a broken file.
+
+**For the maintainer, in GitHub's settings:** turn on immutable releases,
+so the files of a published release cannot be replaced. That narrows the
+"can edit releases" row for people without `gh` to a new release, not a
+changed one. ⚠ Not tried here; `v0.1.0-rc.1` reports `isImmutable: false`
+(read 1 December 2026).
+
 ## Versioning
 
 - The first release is `v0.1.0`. Versions follow

@@ -174,6 +174,54 @@ for agent in ("claude", "codex", "agy", "opencode", "copilot"):
 print("ask-agent check ok (no permission flag, no omarchy-agent, no sudo)")
 PY
 
+# The one-click installer (issue #52) downloads from one place only, over
+# HTTPS, and never raises privileges. Its refusals are tested by
+# scripts/install-binary-test.sh (`make check-install`).
+python3 - <<'PY'
+import re, subprocess, sys
+from pathlib import Path
+
+path = "scripts/install-binary.sh"
+src = Path(path).read_text(encoding="utf-8")
+code = "\n".join("" if l.lstrip().startswith("#") else l for l in src.splitlines())
+RELEASES = "https://github.com/kinggs/scarlett-tui/releases/download"
+
+def fail(msg):
+    sys.exit(f"{path}: {msg}")
+
+if re.search(r"(?<![\w-])(?:sudo|pkexec|doas|su)(?![\w-])", code):
+    fail("must not raise privileges (sudo, pkexec, doas, su)")
+if "http://" in src:
+    fail("must use HTTPS only")
+for needle in ("readonly REPO=kinggs/scarlett-tui\n", f"readonly RELEASES={RELEASES}\n",
+               "readonly WORKFLOW=kinggs/scarlett-tui/.github/workflows/release.yml\n"):
+    if needle not in src:
+        fail(f"must keep the fixed line {needle.strip()!r}")
+urls = re.findall(r"https://[^\s\"')]+", code)
+if any(not u.startswith(RELEASES) for u in urls):
+    fail(f"downloads only from {RELEASES}/, found {sorted(set(urls))}")
+curls = [l.strip() for l in code.splitlines() if re.match(r"\s*curl\s", l)]
+if len(curls) != 1 or "--proto =https" not in curls[0] or "--proto-redir =https" not in curls[0]:
+    fail(f"one curl call, with --proto =https --proto-redir =https; found {curls}")
+if re.search(r"(?m)(?:^|[;&|({]\s*)(?:eval|source|\.)\s", code):
+    fail("must not use eval, source or .")
+if re.search(r"\|\s*(?:ba)?sh\b", code):
+    fail("must not pipe into a shell")
+# What it would really fetch, from this plugin's own version.
+version = re.search(r'^  "version"\s*:\s*"([^"]+)"', Path("manifest.json").read_text(), re.M).group(1)
+out = subprocess.run(["bash", path, "--print", "--bin-dir", "/nonexistent/bin"],
+                     capture_output=True, text=True, check=True).stdout
+fetched = re.findall(r"https://\S+?(?=,?\s)", out + " ")
+if not fetched or any(not u.startswith(f"{RELEASES}/v{version}/") for u in fetched):
+    sys.exit(f"{path} --print: unexpected addresses:\n{out}")
+
+# The panel runs it with a fixed command: its own path, no arguments.
+service = Path("Service.qml").read_text(encoding="utf-8")
+if 'command: ["bash", root.installScript]' not in service:
+    sys.exit("Service.qml: the installer's command must be exactly [\"bash\", root.installScript]")
+print(f"install-binary check ok (HTTPS from {RELEASES}/v{version} only, no sudo)")
+PY
+
 if command -v shellcheck >/dev/null 2>&1 && shellcheck --version >/dev/null 2>&1; then
   shellcheck scripts/*.sh
   echo "shellcheck ok"

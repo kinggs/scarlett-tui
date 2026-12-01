@@ -168,6 +168,21 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   An **Open install page** button (or `O`) opens the README's install
   section in the browser, in the "not installed" and "Update" states; the
   address is a fixed string and every `Text` stays plain text.
+- **Bar panel: one-click install** (issue #52, Kenny's rulings): while
+  `scarlett-tui` is not installed, **Install TUI** (or `I`) stands where
+  **TUI** is, and **Update TUI** joins **Open install page** while it is too
+  old. The click runs `scripts/install-binary.sh`: it downloads this
+  repository's release with the panel's own version for `x86_64` or
+  `aarch64`, checks its SHA-256 against the release's `SHA256SUMS` (and
+  its build attestation when `gh` is installed and logged in), checks that
+  the binary starts, and renames it into `~/.local/bin` in one step. No
+  password, no Rust, and nothing downloads before the click. The panel shows
+  each step and, on failure, the reason in one sentence and the by-hand
+  route. A newer binary already there is left alone. `make check-install`
+  plants each refusal with stand-in `curl` and `uname`.
+- **Bar panel:** the service shows "Starting" again when it starts the
+  daemon (a lost line break had left the previous state showing until the
+  daemon's first answer).
 - **`make reload` and `make install-plugin`** restart the shell when the
   panel's QML, manifest or plugin link changed, and otherwise only reload
   the plugins (which restarts the daemon on the new binary). A plugin reload

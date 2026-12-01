@@ -58,6 +58,7 @@ Kenny ruled on this on 1 December 2026 (issue #51).
 |---|---|
 | Ask agent while not installed | The panel does not offer **Ask agent** while `scarlett-tui` is not installed: the button is hidden, not disabled, and `A` does nothing, because the launcher's fixed prompt starts with `scarlett-tui --agent-brief`, which needs the binary. It stays in every other state, including "Update scarlett-tui", no interface, and found but cannot be opened. |
 | TUI button while not installed | The panel does not offer **TUI** while `scarlett-tui` is not installed: the button is hidden and `T` does nothing, because it started a terminal that could not run the program. Kenny's ruling, 1 December 2026, after seeing the dead button in the live panel. The one-click install (issue #52) puts an **Install TUI** button in its place, and the panel's text tells the person to click it. |
+| Install TUI | While `scarlett-tui` is not installed, an **Install TUI** button (also `I`) stands where **TUI** is in every other state, and the panel's text says to click it and keeps the by-hand route (Kenny's rulings, issue #52). The click runs `scripts/install-binary.sh` through the service: one download of this repository's own release for this machine, a SHA-256 check (and the build attestation when `gh` is logged in), one file in `~/.local/bin`. Nothing downloads before the click. While it runs the button reads **Installing…**, is disabled, and cannot start a second install from any monitor; the step it is on is shown below the text; a failure shows "Install failed:", the script's one-sentence reason, and the by-hand route. The existing `PATH` probe starts the daemon when it is done. While the binary is too old, **Update TUI** (also `I`) does the same beside **Open install page**, and **TUI** stays, because the old binary still runs; afterwards the service restarts the daemon on the new one. Update TUI is not a ruling by Kenny: it is offered for the maintainer to keep or drop. |
 | Install link | In the "not installed" and "Update" states an **Open install page** button (also `O`) opens the README's install section with `xdg-open`. It is a button, not a link inside the sentence, because every `Text` in the panel stays `Text.PlainText`; the address is a fixed string. Kenny's request, 1 December 2026. The panel looks for the program every 3 s (first 10 s, which felt slow when Kenny installed it). |
 
 ## Six rules
@@ -110,9 +111,10 @@ a glyph, a word, a modifier or a badge.
 | Starting (panel only) | — | Slashed glyph, faint outline; "STARTING" | The daemon is launched and has not written its first line. |
 | Backend down (panel only) | — | Slashed glyph, faint outline; "BACKEND UNAVAILABLE · RESTARTING" | The daemon exited; the panel's service starts it again after 1, 2, 4, 8, then 16 s. A daemon that stays up 30 s starts the count again. |
 | Backend stopped (panel only) | — | Slashed glyph, faint outline, `!` badge; "BACKEND STOPPED", one line saying it stopped after repeated failures and to run `scarlett-tui --report`, and one button, **Start again** (also `r`) | Six failed starts in a row. Nothing restarts it until asked. |
-| Binary not installed (panel only) | — | Slashed glyph, faint outline, `?` badge; "SCARLETT-TUI NOT FOUND" and one line on how to install it; no **Ask agent** or **TUI** button | The daemon could not start and `scarlett-tui` is not on `PATH`. `PATH` is looked at again every 3 s and when the panel opens; the daemon is not started until it is there. |
+| Binary not installed (panel only) | — | Slashed glyph, faint outline, `?` badge; "SCARLETT-TUI NOT FOUND", a line saying to click **Install TUI** with the by-hand route, **Install TUI** in the **TUI** button's place and **Open install page**; no **Ask agent** or **TUI** button | The daemon could not start and `scarlett-tui` is not on `PATH`. `PATH` is looked at again every 3 s and when the panel opens; the daemon is not started until it is there. |
 | No service (panel only) | — | Slashed glyph, faint outline, `!` badge; "NEEDS THE BUILT-IN BAR" and one line saying so | The widget runs under a replacement bar, which gives third-party widgets no service. ⚠ Read from the shell's code, not seen. |
-| Binary too old (panel only) | — | Dim glyph and `!` badge; "SCARLETT-TUI TOO OLD · UPDATE IT" and one line naming the fix; no controls | The `state` `protocol` is below the panel's `requiredProtocol`, or absent ([JSON.md](JSON.md#version-and-protocol)). |
+| Installing (panel only) | — | The "not installed" or "too old" look; the install button reads **Installing…** and is disabled; the script's current step below the text ("Downloading…", "Checking the SHA-256…", "Checking that it starts…", "Installed…") | Ends in the daemon starting, or in "Install failed:" in the caution colour and bold, with the reason and the by-hand route, and the button back. |
+| Binary too old (panel only) | — | Dim glyph and `!` badge; "SCARLETT-TUI TOO OLD · UPDATE IT", one line naming the fix, **Update TUI** and **Open install page**; no controls | The `state` `protocol` is below the panel's `requiredProtocol`, or absent ([JSON.md](JSON.md#version-and-protocol)). |
 | PipeWire link | Magenta type tag; loopback `⟲ loopback` | Not shown; the PipeWire graph is in the TUI | Software, not stored on the interface. |
 
 ## Glyphs
@@ -270,6 +272,7 @@ Any other key also cancels an armed action, then acts normally.
 | `C` | Clear clip latches |
 | `r` / `T` | Refresh / open the TUI |
 | `A` | Ask the default coding agent (only while the button shows) |
+| `I` / `O` | Install TUI or Update TUI / open the install page (only while `scarlett-tui` is missing or too old) |
 | `?` | Show or hide the key list in the footer |
 | `Esc` | Collapse, then close |
 
