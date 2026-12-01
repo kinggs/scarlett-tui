@@ -4,6 +4,11 @@ Read this before working in this repository. The rules in `CONTRIBUTING.md`
 apply to people and agents alike; this file is the code map, commands, and
 invariants to preserve.
 
+**The gate:** `make verify-and-fix` after every edit (seconds); `make verify`
+once, before a pull request or saying the work is done; `make reload` to see
+a change in the live panel. The full table is
+[When to run which](#when-to-run-which).
+
 ## What this is
 
 A Rust + Ratatui terminal UI for Focusrite Scarlett USB audio interfaces on
@@ -65,7 +70,11 @@ event-driven `--daemon` JSON-lines interface.
 | `scripts/release.sh` | Every decision the release workflow makes: the one version, the tag and its `CHANGELOG.md` section, the tag on `main`, `stable` fast-forward only, the glibc floor and linked libraries, the licence file (`cargo-about`), the archive, `SHA256SUMS` |
 | `scripts/release-test.sh` | Plants each refusal of `release.sh` in a scratch copy (and a scratch git repository) and shows it refused; `make check-release` |
 | `scripts/about.toml`, `scripts/about.hbs` | `cargo-about` configuration and template for `THIRD-PARTY-LICENSES.txt` in each release archive; `accepted` is `deny.toml`'s allow list |
-| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `check-install`, `check-release` (`scripts/release-test.sh`), `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean` |
+| `Makefile` | `help` (the default), `verify-and-fix`, `verify` (= `check`), `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `fmt`, `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `check-install`, `check-release` (`scripts/release-test.sh`), `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean`. Each public target carries a `## description` that `make help` prints |
+| `scripts/changed.sh` | What `make verify-and-fix` runs: the areas a change touches (`rust`, `plugin`, `install`, `release`, `all` or `none`), asked of git against `BASE`; its header lists which files each check reads |
+| `scripts/step.sh` | Times each step of both gates, keeps its output in `target/steps/`, prints the slowest-first table and the closing banner |
+| `rustfmt.toml` | `style_edition = "2024"` only, so a toolchain bump never reformats the tree |
+| `.github/workflows/ci.yml` | CI: `make verify` and a staged install, `cargo deny`, the MSRV build, and the refusal of a pull request into `stable`. Actions pinned by full commit SHA, the version in a comment |
 
 ## Invariants — do not break these
 
@@ -167,19 +176,68 @@ event-driven `--daemon` JSON-lines interface.
 
 ## Commands
 
-Run from the repository root (`mise.toml` pins Rust automatically inside this
-folder):
+### When to run which
+
+| The moment | What to run |
+|---|---|
+| After every edit | `make verify-and-fix` |
+| Before you say the work is done, or open a pull request | `make verify`, once; paste its last line (the banner) into the pull request |
+| In the middle of the work | Never the full gate |
+| After a pull, a merge or an edit you want to see in the live panel | `make reload` (nothing reloads by itself) |
+| The TUI changed visibly | `make screenshots`, commit `design/` |
+| The TUI changed what it shows on a device | the ignored hardware capture, on the device (pull request flow, step 4) |
+| The format check failed | `make verify-and-fix`; never lay out Rust by hand |
+| Clippy found something | Fix it; allow a lint only with its reason, once (`#[allow(clippy::x, reason = "...")]`) |
+
+### Where each check runs
+
+| Check | `make verify-and-fix` | `make verify` (= `make check`) | CI |
+|---|---|---|---|
+| Pins and versions (`check-toolchain`, `check-versions`) | always | yes | yes (`make verify`) |
+| Formatting | `cargo fmt` rewrites, names each file | `fmt-check`, fixes nothing | yes |
+| Clippy, `cargo test`, release refusals | when `src/`, `tests/`, `docs/JSON.md`, `docs/AGENT-BRIEF.md`, `design/tui-*` or `Service.qml` changed | yes | yes |
+| Plugin check (QML, manifest, `ask-agent.sh`, ShellCheck, `omarchy plugin validate`) | when the QML, `manifest.json` or a script changed | yes | yes, without `qmllint` and `omarchy` |
+| Installer refusals (`check-install`) | when `scripts/install-binary*.sh` changed | yes | yes |
+| Release build | no | yes | yes, then a staged install |
+| `cargo deny`, the MSRV build | no | no | yes (jobs `deny`, `msrv`; need the network) |
+| Hardware capture, the live panel | no | no | no: on a device, by hand |
+
+- **Why two speeds.** The fast path runs in seconds, so it can run after
+  every edit; the full gate adds the release build and every check the
+  change does not touch. An agent running the full gate after every edit is
+  the usual reason a repository feels slow (issue #63, measured in Pocket
+  Instruments).
+- **How the fast path chooses.** `scripts/changed.sh` asks git for the change
+  against `BASE` (default `origin/main`): every file that differs from where
+  the branch left it, plus files not yet added. It maps each path to an
+  area; a path it does not name, a deleted or renamed file, the `Makefile`,
+  Cargo's files, the pins and CI run everything. Its header lists which
+  files each check reads; keep it true when a test starts reading a new one.
+- **Every step is timed** (`scripts/step.sh`): quiet on success, its output
+  in `target/steps/<step>.log`, printed when it fails. Both gates end with
+  the steps slowest first, the wall time and a banner naming the commit. A
+  skipped step is listed as skipped, never as passed.
+- **Clippy's own target folder** (`target/clippy`) lets it run beside the
+  test and release builds instead of waiting for their lock.
+
+### All commands
+
+Run from the repository root (`mise.toml` pins Rust and ShellCheck
+automatically inside this folder). `make help` lists every target.
 
 | Command | What it does |
 |---|---|
-| `mise install` | Install the pinned Rust toolchain once |
-| `make check` | Everything `make test` and `make lint` run, each step once; prints one pass line, or the failing step's output and exits non-zero |
+| `mise install` | Install the pinned Rust toolchain and ShellCheck once |
+| `make verify-and-fix` | The everyday loop: pins, `cargo fmt`, then only the checks the change touches, side by side and timed (`BASE=<ref>` to compare against something other than `origin/main`) |
+| `make verify` | The full gate: pins, then `fmt-check`, Clippy, the plugin check, `cargo test`, the installer and release refusals and the release build, side by side and timed; fixes nothing |
+| `make check` | The same as `make verify` (kept for habits and documents that name it) |
+| `make help` | List the targets, one line each (also plain `make`) |
 | `make test` | Check toolchain pin and versions, check plugin & QML safety, run `cargo test --locked`, then the release refusals (`make check-release`) and the installer's (`make check-install`) |
 | `make check-release` | Every refusal of the release workflow, planted and shown refused (`scripts/release-test.sh`; no network, no device) |
 | `make lint` | Check toolchain pin and versions, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |
 | `make build` | Build stripped release binary (`target/release/scarlett-tui`) |
-| `make install` | Install binary to `~/.local/bin/scarlett-tui` and write `Scarlett TUI.desktop` (the only place it is written; it uses Omarchy's floating launcher when that is installed) |
+| `make install` | Install binary to `~/.local/bin/scarlett-tui` and write `Scarlett TUI.desktop` (the only place it is written). On Omarchy it opens a floating window of class `TUI.float` titled `io.github.kinggs.scarlett-tui`, and focuses that window by its title, so other `TUI.float` programs never take its launcher (issue #60; the `Makefile` says why the class stays shared) |
 | `make install-plugin` | Run `make install`, symlink repo into `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`, load it as `make reload` does, and enable it if it is not enabled yet (an enabled widget keeps its place on the bar) |
 | `make reload` | Run `make install`, then reload the plugin's service (which restarts the daemon on the new binary), or restart the shell when the QML, manifest or plugin link changed. Run it after every pull, merge or edit to see the change in the live panel |
 | `make watch` | Run `make reload` on every save to `Panel.qml`, `Service.qml`, `manifest.json`, `scripts/` or `src/` (needs `inotifywait`) |
@@ -264,9 +322,9 @@ Run `make reload` after any change; nothing reloads by itself.
    `src/daemon.rs` for any parsing, routing, or model change. A model change
    must keep every row of `FIXTURES` in `src/alsa_state.rs` passing; change a
    row only when the state file or the kernel's port table says it is wrong.
-3. Run `make check` and `make build` before pushing. `make check` covers
-   `make test` and `make lint`; with `make build` that is every box the pull
-   request template ticks.
+3. Run `make verify-and-fix` after every edit, and `make verify` once
+   before pushing. `make verify` covers `make test`, `make lint` and
+   `make build`; its banner is what the pull request template asks for.
 4. If you changed what the TUI shows on a device, run the hardware-only test
    with a Scarlett attached and look at `target/device-shots/tui-*.svg`:
    `cargo test --locked -- --ignored capture_device_screens`. It is read-only

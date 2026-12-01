@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# What `make verify-and-fix` runs (issue #63): the areas a change touches,
+# asked of git.
+#
+#   changed.sh [BASE]    prints the areas on one line (rust plugin install
+#                        release), "all" or "none"; BASE is origin/main
+#
+# The change is every tracked file that differs from where this branch left
+# BASE (committed, staged or not) and every file not yet added that git does
+# not ignore. A path no rule below names, and any deleted or renamed file,
+# runs everything, so a new folder or a missing file is never skipped.
+#
+# Which files each check reads, so the rules stay honest:
+#   - cargo test embeds docs/AGENT-BRIEF.md, docs/JSON.md, the Makefile and
+#     Service.qml, compares design/tui-*.svg, and reads tests/fixtures/;
+#   - check-plugin reads the QML, manifest.json and scripts/, and lints
+#     every scripts/*.sh with ShellCheck;
+#   - check-release copies Cargo.*, manifest.json, LICENSE, README.md and
+#     CREDITS.md, and reads the debug binary cargo test builds.
+set -euo pipefail
+
+base=${1:-origin/main}
+if ! from=$(git merge-base "$base" HEAD 2>/dev/null); then
+  echo all
+  exit 0
+fi
+
+# Deleted or renamed paths: a test may read the file that went (the brief's
+# own test checks AGENTS.md and CONTRIBUTING.md exist).
+if [ -n "$(git diff --name-only --diff-filter=DR "$from")" ]; then
+  echo all
+  exit 0
+fi
+
+areas=""
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  case $f in
+  src/* | tests/* | docs/AGENT-BRIEF.md | docs/JSON.md | design/tui-*) a="rust" ;;
+  Service.qml) a="plugin rust" ;; # src/daemon.rs reads it
+  Panel.qml) a="plugin" ;;
+  manifest.json) a="plugin release" ;;
+  scripts/install-binary.sh | scripts/install-binary-test.sh) a="install plugin" ;;
+  scripts/release.sh | scripts/release-test.sh) a="release plugin" ;;
+  scripts/about.toml | scripts/about.hbs) a="release" ;;
+  scripts/ask-agent.sh | scripts/check-plugin.sh | scripts/reload-panel.sh | scripts/render-screenshots.sh) a="plugin" ;;
+  README.md | CREDITS.md | LICENSE) a="release" ;;
+  docs/* | design/* | preview.png | CHANGELOG.md | AGENTS.md | CONTRIBUTING.md | CLAUDE.md | \
+    CODE_OF_CONDUCT.md | SECURITY.md | deny.toml | .github/ISSUE_TEMPLATE/* | \
+    .github/PULL_REQUEST_TEMPLATE.md | .github/dependabot.yml) a="" ;;
+  *) a="all" ;; # the Makefile, Cargo's files, the pins, CI, these scripts, anything new
+  esac
+  areas="$areas $a"
+done < <({
+  git diff --name-only "$from"
+  git ls-files --others --exclude-standard
+} | sort -u)
+
+# shellcheck disable=SC2086 # split on purpose: one area a word
+out=$(printf '%s\n' $areas | sort -u | paste -sd' ' -)
+case " $out " in
+*" all "*) echo all ;;
+"  ") echo none ;;
+*) echo "$out" ;;
+esac

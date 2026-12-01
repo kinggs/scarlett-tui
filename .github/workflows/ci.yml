@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install ALSA development library
         run: |
@@ -50,7 +50,7 @@ jobs:
           cargo --version
 
       - name: Cache Cargo registry and target
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -60,17 +60,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
-      - name: Check toolchain pins
-        run: make check-toolchain
-
-      - name: Check formatting, clippy, and Omarchy plugin safety
-        run: make lint
-
-      - name: Run unit and integration tests
-        run: make test
-
-      - name: Build release binary
-        run: make build
+      # The full gate a pull request runs locally: the pins, formatting,
+      # Clippy, the plugin check, the tests, the installer and release
+      # refusals and the release build, side by side, each step timed. Only
+      # the device capture and the live panel are left out: no hardware here.
+      - name: Full gate (make verify)
+        run: make verify
 
       - name: Test staged standalone install and uninstall
         run: |
@@ -87,10 +82,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Reads deny.toml. Advisories come from the RustSec database online.
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
 
@@ -99,7 +94,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install ALSA development library
         run: |
@@ -114,7 +109,7 @@ jobs:
           echo "version=$msrv" >> "$GITHUB_OUTPUT"
 
       - name: Cache Cargo registry and target
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry

@@ -11,11 +11,14 @@ Closes #
 
 ## How it was checked
 
-<!-- `make check` runs `make test` and `make lint` in one go. -->
+<!-- `make verify` is the full gate: `make test`, `make lint` and `make build`
+     side by side. Paste the last line it prints (the banner) below. -->
 
-- [ ] `make test` passed
-- [ ] `make lint` passed (`rustfmt`, `clippy -D warnings`, `scripts/check-plugin.sh`)
-- [ ] `make build` succeeded
+- [ ] `make verify` passed:
+
+```text
+make verify: ...
+```
 
 ## Checklist
 

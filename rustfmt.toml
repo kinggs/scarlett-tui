@@ -1,0 +1,4 @@
+# The style is pinned, so a toolchain bump never reformats the tree: rustfmt
+# changes its default style only between style editions (issue #63). Stable
+# options only; any other needs nightly.
+style_edition = "2024"

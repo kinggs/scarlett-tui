@@ -97,7 +97,7 @@ To add a model that has no state file yet:
 2. Add a row for each of its card blocks to `FIXTURES` in
    `src/alsa_state.rs`. Derive the expected counts from the dump and the
    kernel's port tables, never from the program's output.
-3. Run `make test` and `make lint`, then open a pull request using
+3. Run `make verify`, then open a pull request using
    `.github/PULL_REQUEST_TEMPLATE.md`.
 
 Only a report from someone running the model changes its README tier.

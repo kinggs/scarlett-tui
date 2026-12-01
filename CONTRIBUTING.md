@@ -12,7 +12,10 @@ tested pull request that follows the rules below gets merged soonest.
    changes).
 2. Fork the repository and branch from `main`.
 3. Make small commits with plain-English messages (one intent per commit).
-4. Run `make test` and `make lint` before pushing.
+4. Run `make verify-and-fix` after each edit (it formats the Rust and runs
+   the checks your change touches, in seconds), and `make verify` once
+   before pushing (every check and the release build). `make help` lists
+   the rest; [AGENTS.md](AGENTS.md#when-to-run-which) says when to run which.
 5. Open a pull request with the template filled in.
 6. CI must pass. Pull requests are squash-merged.
 

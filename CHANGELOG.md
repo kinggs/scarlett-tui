@@ -7,9 +7,42 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- `make verify-and-fix`, the everyday loop: formats the Rust, then runs only
+  the checks the change touches (`scripts/changed.sh`), side by side. And
+  `make verify`, the full gate before a pull request: every check and the
+  release build, side by side, nothing fixed, ending in a banner naming the
+  commit. Each step is timed and quiet on success (`scripts/step.sh`).
+  `make help` lists the targets and is the default goal (issue #63).
+- `rustfmt.toml` pins `style_edition = "2024"`; `mise.toml` pins ShellCheck
+  0.11.0.
+
+### Changed
+- `make check` is now the same gate as `make verify` (it adds the release
+  build); `make test`, `make lint` and `make build` are unchanged. CI's
+  check job runs `make verify`. `AGENTS.md`, `CONTRIBUTING.md`, the pull
+  request template and the README name the same two commands (issue #60).
+- Clippy builds in `target/clippy`, so it runs beside the other builds.
+- Every action in `ci.yml` is pinned by full commit SHA, as in
+  `release.yml`.
+
+### Fixed
+- `scripts/check-plugin.sh` skipped ShellCheck silently where it was not
+  installed; it now says so, and `mise install` installs it.
+- `CREDITS.md`: alsa-lib is linked by the `#[link(name = "asound")]`
+  attribute in `src/alsa_ctl.rs`, not a `build.rs` (issue #60).
+
 ## [0.1.0] - 2026-12-03
 
 ### Added
+- The desktop entry on Omarchy finds its own window: it opens a floating
+  `TUI.float` window titled `io.github.kinggs.scarlett-tui` and focuses it
+  by that title, so another program launched as `TUI.float` no longer takes
+  its launcher (issue #60). ⚠ The bar panel's **Open TUI** still launches
+  by the shared id until `Panel.qml` follows.
+- `--agent-brief` tells an agent contributing a fix to run
+  `make verify-and-fix` after each edit and `make verify` before the pull
+  request, in place of `make check` and `make build`.
 - Published releases are immutable (a GitHub setting, on since
   `v0.1.0-rc.2`): a release's files cannot be replaced and its version is
   never reused. `docs/RELEASING.md` says how a fault is fixed forward.
