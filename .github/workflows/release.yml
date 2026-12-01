@@ -1,0 +1,364 @@
+# The release: a GitHub release made when the maintainer pushes a v* tag
+# (docs/RELEASING.md has the steps and the reasons).
+#
+#   check     the tag against the one version (Cargo.toml, Cargo.lock,
+#             manifest.json), its CHANGELOG.md section, and that its commit is
+#             on main; before anything is built (scripts/release.sh)
+#   licences  the third-party licence file, by cargo-about from Cargo.lock
+#   build     x86_64 and aarch64, each on its own architecture's runner in an
+#             Ubuntu 22.04 container (glibc 2.35), with the pinned toolchain
+#             and --locked; tests, the glibc floor, the archive, a start
+#   release   exactly the two archives and SHA256SUMS, the notes; on a dry
+#             run, every refusal (scripts/release-test.sh) and whether stable
+#             could fast-forward
+#   publish   tag only: an attestation for every file, the GitHub release
+#             (a pre-release for v<version>-<pre>)
+#   stable    full release tag only: fast-forward stable to the tag
+#
+# A pull request that touches the release's files, or a run by hand (Actions,
+# Release, "Run workflow"), is a dry run with the tag v<version>-dry-run: it
+# builds and checks everything, and publishes, tags and moves nothing.
+#
+# Actions are pinned by commit, the version in a comment. No secret but the
+# run's own token.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/release.sh
+      - scripts/release-test.sh
+      - scripts/about.toml
+      - scripts/about.hbs
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Named, so every step runs with -e and pipefail (the unnamed default has no
+# pipefail, and a refusal piped into tee would pass).
+defaults:
+  run:
+    shell: bash
+
+env:
+  # The newest glibc a release binary may ask for: Ubuntu 22.04's, the build
+  # image's. Debian 12 (2.36), Fedora 36 (2.35) and newer run it.
+  GLIBC_FLOOR: '2.35'
+  CARGO_TERM_COLOR: never
+
+jobs:
+  check:
+    name: Tag, version and changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.tag.outputs.publish }}
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+      section: ${{ steps.tag.outputs.section }}
+      epoch: ${{ steps.tag.outputs.epoch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # main, to check the tag's commit is on it
+          persist-credentials: false
+
+      # A tag that is not v<version> or v<version>-<pre>, one with no
+      # CHANGELOG.md section, or one off main stops here.
+      - name: The tag, the version, the changelog section
+        id: tag
+        env:
+          PUBLISH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$PUBLISH" = true ]; then
+            bash scripts/release.sh tag "$REF_NAME" | tee lines
+            bash scripts/release.sh on-main "$GITHUB_SHA" origin/main
+          else
+            bash scripts/release.sh dry-run | tee lines
+          fi
+          {
+            cat lines
+            echo "publish=$PUBLISH"
+            echo "epoch=$(git log -1 --format=%ct)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release $(sed -n 's/^tag=//p' lines) (publish: $PUBLISH), notes from CHANGELOG.md's [$(sed -n 's/^section=//p' lines)]" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  licences:
+    name: Third-party licences
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      ABOUT_VERSION: 0.9.3
+      ABOUT_SHA256: 3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (from rust-toolchain.toml)
+        run: rustup toolchain install
+
+      # The release binary, checked against the hash above before it runs.
+      - name: Install cargo-about
+        run: |
+          name="cargo-about-$ABOUT_VERSION-x86_64-unknown-linux-musl"
+          curl -fsSL -o about.tgz "https://github.com/EmbarkStudios/cargo-about/releases/download/$ABOUT_VERSION/$name.tar.gz"
+          echo "$ABOUT_SHA256  about.tgz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf about.tgz -C "$RUNNER_TEMP/bin" --strip-components=1 "$name/cargo-about"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: THIRD-PARTY-LICENSES.txt
+        run: bash scripts/release.sh licences THIRD-PARTY-LICENSES.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: licences
+          path: THIRD-PARTY-LICENSES.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: [check, licences]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+    # Each architecture natively, so no cross-compiler and no foreign ALSA
+    # headers: the same Ubuntu 22.04 image (glibc 2.35, its own
+    # libasound2-dev) on an x86_64 and an arm64 runner. Pinned by digest.
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+      VERSION: ${{ needs.check.outputs.version }}
+      TARGET: ${{ matrix.target }}
+      SOURCE_DATE_EPOCH: ${{ needs.check.outputs.epoch }}
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      # git first, so checkout clones instead of downloading a tarball.
+      - name: Build tools and ALSA headers
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl git libasound2-dev
+          ldd --version | sed -n 1p
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (from rust-toolchain.toml)
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          "$HOME/.cargo/bin/rustup" toolchain install
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: The toolchain builds for this target
+        run: |
+          rustc -vV
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          [ "$host" = "$TARGET" ] || { echo "rustc's host is $host, not $TARGET"; exit 1; }
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build
+        run: cargo build --release --locked --target "$TARGET"
+
+      - name: glibc floor and linked libraries
+        run: bash scripts/release.sh glibc "target/$TARGET/release/scarlett-tui" "$GLIBC_FLOOR" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: licences
+
+      - name: Archive
+        run: bash scripts/release.sh archive "$TARGET" "$TAG" "target/$TARGET/release/scarlett-tui" THIRD-PARTY-LICENSES.txt dist
+
+      # The shipped binary, from the archive: its version, and it starts with
+      # no device (CI has none).
+      - name: Start the binary from the archive
+        run: |
+          dir=$(mktemp -d)
+          tar -xzf "dist/scarlett-tui-$TARGET-$TAG.tar.gz" -C "$dir"
+          bin="$dir/scarlett-tui-$TARGET-$TAG/scarlett-tui"
+          out=$("$bin" --version)
+          [ "$out" = "scarlett-tui $VERSION" ] || { echo "--version says '$out', not 'scarlett-tui $VERSION'"; exit 1; }
+          "$bin" --list
+          "$bin" --agent-brief > /dev/null
+          echo "$TARGET: $out; --list and --agent-brief exit 0" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Files, checksums and notes
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      PUBLISH: ${{ needs.check.outputs.publish }}
+      TAG: ${{ needs.check.outputs.tag }}
+      SECTION: ${{ needs.check.outputs.section }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # stable, for the dry run's fast-forward check
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: archive-*
+          path: dist
+          merge-multiple: true
+
+      - name: Exactly the release's files, and SHA256SUMS
+        run: |
+          set -o pipefail
+          { echo "Release $TAG (publish: $PUBLISH):"; echo '```'; bash scripts/release.sh files dist "$TAG"; ls -l dist; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Release notes
+        run: |
+          bash scripts/release.sh notes "$SECTION" notes.md
+          {
+            echo
+            echo "## Verify"
+            echo
+            echo '```'
+            echo 'sha256sum -c --ignore-missing SHA256SUMS'
+            echo "gh attestation verify scarlett-tui-<target>-$TAG.tar.gz -R $GITHUB_REPOSITORY"
+            echo '```'
+            echo
+            echo "Built from commit $GITHUB_SHA by [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+          } >> notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      # The refusals on the same logic, with this run's x86_64 binary for the
+      # glibc check.
+      - name: Every refusal (dry run)
+        if: env.PUBLISH != 'true'
+        run: |
+          set -o pipefail
+          dir=$(mktemp -d)
+          tar -xzf "dist/scarlett-tui-x86_64-unknown-linux-gnu-$TAG.tar.gz" -C "$dir"
+          { echo '```'; RELEASE_TEST_BIN="$dir/scarlett-tui-x86_64-unknown-linux-gnu-$TAG/scarlett-tui" bash scripts/release-test.sh; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Could stable fast-forward to this commit? (dry run)
+        if: env.PUBLISH != 'true'
+        run: |
+          if git rev-parse --verify --quiet refs/remotes/origin/stable >/dev/null; then
+            bash scripts/release.sh stable HEAD origin/stable | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            bash scripts/release.sh stable HEAD - | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/
+            notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Attest and publish
+    needs: [check, release]
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release
+      id-token: write # attest: the signing certificate
+      attestations: write # attest: keep the attestation
+      artifact-metadata: write # attest: the storage record
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+      VERSION: ${{ needs.check.outputs.version }}
+      PRERELEASE: ${{ needs.check.outputs.prerelease }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - name: The files are the ones checked
+        run: cd dist && sha256sum -c SHA256SUMS
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$PRERELEASE" = true ]; then kind=--prerelease; else kind=--latest; fi
+          gh release create "$TAG" dist/* --verify-tag "$kind" \
+            --title "scarlett-tui ${TAG#v}" --notes-file notes.md
+
+  # Plugin users follow stable (docs/RELEASING.md). Fast-forward only: the
+  # script refuses anything else, and the API call is made with force off,
+  # so GitHub refuses it too.
+  stable:
+    name: Fast-forward stable
+    needs: [check, publish]
+    if: needs.check.outputs.publish == 'true' && needs.check.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # move the stable branch
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fast-forward stable to the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha=$(git rev-parse "$TAG^{commit}")
+          if git rev-parse --verify --quiet refs/remotes/origin/stable >/dev/null; then
+            bash scripts/release.sh stable "$sha" origin/stable
+            gh api -X PATCH "repos/$GH_REPO/git/refs/heads/stable" -f sha="$sha" -F force=false
+          else
+            bash scripts/release.sh stable "$sha" -
+            gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/heads/stable -f sha="$sha"
+          fi
+          echo "stable is at $TAG (${sha:0:12})" | tee -a "$GITHUB_STEP_SUMMARY"

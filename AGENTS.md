@@ -53,11 +53,15 @@ event-driven `--daemon` JSON-lines interface.
 | `preview.png` | The same picture at the repository root, where the Omarchy plugin marketplace looks for a preview. A copy, never a symlink: `omarchy plugin validate` rejects a folder that contains one. Replace both files together |
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
 | `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
-| `docs/RELEASING.md` | Release decisions, not yet built: the `stable` branch plugin users follow, the release contract, versioning |
+| `docs/RELEASING.md` | The release, built but not yet run: the `stable` branch plugin users follow, what the workflow refuses and why it is built so, the maintainer's steps for a release candidate and a release, the checks after, versioning |
 | `docs/AGENT-SANDBOXES.md` | Per coding agent: whether its default sandbox sees `/dev/snd` and PipeWire, whether it can ask to leave the sandbox, and the setting that lets it; each answer marked verified or ⚠ guess |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
-| `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here |
-| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean` |
+| `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here, and in `scripts/about.toml` |
+| `.github/workflows/release.yml` | The release, on a `v*` tag: refusals first, then both Linux targets built natively in an `ubuntu:22.04` container (glibc floor 2.35), archives, `SHA256SUMS`, attestations, the GitHub release, and a fast-forward of `stable` for a full release. A dry run on pull requests that touch release files and on a run by hand. `docs/RELEASING.md` has the steps |
+| `scripts/release.sh` | Every decision the release workflow makes: the one version, the tag and its `CHANGELOG.md` section, the tag on `main`, `stable` fast-forward only, the glibc floor and linked libraries, the licence file (`cargo-about`), the archive, `SHA256SUMS` |
+| `scripts/release-test.sh` | Plants each refusal of `release.sh` in a scratch copy (and a scratch git repository) and shows it refused; `make check-release` |
+| `scripts/about.toml`, `scripts/about.hbs` | `cargo-about` configuration and template for `THIRD-PARTY-LICENSES.txt` in each release archive; `accepted` is `deny.toml`'s allow list |
+| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `check-release` (`scripts/release-test.sh`), `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean` |
 
 ## Invariants — do not break these
 
@@ -152,7 +156,8 @@ folder):
 |---|---|
 | `mise install` | Install the pinned Rust toolchain once |
 | `make check` | Everything `make test` and `make lint` run, each step once; prints one pass line, or the failing step's output and exits non-zero |
-| `make test` | Check toolchain pin and versions, check plugin & QML safety, run `cargo test --locked` |
+| `make test` | Check toolchain pin and versions, check plugin & QML safety, run `cargo test --locked`, then the release refusals (`make check-release`) |
+| `make check-release` | Every refusal of the release workflow, planted and shown refused (`scripts/release-test.sh`; no network, no device) |
 | `make lint` | Check toolchain pin and versions, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |
 | `make build` | Build stripped release binary (`target/release/scarlett-tui`) |
@@ -215,7 +220,9 @@ Run `make reload` after any change; nothing reloads by itself.
 ## Pull request flow
 
 1. Branch from `main`. Never commit directly to `main`. `stable` (once it
-   exists) is never a pull request target ([docs/RELEASING.md](docs/RELEASING.md)).
+   exists) is never a pull request target ([docs/RELEASING.md](docs/RELEASING.md));
+   CI fails one that is. Agents never push a tag, move `stable` or publish:
+   the maintainer pushes release tags, and the release workflow does the rest.
 2. Add or update unit tests in `src/model.rs`, `src/pipewire.rs`, or
    `src/daemon.rs` for any parsing, routing, or model change. A model change
    must keep every row of `FIXTURES` in `src/alsa_state.rs` passing; change a

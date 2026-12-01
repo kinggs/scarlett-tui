@@ -114,6 +114,18 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   bounded by a 1 s timeout, and silent when `pw-dump` is missing or fails
   (Kenny's rulings, 1 December 2026; issue #38). A channel-map mismatch
   warning was investigated and not built: see `docs/DESIGN.md`.
+- Release workflow (`.github/workflows/release.yml`, issue #50): a `v*`
+  tag builds `x86_64` and `aarch64` Linux binaries in an Ubuntu 22.04
+  container (they ask for glibc 2.35 at most) and publishes
+  `scarlett-tui-<target>-v<version>.tar.gz` archives, each with a
+  third-party licence file, plus `SHA256SUMS` and a build attestation for
+  every file. `cargo binstall` finds the archives by its default names.
+  It refuses a tag that does not match the version or has no
+  `CHANGELOG.md` section, before building. A pre-release tag makes a
+  pre-release; a release fast-forwards the `stable` branch plugin users
+  will follow. Pull requests that touch release files get a dry run that
+  publishes nothing. `make check-release` shows every refusal; CI fails a
+  pull request into `stable`. ⚠ Not yet run on GitHub.
 - **Found but cannot be opened** (JSON protocol 2, issue #56): a card in
   `/proc/asound` whose control device does not open, as in a sandbox that
   hides `/dev/snd`, is no longer reported like no card at all. `--json`,
