@@ -184,6 +184,13 @@ prompt directly; any other agent opens with the prompt on the clipboard to
 paste. ⚠ Not yet started for real from the button for any agent; the commands
 are checked by a dry run only.
 
+Some agents' sandboxes hide the sound devices. Codex's does: there the
+agent must ask you to run its reads outside the sandbox, and it can ask
+only when Codex trusts the folder it started in (or `approval_policy =
+"on-request"` is set in `~/.codex/config.toml`). Without that it can only
+tell you which keys to press. What is known for each agent is in
+[docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md).
+
 ## What it is not
 
 - **Not affiliated with or endorsed by Focusrite Audio Engineering Ltd.**
