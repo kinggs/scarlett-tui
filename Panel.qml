@@ -11,51 +11,72 @@ Panel {
   moduleName: "io.github.kinggs.scarlett-tui"
   ipcTarget: "io.github.kinggs.scarlett-tui"
 
-  property bool daemonOnline: false
-  // Version handshake (docs/JSON.md "Version and protocol"). The panel follows
-  // this repository's main branch while the binary comes from a release, so
-  // they can drift. Below requiredProtocol, or with no protocol at all, the
-  // panel shows how to update instead of controls. A src/daemon.rs test fails
-  // if this is above what the binary on the same branch speaks.
-  // Protocol 2 added control_error (issue #56); the panel shows it when
-  // present and does without it, so it needs no more than 1.
-  readonly property int requiredProtocol: 1
+  // The daemon and all device state live in Service.qml, one for the whole
+  // shell (issue #51); every monitor's widget and panel is a view of it. The
+  // shell gives a third-party widget its own service only under Omarchy's
+  // built-in bar; under a replacement bar there is none (state "noservice").
+  // serviceFor is a plain function, so serviceTick re-reads it while it is
+  // still null (the shell loads services before widgets, so this is a guard).
+  property int serviceTick: 0
+  readonly property var svc: {
+    serviceTick
+    return (bar && bar.shell && typeof bar.shell.serviceFor === "function")
+      ? bar.shell.serviceFor("io.github.kinggs.scarlett-tui") : null
+  }
+  Timer {
+    interval: 1000
+    repeat: true
+    running: root.svc === null && root.serviceTick < 10
+    onTriggered: root.serviceTick++
+  }
+
   readonly property string repoUrl: "https://github.com/kinggs/scarlett-tui"
   // How to get the binary: the one place to change once a release binary
   // can be downloaded (the README's "Install the binary" says the same).
-  readonly property string installRoute: "See the README at " + repoUrl + ", or run make install in a checkout of it."
-  property bool daemonOutdated: false
-  property string daemonVersion: ""
-  property int daemonProtocol: 0
-  // The running daemon process has written a line. A process that stops
-  // before its first line is checked against PATH (binaryProbe).
-  property bool daemonSpoke: false
-  property bool binaryMissing: false
-  property bool connected: false
-  property bool mixerAvailable: false
-  // A card found whose control device cannot be opened (docs/JSON.md "Found
-  // but cannot be opened"): the reason and the daemon's one-sentence message.
-  property string controlError: ""
-  property string controlErrorMessage: ""
-  property int stateGeneration: 0
-  property string lastError: ""
-  property var card: ({})
-  property var firmware: null
-  property string syncStatus: "Disconnected"
-  property bool locked: false
-  property var activeRate: null
-  property var inputs: []
-  property var phantom: []
-  property var outputs: []
-  property bool hasMatrix: false
-  property string matrixSize: ""
-  property int pwScarlettLinks: 0
-  property var meterLabels: []
-  property var meterDbfs: []
+  readonly property string installRoute: "Click Open install page (or press O) for the README at " + repoUrl + ", or run make install in a checkout of it."
+  // The link is a button, not rich text: every Text here is PlainText. The
+  // address is a fixed string; nothing read from the device goes into it.
+  readonly property bool installLinkOffered: barState === "missing" || barState === "outdated"
+  function openInstallPage() {
+    if (!root.installLinkOffered) return
+    Quickshell.execDetached(["xdg-open", root.repoUrl + "#install"])
+    root.close()
+  }
+
+  // Read-only views of the service's state, so the view code below reads as
+  // it did when the daemon lived here.
+  readonly property string daemonStatus: svc ? svc.status : "noservice"
+  readonly property bool daemonOnline: !!svc && svc.daemonOnline
+  readonly property bool binaryMissing: !!svc && svc.binaryMissing
+  readonly property int requiredProtocol: svc ? svc.requiredProtocol : 0
+  readonly property bool daemonOutdated: !!svc && svc.daemonOutdated
+  readonly property string daemonVersion: svc ? svc.daemonVersion : ""
+  readonly property int daemonProtocol: svc ? svc.daemonProtocol : 0
+  readonly property bool connected: !!svc && svc.connected
+  readonly property bool mixerAvailable: !!svc && svc.mixerAvailable
+  readonly property string controlError: svc ? svc.controlError : ""
+  readonly property string controlErrorMessage: svc ? svc.controlErrorMessage : ""
+  readonly property string lastError: svc ? svc.lastError : ""
+  readonly property var card: svc ? svc.card : ({})
+  readonly property var firmware: svc ? svc.firmware : null
+  readonly property string syncStatus: svc ? svc.syncStatus : "Disconnected"
+  readonly property bool locked: !!svc && svc.locked
+  readonly property var activeRate: svc ? svc.activeRate : null
+  readonly property var inputs: svc ? svc.inputs : []
+  readonly property var phantom: svc ? svc.phantom : []
+  readonly property var outputs: svc ? svc.outputs : []
+  readonly property bool hasMatrix: !!svc && svc.hasMatrix
+  readonly property string matrixSize: svc ? svc.matrixSize : ""
+  readonly property var meterLabels: svc ? svc.meterLabels : []
+  readonly property var meterDbfs: svc ? svc.meterDbfs : []
+  readonly property var meterPeak: svc ? svc.meterPeak : []
+  readonly property bool clipAny: !!svc && svc.clipAny
+  readonly property var clipFlags: svc ? svc.clipFlags : []
+
+  // This panel's own view state.
   property int expandedOutput: -1
-  // Clip latch from the daemon (meters frames while open, "clip" messages while closed).
-  property bool clipAny: false
-  property var clipFlags: []
+  onOutputsChanged: if (expandedOutput >= outputs.length) expandedOutput = -1
+  onMixerAvailableChanged: if (!mixerAvailable) expandedOutput = -1
   // numid of the 48V switch waiting for its confirming click, or -1.
   property int armedPhantom: -1
 
@@ -78,8 +99,12 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   readonly property string backendHint: {
+    if (daemonStatus === "noservice")
+      return "This panel needs Omarchy's built-in bar, which starts its scarlett-tui service; under another bar it has no daemon to show. Open the TUI with T."
     if (!daemonOnline && binaryMissing)
       return "Install scarlett-tui: the panel runs it from PATH and cannot find it. " + installRoute
+    if (daemonStatus === "failed")
+      return "scarlett-tui --daemon stopped " + svc.failures + " times in a row, so the panel stopped restarting it. Run scarlett-tui --report in a terminal to see why."
     if (daemonOnline && daemonOutdated) {
       var have = daemonVersion !== ""
         ? "the installed scarlett-tui " + daemonVersion + " speaks protocol " + daemonProtocol
@@ -99,7 +124,13 @@ Panel {
   }
 
   readonly property string subtitleText: {
-    if (!daemonOnline) return binaryMissing ? "SCARLETT-TUI NOT FOUND" : "BACKEND UNAVAILABLE · RESTARTING"
+    if (!daemonOnline) {
+      if (daemonStatus === "noservice") return "NEEDS THE BUILT-IN BAR"
+      if (binaryMissing) return "SCARLETT-TUI NOT FOUND"
+      if (daemonStatus === "starting") return "STARTING"
+      if (daemonStatus === "failed") return "BACKEND STOPPED"
+      return "BACKEND UNAVAILABLE · RESTARTING"
+    }
     if (daemonOutdated) return "SCARLETT-TUI TOO OLD · UPDATE IT"
     if (!connected) return controlError !== "" ? "FOUND · CONTROLS CANNOT BE OPENED" : "NOT CONNECTED"
     if (!mixerAvailable) return "MIXER UNAVAILABLE · CHECK DRIVER / FCP-SERVER"
@@ -116,7 +147,12 @@ Panel {
   readonly property string firmwareText: (firmware !== null && firmware !== undefined) ? " · FW " + String(firmware) : ""
 
   // Bar button state (docs/DESIGN.md states table, bar-states board).
-  readonly property string barState: !daemonOnline ? (binaryMissing ? "missing" : "backend")
+  readonly property string barState: !daemonOnline
+      ? (daemonStatus === "noservice" ? "noservice"
+        : binaryMissing ? "missing"
+        : daemonStatus === "starting" ? "starting"
+        : daemonStatus === "failed" ? "failed"
+        : "backend")
     : daemonOutdated ? "outdated"
     : !connected ? (controlError !== "" ? "unopened" : "disconnected")
     : !mixerAvailable ? "nomixer"
@@ -144,6 +180,9 @@ Panel {
   readonly property string barTooltip: {
     var mouse = "Left: panel · Right: TUI · Scroll: nothing"
     if (barState === "backend") return "Scarlett backend restarting\n" + mouse
+    if (barState === "starting") return "Scarlett backend starting\n" + mouse
+    if (barState === "failed") return "Scarlett backend stopped after repeated failures\nOpen the panel to start it again"
+    if (barState === "noservice") return "Scarlett panel needs Omarchy's built-in bar\n" + mouse
     if (barState === "missing") return "scarlett-tui not found on PATH\nOpen the panel for how to install it"
     if (barState === "outdated") return "scarlett-tui is too old for this panel\nOpen the panel for how to update it"
     if (barState === "disconnected") return "No Scarlett connected\nPlug in to restore · " + mouse
@@ -158,9 +197,7 @@ Panel {
   }
 
   function clearClips() {
-    send("clip clear")
-    clipAny = false
-    clipFlags = []
+    if (svc) svc.clearClips()
   }
 
   readonly property bool anyPhantomOn: {
@@ -236,7 +273,8 @@ Panel {
     ["Enter", "open an output's sources · set"],
     ["m", "mute the output under the cursor"],
     ["C", "clear clip latches"],
-    root.defaultAgent !== "" ? ["r / T / A", "refresh / TUI / ask agent"] : ["r / T", "refresh / open the TUI"],
+    !root.tuiOffered ? ["r / O", "look again / open the install page"]
+      : root.agentOffered ? ["r / T / A", "refresh / TUI / ask agent"] : ["r / T", "refresh / open the TUI"],
     ["Esc", "collapse, then close"]
   ]
 
@@ -264,25 +302,7 @@ Panel {
     return b ? s.replace(/\s+(L|R|Left|Right)$/, "") : s
   }
 
-  // Peak hold per channel: 1.5 s, then falls (docs/DESIGN.md "Meter zones").
-  property var meterPeak: []
-  property var meterPeakAt: []
-
-  function updatePeaks(dbfs) {
-    var now = Date.now()
-    var peaks = meterPeak.slice(0, dbfs.length)
-    var at = meterPeakAt.slice(0, dbfs.length)
-    for (var i = 0; i < dbfs.length; i++) {
-      var db = Number(dbfs[i])
-      if (peaks[i] === undefined || db >= peaks[i] || now - at[i] > 1500) {
-        peaks[i] = db
-        at[i] = now
-      }
-    }
-    meterPeak = peaks
-    meterPeakAt = at
-  }
-
+  // Peak hold (1.5 s, then falls) is kept by the service: meterPeak.
   function peakFraction(idx) {
     if (idx < 0 || idx >= meterPeak.length) return 0
     var db = Number(meterPeak[idx])
@@ -370,13 +390,23 @@ Panel {
     return -1
   }
 
-  function send(line) {
-    if (daemon.running) daemon.write(line + "\n")
+  function setControl(numid, value) {
+    if (svc) svc.setControl(numid, value)
   }
 
-  function setControl(numid, value) {
-    if (daemonOutdated) return
-    send("set " + numid + " " + Math.round(Number(value)) + " " + root.stateGeneration)
+  function refresh() {
+    if (svc) svc.refresh()
+  }
+
+  // Cursor rows scroll into view on devices taller than the panel.
+  function ensureVisible(item) {
+    var flick = scrollArea.contentItem
+    if (!item || !flick || flick.contentY === undefined) return
+    var y = item.mapToItem(panelColumn, 0, 0).y
+    var maxY = Math.max(0, panelColumn.implicitHeight - scrollArea.height)
+    if (y < flick.contentY) flick.contentY = Math.max(0, y - Style.space(6))
+    else if (y + item.height > flick.contentY + scrollArea.height)
+      flick.contentY = Math.min(maxY, y + item.height - scrollArea.height + Style.space(6))
   }
 
   function cycleToggle(t) {
@@ -477,7 +507,13 @@ Panel {
       setControl(out.mute_numid, out.muted ? 0 : 1)
   }
 
+  // Not offered while scarlett-tui is not installed: the button would start
+  // a terminal that cannot run it (Kenny, 1 December 2026, seen in the live
+  // panel). The one-click install (issue #52) puts "Install TUI" here.
+  readonly property bool tuiOffered: barState !== "missing"
+
   function openTui() {
+    if (!root.tuiOffered) return
     Quickshell.execDetached([
       "omarchy-launch-or-focus-tui",
       "--app-id=TUI.float",
@@ -492,13 +528,18 @@ Panel {
   readonly property string askAgentScript: decodeURIComponent(
     String(Qt.resolvedUrl("scripts/ask-agent.sh")).replace(/^file:\/\//, ""))
   property string defaultAgent: ""
+  // Not offered while scarlett-tui is not installed: the launcher's prompt
+  // starts with scarlett-tui --agent-brief, which needs the binary (Kenny's
+  // ruling, 1 December 2026, docs/DESIGN.md "Rulings"). Offered in every
+  // other state, "Update scarlett-tui" included.
+  readonly property bool agentOffered: defaultAgent !== "" && barState !== "missing"
 
   function probeAgent() {
     if (!agentProbe.running) agentProbe.running = true
   }
 
   function askAgent() {
-    if (root.defaultAgent === "") return
+    if (!root.agentOffered) return
     Quickshell.execDetached(["bash", root.askAgentScript])
     root.close()
   }
@@ -542,60 +583,21 @@ Panel {
     return Commons.Color.accent
   }
 
-  function handleMessage(line) {
-    var msg
-    try { msg = JSON.parse(line) } catch (e) { return }
-    daemonOnline = true
-    daemonSpoke = true
-    binaryMissing = false
-    if (msg.type === "error") {
-      lastError = String(msg.message || "Control update failed")
-      errorTimer.restart()
-    } else if (msg.type === "meters" || msg.type === "clip") {
-      if (msg.type === "meters") {
-        meterDbfs = msg.dbfs || []
-        updatePeaks(meterDbfs)
-      }
-      if (msg.clip !== undefined) {
-        clipFlags = msg.clip || []
-        clipAny = !!msg.clip_any
-      }
-    } else if (msg.type === "state") {
-      var wasConnected = connected
-      daemonProtocol = Number(msg.protocol || 0)
-      daemonVersion = String(msg.version || "")
-      daemonOutdated = daemonProtocol < requiredProtocol
-      connected = !!msg.connected
-      controlError = connected ? "" : String(msg.control_error || "")
-      controlErrorMessage = controlError !== "" ? String(msg.control_error_message || "") : ""
-      mixerAvailable = msg.mixer_available !== false && connected && !daemonOutdated
-      stateGeneration = Number(msg.generation || 0)
-      card = msg.card || {}
-      firmware = msg.firmware !== undefined ? msg.firmware : null
-      syncStatus = String(msg.sync_status || "Disconnected")
-      locked = !!msg.locked
-      activeRate = msg.active_rate !== undefined ? msg.active_rate : null
-      // An outdated daemon's controls stay out of reach, keys included.
-      inputs = daemonOutdated ? [] : (msg.inputs || [])
-      phantom = daemonOutdated ? [] : (msg.phantom || [])
-      outputs = daemonOutdated ? [] : (msg.outputs || [])
-      hasMatrix = !!msg.has_matrix
-      matrixSize = String(msg.matrix_size || "")
-      pwScarlettLinks = Number(msg.pw_scarlett_links || 0)
-      meterLabels = msg.meter_labels || []
-      if (!connected || !mixerAvailable) {
-        meterDbfs = []
-        clipAny = false
-        clipFlags = []
-        expandedOutput = -1
-      } else if (expandedOutput >= outputs.length) {
-        expandedOutput = -1
-      }
-      if (!wasConnected && connected && root.opened) {
-        send("meters on")
-      }
-    }
+  // The service streams meters while any panel, on any monitor, is open.
+  // `counted` keeps this panel's open and close paired with the service it
+  // told, across a service that appears late or a widget destroyed open.
+  property var counted: null
+
+  function syncOpenCount() {
+    var want = opened && svc ? svc : null
+    if (counted === want) return
+    if (counted) counted.panelClosed()
+    counted = want
+    if (counted) counted.panelOpened()
   }
+
+  onSvcChanged: syncOpenCount()
+  Component.onDestruction: { if (counted) counted.panelClosed(); counted = null }
 
   onOpenedChanged: {
     expandedOutput = -1
@@ -603,81 +605,14 @@ Panel {
     navCursor = -1
     routeCursor = -1
     showKeys = false
-    if (opened) {
-      probeAgent()
-      send("refresh")
-      send("meters on")
-    } else {
-      send("meters off")
-      meterDbfs = []
-    }
-  }
-
-  Process {
-    id: daemon
-    command: ["scarlett-tui", "--daemon"]
-    running: true
-    stdinEnabled: true
-    stdout: SplitParser {
-      onRead: function(data) { root.handleMessage(data) }
-    }
-    onRunningChanged: {
-      if (running) {
-        root.daemonSpoke = false
-        root.send("refresh")
-        if (root.opened) root.send("meters on")
-      } else {
-        // A command that cannot start (not on PATH) stops here without exited.
-        root.daemonStopped()
-      }
-    }
-    onExited: root.daemonStopped()
-  }
-
-  // Called on exit and on a failed start, possibly both; safe to repeat.
-  function daemonStopped() {
-    if (!daemonSpoke && !binaryProbe.running) binaryProbe.running = true
-    daemonOnline = false
-    daemonOutdated = false
-    connected = false
-    controlError = ""
-    controlErrorMessage = ""
-    mixerAvailable = false
-    stateGeneration = 0
-    meterDbfs = []
-    clipAny = false
-    clipFlags = []
-    expandedOutput = -1
-    restartTimer.start()
-  }
-
-  // The daemon stopped before writing a line: is the binary on PATH at all?
-  Process {
-    id: binaryProbe
-    command: ["sh", "-c", "command -v scarlett-tui"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.binaryMissing = String(text || "").trim() === ""
-    }
-  }
-
-  Timer {
-    id: restartTimer
-    // Keep looking after a missing binary, less often, so installing it is enough.
-    interval: root.binaryMissing ? 10000 : 3000
-    onTriggered: daemon.running = true
+    if (opened) probeAgent()
+    syncOpenCount()
   }
 
   Timer {
     id: phantomArmTimer
     interval: 3000
     onTriggered: root.armedPhantom = -1
-  }
-
-  Timer {
-    id: errorTimer
-    interval: 4000
-    onTriggered: root.lastError = ""
   }
 
   implicitWidth: button.implicitWidth
@@ -709,9 +644,11 @@ Panel {
     border.width: Math.max(1, Style.space(1.5))
   }
 
-  // Backend restarting or not installed: a faint outline round the slashed glyph.
+  // No daemon to show (starting, restarting, stopped, not installed, no
+  // service): a faint outline round the slashed glyph.
   Rectangle {
-    visible: root.barState === "backend" || root.barState === "missing"
+    visible: root.barState === "backend" || root.barState === "missing" || root.barState === "starting"
+      || root.barState === "failed" || root.barState === "noservice"
     anchors.centerIn: button
     width: Math.min(button.width, button.height) - Style.space(2)
     height: width
@@ -721,11 +658,12 @@ Panel {
     border.width: 1
   }
 
-  // Mixer unavailable, binary too old, or card found but not opened: a caution
-  // "!" beside the dimmed glyph; binary not installed: a "?" (the tooltip and
-  // the panel say which).
+  // Mixer unavailable, binary too old, card found but not opened, daemon
+  // stopped for good, or no service: a caution "!" beside the glyph; binary
+  // not installed: a "?" (the tooltip and the panel say which).
   Text {
-    visible: root.barState === "nomixer" || root.barState === "outdated" || root.barState === "missing" || root.barState === "unopened"
+    visible: root.barState === "nomixer" || root.barState === "outdated" || root.barState === "missing"
+      || root.barState === "unopened" || root.barState === "failed" || root.barState === "noservice"
     textFormat: Text.PlainText
     text: root.barState === "missing" ? "?" : "!"
     color: root.cautionColor
@@ -775,9 +713,10 @@ Panel {
       onMoveRequested: function(dx, dy) { root.moveCursor(dx, dy) }
       onActivateRequested: root.activateCursor()
       onTextKey: function(t) {
+        if ((t === "o" || t === "O") && root.installLinkOffered) root.openInstallPage()
         if (t === "t" || t === "T") root.openTui()
         else if (t === "a" || t === "A") root.askAgent()
-        else if (t === "r" || t === "R") root.send("refresh")
+        else if (t === "r" || t === "R") root.refresh()
         else if (t === "m" || t === "M") root.muteCursor()
         else if (t === "c" || t === "C") root.clearClips()
         else if (t === "?") root.showKeys = !root.showKeys
@@ -815,6 +754,7 @@ Panel {
 
             Button {
               id: tuiBtn
+              visible: root.tuiOffered
               text: "TUI"
               bordered: true
               foreground: root.fg
@@ -829,7 +769,7 @@ Panel {
             // Same row and size as TUI, so the header is no taller.
             Button {
               id: agentBtn
-              visible: root.defaultAgent !== ""
+              visible: root.agentOffered
               text: "Ask agent"
               bordered: true
               foreground: root.fg
@@ -885,6 +825,32 @@ Panel {
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
             wrapMode: Text.WordWrap
+          }
+
+          // Not installed or too old: the README's install section, in the browser.
+          Button {
+            visible: root.installLinkOffered
+            text: "Open install page"
+            bordered: true
+            foreground: root.fg
+            fontFamily: root.fontFamily
+            fontSize: Style.font.caption
+            verticalPadding: Style.space(2)
+            tooltipText: root.repoUrl + "#install (O)"
+            onClicked: root.openInstallPage()
+          }
+
+          // The daemon stopped for good: the state's one action (also `r`).
+          Button {
+            visible: root.barState === "failed"
+            text: "Start again"
+            bordered: true
+            foreground: root.fg
+            fontFamily: root.fontFamily
+            fontSize: Style.font.caption
+            verticalPadding: Style.space(2)
+            tooltipText: "Start scarlett-tui --daemon again (r)"
+            onClicked: root.refresh()
           }
 
           // ---------- Clip alert (latched until cleared) ----------
@@ -1086,6 +1052,8 @@ Panel {
                 id: inRow
                 readonly property var modelData: inBlock.modelData
                 readonly property int index: inBlock.index
+                readonly property bool cursorHere: root.hasNav("input", index)
+                onCursorHereChanged: if (cursorHere) Qt.callLater(root.ensureVisible, inBlock)
                 width: panelColumn.width
                 spacing: Style.space(6)
 
@@ -1197,6 +1165,8 @@ Panel {
                 readonly property bool live: isSwitch && !!modelData.active
                 readonly property bool armed: isSwitch && root.armedPhantom === modelData.numid
                 readonly property bool unknown: root.isUnknown(modelData)
+                readonly property bool cursorHere: root.hasNav("phantom", index)
+                onCursorHereChanged: if (cursorHere) Qt.callLater(root.ensureVisible, phRow)
                 width: panelColumn.width
                 implicitHeight: Math.max(phLabel.implicitHeight, phSwitch.implicitHeight, phButton.implicitHeight)
 
@@ -1296,8 +1266,13 @@ Panel {
               model: root.outputs
 
               Column {
+                id: outBlock
                 required property var modelData
                 required property int index
+                // The whole block, so an expanded output's sources come into view too.
+                readonly property bool cursorHere: root.hasNav("output", index) || root.expandedOutput === index
+                onCursorHereChanged: if (cursorHere) Qt.callLater(root.ensureVisible, outBlock)
+                onHeightChanged: if (cursorHere) Qt.callLater(root.ensureVisible, outBlock)
                 width: panelColumn.width
                 spacing: Style.space(4)
 

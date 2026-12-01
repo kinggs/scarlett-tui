@@ -234,7 +234,7 @@ flowchart LR
     daemon["daemon.rs\n--json / --meters / --daemon\nJSON-lines protocol"]
   end
 
-  plugin["Panel.qml\nOmarchy bar panel (optional)\n(Quickshell + qs.Ui)"]
+  plugin["Service.qml + Panel.qml\nOmarchy bar panel (optional)\none daemon, a view per monitor"]
 
   hw <--> alsa
   alsa --> model
@@ -326,14 +326,19 @@ When a piece is missing, the panel says so instead of showing controls:
 
 | What is missing | Bar icon | The panel says |
 |---|---|---|
-| `scarlett-tui` not on `PATH` | Slashed glyph, faint ring, `?` | "Install scarlett-tui" and where to get it. It looks again every 10 seconds, so installing the binary is enough. |
+| `scarlett-tui` not on `PATH` | Slashed glyph, faint ring, `?` | "Install scarlett-tui" and where to get it. It looks again every 3 seconds and whenever you open the panel, so installing the binary is enough. The **Ask agent** and **TUI** buttons are hidden until then, because the agent's first step runs `scarlett-tui`. |
 | The binary is older than the panel | Dimmed glyph, `!` | "Update scarlett-tui", the protocol it needs and the one the binary speaks ([docs/JSON.md](docs/JSON.md#version-and-protocol)). No controls until it is updated. |
-| The daemon stopped | Slashed glyph, faint ring | "Backend unavailable · restarting"; it restarts after 3 seconds. |
+| The daemon is starting | Slashed glyph, faint ring | "Starting", until its first answer. |
+| The daemon stopped | Slashed glyph, faint ring | "Backend unavailable · restarting"; it starts again after 1, 2, 4, 8, then 16 seconds. |
+| The daemon stopped six times in a row | Slashed glyph, faint ring, `!` | "Backend stopped", a line pointing to `scarlett-tui --report`, and **Start again** (or `r`). |
 | No interface plugged in | Slashed glyph | "Not connected"; plug in to restore. |
 | Interface found, no mixer controls | Dimmed glyph, `!` | "Mixer unavailable": check the driver, or `fcp-server` on a large Gen 4 ([Troubleshooting](#troubleshooting)). |
+| A replacement bar instead of Omarchy's own | Slashed glyph, faint ring, `!` | "Needs the built-in bar": other bars give the panel no service to run the daemon in. ⚠ Not tested. |
 
-⚠ The "Install" and "Update" states are checked by `make check` only, not
-yet seen in a running shell.
+One daemon serves the bar on every monitor. The "Install" state, the
+restart timing and the stop after six failures were seen in a running shell
+on one two-monitor machine; the "Update" state is checked by `make check`
+only ⚠.
 
 ### Add the panel
 
@@ -369,8 +374,10 @@ release, once there is one ([docs/RELEASING.md](docs/RELEASING.md)). So the
 panel can be newer than the binary. When it needs a newer protocol than the
 binary speaks, it shows "Update scarlett-tui" (above) until you rebuild.
 A running panel keeps the daemon it started, so after installing a new
-binary restart the shell (`omarchy-restart-shell`) to start the new one.
-⚠ Read from `Panel.qml`, not checked in a live shell.
+binary run `omarchy-shell shell rescanPlugins` (or restart the shell with
+`omarchy-restart-shell`) to start the new one. After a panel update,
+restart the shell: a rescan keeps running the panel code the shell has
+already loaded. ⚠ Seen on one machine, 1 December 2026.
 
 ### Panel keys
 
@@ -432,8 +439,9 @@ omarchy-shell shell toggle io.github.kinggs.scarlett-tui
 `make install-plugin` in your own checkout installs the binary, links the
 checkout into the plugin folder and enables the widget. After a `git pull`
 or an edit, run `make reload`: it rebuilds, installs the binary and reloads
-the panel. The shell does not notice changes in a linked plugin by itself.
-`make watch` does the same on every save.
+the panel, restarting the shell when the QML changed (a plugin reload alone
+keeps the QML it already loaded). The shell does not notice changes in a
+linked plugin by itself. `make watch` does the same on every save.
 
 ## What this touches
 
@@ -528,7 +536,7 @@ scarlett-tui --no-color           # TUI without colour (also NO_COLOR=1 or TERM=
 scarlett-tui --ascii              # TUI with ASCII glyphs and borders
 scarlett-tui --list [--json]      # List detected Focusrite USB cards (a JSON array with --json)
 scarlett-tui --json [--card N]    # Print current state snapshot as JSON
-scarlett-tui --daemon [--card N]  # Event-driven JSON-lines daemon (used by Panel.qml)
+scarlett-tui --daemon [--card N]  # Event-driven JSON-lines daemon (used by the panel's Service.qml)
 scarlett-tui --meters [SECS] [--card N]  # Meter peaks as JSON: one read, or 20 Hz for SECS (max 3600)
 scarlett-tui --report [--card N] [--keep-name]  # Plain-text bug report on stdout
 scarlett-tui --agent-brief        # Print the brief for a coding agent (docs/AGENT-BRIEF.md and the TUI's keys)

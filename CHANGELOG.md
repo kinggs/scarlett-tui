@@ -149,6 +149,29 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Antigravity's and Copilot's other approval and sandbox flags, with an
   allow-list that is empty; adding to it needs a ruling from Kenny
   (issue #56).
+- **Bar panel: one daemon for the whole shell** (issue #51). A new
+  `Service.qml`, Omarchy's `service` plugin kind, owns `scarlett-tui
+  --daemon`, the device state, the version handshake and the commands;
+  `Panel.qml` on each monitor is a view of it, so a two-monitor machine runs
+  one daemon, not two. Meters stream while any panel is open. New states:
+  "Starting" before the daemon's first answer; restarts after 1, 2, 4, 8
+  and 16 s instead of every 3 s for ever; "Backend stopped" with **Start
+  again** after six failures in a row; "Needs the built-in bar" under a
+  replacement bar ⚠ (not tested). A missing binary is looked for on `PATH`
+  every 3 s and when the panel opens, without starting it. The cursor row
+  scrolls into view on tall devices ⚠ (not seen).
+- **Bar panel: no Ask agent and no TUI button while scarlett-tui is not
+  installed** (Kenny's rulings, 1 December 2026): both are hidden and `A`
+  and `T` do nothing. The agent's first step runs `scarlett-tui
+  --agent-brief`, and the TUI button started a terminal that could not run
+  it.
+  An **Open install page** button (or `O`) opens the README's install
+  section in the browser, in the "not installed" and "Update" states; the
+  address is a fixed string and every `Text` stays plain text.
+- **`make reload` and `make install-plugin`** restart the shell when the
+  panel's QML, manifest or plugin link changed, and otherwise only reload
+  the plugins (which restarts the daemon on the new binary). A plugin reload
+  alone kept running the QML already loaded (seen with Quickshell 0.3.2).
 - **Clip latch on outputs:** Analogue, S/PDIF and ADAT output meters latch
   `CLIP` only at full scale (0 dBFS); capture, mixer, DSP and neutral
   `Meter NN` meters still latch from −1 dBFS. Mastered playback peaks at

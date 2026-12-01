@@ -129,8 +129,8 @@ install-plugin: install check-plugin
 	fi
 	@mkdir -p "$$(dirname "$(PLUGIN_DIR)")"
 	ln -sfn "$(CURDIR)" "$(PLUGIN_DIR)"
+	@bash scripts/reload-panel.sh "$(PLUGIN_DIR)"
 	@if command -v omarchy-shell >/dev/null 2>&1; then \
-	  omarchy-shell shell rescanPlugins; \
 	  if omarchy plugin list --json 2>/dev/null | tr -d ' \n' | grep -o '"id":"$(PLUGIN_ID)"[^}]*' | grep -q '"enabled":true'; then \
 	    echo "$(PLUGIN_ID) is already enabled; its place on the bar is unchanged"; \
 	  else \
@@ -142,27 +142,24 @@ install-plugin: install check-plugin
 # Development loop for the Omarchy panel. The shell watches
 # ~/.config/omarchy/plugins with `inotifywait -r`, which does not traverse
 # symbolic links, so a plugin linked in by `make install-plugin` never reloads
-# by itself when its files change. `reload` does what the shell would have
-# done, and also installs the binary, which no file watcher can do.
+# by itself when its files change. `reload` installs the binary, then
+# rescans the plugins (restarting the daemon) or, when the QML changed,
+# restarts the shell: scripts/reload-panel.sh says why.
 reload: install
 	@if [ -L "$(PLUGIN_DIR)" ] && [ "$$(readlink -f "$(PLUGIN_DIR)")" != "$(CURDIR)" ]; then \
 	  echo "note: the panel is loaded from $$(readlink -f "$(PLUGIN_DIR)" | sed "s|^$$HOME|~|"), not this checkout."; \
-	  echo "      run 'make install-plugin' here to try this checkout's Panel.qml."; \
+	  echo "      run 'make install-plugin' here to try this checkout's panel."; \
 	fi
-	@if command -v omarchy-shell >/dev/null 2>&1 && omarchy-shell shell ping >/dev/null 2>&1; then \
-	  omarchy-shell shell rescanPlugins && echo "make reload: binary installed, shell plugins reloaded"; \
-	else \
-	  echo "make reload: binary installed (no running Omarchy shell to reload)"; \
-	fi
+	@printf 'make reload: '; bash scripts/reload-panel.sh "$(PLUGIN_DIR)"
 
 # Reload on every save. Needs inotifywait (inotify-tools), which the Omarchy
 # shell already depends on. Stop with Ctrl-C.
 watch:
 	@command -v inotifywait >/dev/null 2>&1 || { echo "make watch needs inotifywait (inotify-tools)" >&2; exit 1; }
 	@$(MAKE) --no-print-directory reload || true
-	@echo "make watch: waiting for changes to Panel.qml, manifest.json, scripts/, src/ (Ctrl-C to stop)"
+	@echo "make watch: waiting for changes to Panel.qml, Service.qml, manifest.json, scripts/, src/ (Ctrl-C to stop)"
 	@while inotifywait -q -r -e close_write,create,delete,move \
-	    Panel.qml manifest.json scripts src Cargo.toml Cargo.lock >/dev/null 2>&1; do \
+	    Panel.qml Service.qml manifest.json scripts src Cargo.toml Cargo.lock >/dev/null 2>&1; do \
 	  sleep 0.3; \
 	  $(MAKE) --no-print-directory reload || true; \
 	done

@@ -44,9 +44,11 @@ event-driven `--daemon` JSON-lines interface.
 | `tests/daemon_stdio.rs` | Spawns the real binary as `--daemon --card 999` (no device needed) and checks the disconnected snapshot, a `refresh` split across pipe writes, a stale `set` rejected with an `error`, and exit 0 on stdin EOF; that its event log records those, that `--json` and `SCARLETT_TUI_LOG=off` write none, and `--report` without a card |
 | `src/screenshot_svg.rs` | Test-only SVG painter for the README screenshots; the only file with RGB colours |
 | `manifest.json` | Omarchy plugin manifest (`id: io.github.kinggs.scarlett-tui`) at repo root for marketplace compatibility |
-| `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons` |
+| `Service.qml` | Omarchy `service` entry point, loaded once for the whole shell: owns the one `scarlett-tui --daemon` process, all device state, the version handshake (`requiredProtocol`), the commands, the count of open panels (meters stream while one is open), and the daemon's states (starting, running, restarting with backoff, not installed, stopped after repeated failures) |
+| `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons`: a view of `Service.qml`, read through `bar.shell.serviceFor(...)`, one per monitor |
+| `scripts/reload-panel.sh` | Used by `make reload` and `make install-plugin`: rescans the shell's plugins when only the binary changed, restarts the shell when the QML, manifest or plugin link did |
 | `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent (`omarchy-default-agent`) in a terminal with a fixed prompt and no permission flag; `--agent` for the panel's probe, `--print [AGENT]` for a dry run |
-| `scripts/check-plugin.sh` | Static verification for `manifest.json`, `Panel.qml` `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (no permission flag, no `omarchy-agent`, also in its `--print` output), `shellcheck` when installed, and `omarchy plugin validate` |
+| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (no permission flag, no `omarchy-agent`, also in its `--print` output), `shellcheck` when installed, and `omarchy plugin validate` |
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
@@ -77,7 +79,12 @@ event-driven `--daemon` JSON-lines interface.
 - **No GPL/LGPL source copied.** Link `libasound` dynamically at runtime. Read
   upstream kernel source (`sound/usb/mixer_scarlett2.c`) for protocol facts and
   cite it in `CREDITS.md`, never copy C code from it.
-- **Omarchy plugin UI safety (`Panel.qml`):**
+- **Omarchy plugin UI safety (`Panel.qml`, `Service.qml`, and any other
+  QML file at the root; `scripts/check-plugin.sh` checks them all):**
+  - One daemon for the whole shell: only `Service.qml` starts
+    `scarlett-tui --daemon`. `Panel.qml` never starts a process that talks
+    to the device; it reads the service with `bar.shell.serviceFor(...)`
+    and never reaches into the shell's private maps (issue #51).
   - Every `Text { ... }` element MUST set `textFormat: Text.PlainText` (enforced
     by `scripts/check-plugin.sh`).
   - Never use bare `duration: <ms>` in QML animations; wrap every duration in
@@ -92,13 +99,13 @@ event-driven `--daemon` JSON-lines interface.
     without widening what runs unasked
     ([docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md)); adding one would
     need a new ruling from Kenny.
-  - Keep `manifest.json` and `Panel.qml` at the repository root, and no
+  - Keep `manifest.json`, `Panel.qml` and `Service.qml` at the repository root, and no
     symlinks anywhere in the repository. `omarchy plugin add <git URL>` and
     the Omarchy plugin marketplace (`omacom/omarchy-plugin-marketplace`,
     plugins.omarchy.org) both need one plugin with its manifest at the
     root, and `omarchy plugin validate` rejects a folder containing a
     symlink.
-  - `requiredProtocol` in `Panel.qml` is the lowest JSON protocol the panel
+  - `requiredProtocol` in `Service.qml` is the lowest JSON protocol the panel
     needs. Raise it in the same pull request that makes the panel use a
     field or command added under a higher `JSON_PROTOCOL`
     (`src/daemon.rs`, docs/JSON.md "Version and protocol"); a test fails if
@@ -162,9 +169,9 @@ folder):
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |
 | `make build` | Build stripped release binary (`target/release/scarlett-tui`) |
 | `make install` | Install binary to `~/.local/bin/scarlett-tui` and write `Scarlett TUI.desktop` (the only place it is written; it uses Omarchy's floating launcher when that is installed) |
-| `make install-plugin` | Run `make install`, symlink repo into `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`, and enable it if it is not enabled yet (an enabled widget keeps its place on the bar) |
-| `make reload` | Run `make install`, then reload the shell's plugins. Run it after every pull, merge or edit to see the change in the live panel |
-| `make watch` | Run `make reload` on every save to `Panel.qml`, `manifest.json`, `scripts/` or `src/` (needs `inotifywait`) |
+| `make install-plugin` | Run `make install`, symlink repo into `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`, load it as `make reload` does, and enable it if it is not enabled yet (an enabled widget keeps its place on the bar) |
+| `make reload` | Run `make install`, then reload the plugin's service (which restarts the daemon on the new binary), or restart the shell when the QML, manifest or plugin link changed. Run it after every pull, merge or edit to see the change in the live panel |
+| `make watch` | Run `make reload` on every save to `Panel.qml`, `Service.qml`, `manifest.json`, `scripts/` or `src/` (needs `inotifywait`) |
 | `make uninstall` | Disable plugin and remove symlink, binary, and desktop file |
 
 ### Seeing a change in the live panel
@@ -177,12 +184,29 @@ Run `make reload` after any change; nothing reloads by itself.
   repository in, so its saves are never seen. A Rust change also needs the
   binary rebuilt and installed, and the daemon restarted, which no file
   watcher does.
+- **What each change needs.** A Rust-only change: a plugin rescan
+  (`omarchy-shell shell rescanPlugins`) is enough, because it destroys and
+  recreates `Service.qml`, and the new service starts the newly installed
+  binary (seen: the old daemon's process ended and the new one ran the new
+  file). A QML or manifest change, or a link repointed at another checkout,
+  needs the shell restarted (`omarchy-restart-shell`): the rescan reuses the
+  components the shell already compiled. `make reload` picks the right one
+  (`scripts/reload-panel.sh`).
+- Correction (issue #51): this section first said `make reload` (then a
+  plugin rescan only) shows every change. In the Quickshell seen (0.3.2,
+  distributed by Omarchy) the shell's reload calls `Qt.clearComponentCache`
+  only when it exists, and it does not, so after a rescan an edited
+  `Service.qml` still ran its old code, and after `make install-plugin`
+  from a worktree the old checkout's `Panel.qml` kept running and the new
+  `Service.qml` failed with "File name case mismatch". Both reproduced in a
+  separate `qs` instance; a shell restart loaded the new files each time.
 - **Editing in a loop:** `make watch`.
 - **Trying a branch that lives in another checkout or worktree:** run
-  `make install-plugin` there. It repoints the plugin link and installs that
-  checkout's binary. Run it again in the main checkout to switch back.
-  `make reload` tells you when the panel is loaded from a different checkout.
-- ⚠ Observed on one Omarchy machine, 1 December 2026.
+  `make install-plugin` there. It repoints the plugin link, installs that
+  checkout's binary and restarts the shell. Run it again in the main
+  checkout to switch back. `make reload` tells you when the panel is
+  loaded from a different checkout.
+- ⚠ Observed on one Omarchy machine with two monitors, 1 December 2026.
 
 ## Running inside an agent sandbox
 

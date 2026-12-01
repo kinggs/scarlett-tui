@@ -35,7 +35,7 @@ Kenny ruled on these on 27 November 2026. Change them only with a new ruling.
 | 48V | Enabling always takes two steps: arm, then confirm within 3 s. Same in the TUI and the panel. No setting turns this off. Disabling is one step. |
 | Bar mouse | Left-click opens the panel. Right-click (and middle-click) opens the TUI. Scroll does nothing, so a stray scroll never changes a level. The tooltip says so. |
 | Design system | None. Rules live here; the canvas's tokens board is the drawing. |
-| Panel scope (default, unruled) | The panel covers monitoring and common controls. The mix matrix and full routing stay in the TUI. |
+| Panel scope | The panel covers monitoring and common controls. The mix matrix and full routing stay in the TUI. Kenny's ruling, 1 December 2026; until then this row was a default, marked unruled. The README's "Deliberately absent" list is the detail. |
 
 Kenny ruled on these later on 27 November 2026, after the UX, simplicity and
 keys pass. Boards:
@@ -51,6 +51,14 @@ keys pass. Boards:
 | 48V keys | Only Space arms and confirms 48V. Enter, `+` and `l` do neither. |
 | Overview | A read-only meters tab. The "Status & Signal Path" summary is gone. No key on this tab writes to the device. |
 | Panel layout | One block per channel: name, meter, level and its controls. No separate LEVELS section. `C` clears clip latches. |
+
+Kenny ruled on this on 1 December 2026 (issue #51).
+
+| Topic | Ruling |
+|---|---|
+| Ask agent while not installed | The panel does not offer **Ask agent** while `scarlett-tui` is not installed: the button is hidden, not disabled, and `A` does nothing, because the launcher's fixed prompt starts with `scarlett-tui --agent-brief`, which needs the binary. It stays in every other state, including "Update scarlett-tui", no interface, and found but cannot be opened. |
+| TUI button while not installed | The panel does not offer **TUI** while `scarlett-tui` is not installed: the button is hidden and `T` does nothing, because it started a terminal that could not run the program. Kenny's ruling, 1 December 2026, after seeing the dead button in the live panel. The one-click install (issue #52) puts an **Install TUI** button in its place, and the panel's text tells the person to click it. |
+| Install link | In the "not installed" and "Update" states an **Open install page** button (also `O`) opens the README's install section with `xdg-open`. It is a button, not a link inside the sentence, because every `Text` in the panel stays `Text.PlainText`; the address is a fixed string. Kenny's request, 1 December 2026. The panel looks for the program every 3 s (first 10 s, which felt slow when Kenny installed it). |
 
 ## Six rules
 
@@ -99,8 +107,11 @@ a glyph, a word, a modifier or a badge.
 | Mixer unavailable | Yellow `▲` header; body shows fix steps | Icon dim + `!` badge; panel shows fix steps | Device present, no controls. |
 | Disconnected | Red `✕` header; centred empty state | Slashed glyph `󰓄`, opacity 0.45 | Distinct from backend down (panel only). |
 | Found, cannot open | Red `✕` header naming the card and "controls cannot be opened"; Overview gives the reason in one sentence and what to try | Slashed glyph, opacity 0.45, `!` badge; "FOUND · CONTROLS CANNOT BE OPENED" and the daemon's sentence | The card is in `/proc/asound` but its control device does not open, often a sandbox hiding `/dev/snd` (`control_error`, [JSON.md](JSON.md#--list---json-the-cards)). Never shown as "not connected". |
-| Backend down (panel only) | — | Slashed glyph, faint outline; "BACKEND UNAVAILABLE · RESTARTING" | The daemon exited; the panel restarts it every 3 s. |
-| Binary not installed (panel only) | — | Slashed glyph, faint outline, `?` badge; "SCARLETT-TUI NOT FOUND" and one line on how to install it | The daemon could not start and `scarlett-tui` is not on `PATH`. Rechecked every 10 s. |
+| Starting (panel only) | — | Slashed glyph, faint outline; "STARTING" | The daemon is launched and has not written its first line. |
+| Backend down (panel only) | — | Slashed glyph, faint outline; "BACKEND UNAVAILABLE · RESTARTING" | The daemon exited; the panel's service starts it again after 1, 2, 4, 8, then 16 s. A daemon that stays up 30 s starts the count again. |
+| Backend stopped (panel only) | — | Slashed glyph, faint outline, `!` badge; "BACKEND STOPPED", one line saying it stopped after repeated failures and to run `scarlett-tui --report`, and one button, **Start again** (also `r`) | Six failed starts in a row. Nothing restarts it until asked. |
+| Binary not installed (panel only) | — | Slashed glyph, faint outline, `?` badge; "SCARLETT-TUI NOT FOUND" and one line on how to install it; no **Ask agent** or **TUI** button | The daemon could not start and `scarlett-tui` is not on `PATH`. `PATH` is looked at again every 3 s and when the panel opens; the daemon is not started until it is there. |
+| No service (panel only) | — | Slashed glyph, faint outline, `!` badge; "NEEDS THE BUILT-IN BAR" and one line saying so | The widget runs under a replacement bar, which gives third-party widgets no service. ⚠ Read from the shell's code, not seen. |
 | Binary too old (panel only) | — | Dim glyph and `!` badge; "SCARLETT-TUI TOO OLD · UPDATE IT" and one line naming the fix; no controls | The `state` `protocol` is below the panel's `requiredProtocol`, or absent ([JSON.md](JSON.md#version-and-protocol)). |
 | PipeWire link | Magenta type tag; loopback `⟲ loopback` | Not shown; the PipeWire graph is in the TUI | Software, not stored on the interface. |
 
@@ -301,14 +312,19 @@ as one "activate", so in the panel Enter also toggles and arms 48V.
   (`● Locked · 48 kHz · Gen 3`); firmware in the tooltip. One `TUI` button,
   and an `Ask agent` button left of it in the same row and style, so the
   header is no taller. `Ask agent` is hidden while Omarchy has no default
-  agent; its tooltip names the agent and says it asks before each change.
+  agent and while `scarlett-tui` is not installed (Rulings); its tooltip names the agent and says it asks before each change.
   It runs `scripts/ask-agent.sh`, which starts the agent with the person's
   own permission settings (Kenny's ruling, issue #40). In the `?` key list,
   `A` shares the `r / T` row. Sections: INPUTS (meter, then chips, then the 48V row) and OUTPUTS (meter,
   level, `MUTE`, then source). The alert strip is for clips only. The footer
   is the key line, and `?` swaps it for the key list. When a model's meters
   cannot be matched to its outputs by name, a separate LEVELS list is shown
-  instead.
+  instead. The keyboard cursor's row scrolls into view on a device taller
+  than the panel ⚠ (not seen: a 4i4 fits without scrolling).
+- **One backend for every monitor:** `Service.qml` owns the one daemon and
+  the device state; each monitor's bar widget and panel draws it. Meters
+  stream while any panel is open. Cursor, expanded output, armed 48V and
+  the key list belong to each panel.
 
 ## PipeWire graph (Tab 5)
 

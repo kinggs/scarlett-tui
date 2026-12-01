@@ -18,8 +18,8 @@ const PW_REFRESH_INTERVAL: Duration = Duration::from_secs(3);
 /// The JSON interface's protocol number, sent in every `state` as
 /// `protocol`. It goes up by one with every change a reader could notice:
 /// a field or command added, removed, renamed, or changed in type or meaning
-/// (docs/JSON.md "Version and protocol"). `Panel.qml` names the lowest it
-/// needs in `requiredProtocol`.
+/// (docs/JSON.md "Version and protocol"). The panel's `Service.qml` names
+/// the lowest it needs in `requiredProtocol`.
 pub(crate) const JSON_PROTOCOL: u32 = 2;
 
 /// Exit code of `--json`, `--meters` and `--report` when a Focusrite card is
@@ -1744,18 +1744,19 @@ mod tests {
         let doc = include_str!("../docs/JSON.md");
         let stated = format!("The current protocol is **{JSON_PROTOCOL}**.");
         assert!(doc.contains(&stated), "docs/JSON.md must say {stated:?}");
-        let panel = include_str!("../Panel.qml");
-        let needed: u32 = panel
+        // The panel's service (Service.qml) owns the daemon and the handshake.
+        let service = include_str!("../Service.qml");
+        let needed: u32 = service
             .lines()
             .find_map(|l| {
                 l.trim()
                     .strip_prefix("readonly property int requiredProtocol:")
                     .map(|v| v.trim().parse().expect("requiredProtocol is a number"))
             })
-            .expect("Panel.qml declares requiredProtocol");
+            .expect("Service.qml declares requiredProtocol");
         assert!(
             (1..=JSON_PROTOCOL).contains(&needed),
-            "Panel.qml needs protocol {needed}, this binary speaks {JSON_PROTOCOL}"
+            "Service.qml needs protocol {needed}, this binary speaks {JSON_PROTOCOL}"
         );
     }
 

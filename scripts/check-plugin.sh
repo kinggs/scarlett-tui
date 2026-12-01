@@ -13,9 +13,15 @@ assert manifest.get("schemaVersion") == 1, "schemaVersion must be 1"
 pid = manifest.get("id", "")
 assert pid and not pid.startswith("omarchy."), f"invalid plugin id: {pid!r}"
 assert manifest.get("entryPoints", {}).get("barWidget") == "Panel.qml"
+# One daemon for the whole shell (issue #51): the service owns it.
+assert manifest.get("entryPoints", {}).get("service") == "Service.qml"
+assert "service" in manifest.get("kinds", []), "kinds must include 'service'"
 assert manifest.get("license") == "MIT"
 
-raw_qml = (root / "Panel.qml").read_text(encoding="utf-8")
+# Every QML file in the plugin gets the same rules; a new one is covered
+# without editing this list.
+qml_files = sorted(p.name for p in root.glob("*.qml"))
+assert "Panel.qml" in qml_files and "Service.qml" in qml_files, qml_files
 
 def strip_comments_and_strings(src: str) -> str:
     """Replace comments and string literal interiors with spaces while keeping line numbers."""
@@ -58,63 +64,69 @@ def strip_comments_and_strings(src: str) -> str:
             i += 1
     return "".join(out)
 
-qml = strip_comments_and_strings(raw_qml)
+def check_qml(name: str) -> int:
+    """Apply the UI-safety rules to one QML file; return its Text element count."""
+    raw_qml = (root / name).read_text(encoding="utf-8")
+    qml = strip_comments_and_strings(raw_qml)
 
-# Every Text { ... } element must set textFormat: Text.PlainText as a direct property
-# (not inside a nested block or comment).
-pos = 0
-text_blocks = 0
-while True:
-    m = re.search(r"\bText\s*\{", qml[pos:])
-    if not m:
-        break
-    text_blocks += 1
-    start = pos + m.end()
-    depth = 1
-    top_level_chars = []
-    i = start
-    while i < len(qml) and depth > 0:
-        ch = qml[i]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-        elif depth == 1:
-            top_level_chars.append(ch)
-        i += 1
-    top_body = "".join(top_level_chars)
-    if not re.search(r"\btextFormat\s*:\s*Text\.PlainText\b", top_body):
-        line_no = qml[:start].count("\n") + 1
-        sys.exit(f"Panel.qml:{line_no}: Text element missing direct 'textFormat: Text.PlainText'")
-    pos = i
+    # Every Text { ... } element must set textFormat: Text.PlainText as a direct property
+    # (not inside a nested block or comment).
+    pos = 0
+    text_blocks = 0
+    while True:
+        m = re.search(r"\bText\s*\{", qml[pos:])
+        if not m:
+            break
+        text_blocks += 1
+        start = pos + m.end()
+        depth = 1
+        top_level_chars = []
+        i = start
+        while i < len(qml) and depth > 0:
+            ch = qml[i]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            elif depth == 1:
+                top_level_chars.append(ch)
+            i += 1
+        top_body = "".join(top_level_chars)
+        if not re.search(r"\btextFormat\s*:\s*Text\.PlainText\b", top_body):
+            line_no = qml[:start].count("\n") + 1
+            sys.exit(f"{name}:{line_no}: Text element missing direct 'textFormat: Text.PlainText'")
+        pos = i
 
-assert text_blocks > 0, "expected Text elements in Panel.qml"
+    # Motion rule: every `duration:` property assignment must wrap in Style.duration(...).
+    for m in re.finditer(r"\bduration\s*:\s*([^\n;\}]+)", qml):
+        expr = m.group(1).strip()
+        if not expr.startswith("Style.duration("):
+            line_no = qml[: m.start()].count("\n") + 1
+            sys.exit(f"{name}:{line_no}: animation duration must use Style.duration(...), got: {expr!r}")
 
-# Motion rule: every `duration:` property assignment must wrap in Style.duration(...).
-for m in re.finditer(r"\bduration\s*:\s*([^\n;\}]+)", qml):
-    expr = m.group(1).strip()
-    if not expr.startswith("Style.duration("):
-        line_no = qml[: m.start()].count("\n") + 1
-        sys.exit(f"Panel.qml:{line_no}: animation duration must use Style.duration(...), got: {expr!r}")
+    # Avoid QtQuick QQuickColor shadowing: qualify Omarchy's Color singleton as Commons.Color.
+    bare_color = re.findall(r"(?<!\.)\bColor\.(?:accent|urgent|foreground|background)\b", qml)
+    assert not bare_color, f"{name} must qualify Omarchy Color singleton as Commons.Color: {bare_color}"
 
-# Avoid QtQuick QQuickColor shadowing: qualify Omarchy's Color singleton as Commons.Color.
-bare_color = re.findall(r"(?<!\.)\bColor\.(?:accent|urgent|foreground|background)\b", qml)
-assert not bare_color, f"Panel.qml must qualify Omarchy Color singleton as Commons.Color: {bare_color}"
+    # Theme-following: no hex colour literals ("#rgb", "#rrggbb", "#aarrggbb") in code.
+    # Colours come from Commons.Color roles and blends of them (docs/DESIGN.md rule 6).
+    # Comments are stripped first; string interiors are matched on the raw source.
+    qml_no_comments = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), raw_qml, flags=re.S)
+    qml_no_comments = re.sub(r"//[^\n]*", "", qml_no_comments)
+    for m in re.finditer(r"""["']#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})["']""", qml_no_comments):
+        line_no = qml_no_comments[: m.start()].count("\n") + 1
+        sys.exit(f"{name}:{line_no}: hex colour literal {m.group(0)} breaks theme-following; derive it from Commons.Color")
 
-# Theme-following: no hex colour literals ("#rgb", "#rrggbb", "#aarrggbb") in code.
-# Colours come from Commons.Color roles and blends of them (docs/DESIGN.md rule 6).
-# Comments are stripped first; string interiors are matched on the raw source.
-qml_no_comments = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), raw_qml, flags=re.S)
-qml_no_comments = re.sub(r"//[^\n]*", "", qml_no_comments)
-for m in re.finditer(r"""["']#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})["']""", qml_no_comments):
-    line_no = qml_no_comments[: m.start()].count("\n") + 1
-    sys.exit(f"Panel.qml:{line_no}: hex colour literal {m.group(0)} breaks theme-following; derive it from Commons.Color")
+    # No privilege escalation in plugin QML.
+    for forbidden in ("sudo", "pkexec"):
+        assert forbidden not in raw_qml, f"{name} must not reference {forbidden}"
+    return text_blocks
 
-# No privilege escalation in plugin QML.
-for forbidden in ("sudo", "pkexec"):
-    assert forbidden not in raw_qml, f"Panel.qml must not reference {forbidden}"
+counts = {name: check_qml(name) for name in qml_files}
+assert counts["Panel.qml"] > 0, "expected Text elements in Panel.qml"
 
-print(f"plugin check ok ({text_blocks} Text elements verified PlainText, motion, Color qualification & privilege checks clean)")
+summary = ", ".join(f"{name} {n} Text" for name, n in counts.items())
+print(f"plugin check ok ({summary} verified PlainText; motion, Color qualification & privilege checks clean)")
 PY
 
 # The panel's "Ask agent" launcher starts the agent with the person's own
@@ -176,7 +188,7 @@ fi
 
 if [ -n "$QMLLINT" ]; then
   # Check for syntax errors and QQuickColor/missing-property errors (external qs.* imports are not on standalone qmllint path).
-  lint_out="$("$QMLLINT" Panel.qml 2>&1 || true)"
+  lint_out="$("$QMLLINT" ./*.qml 2>&1 || true)"
   if echo "$lint_out" | grep -E "missing-property|syntax|Error:" >/dev/null 2>&1; then
     echo "$lint_out" | grep -E "missing-property|syntax|Error:" >&2
     exit 1

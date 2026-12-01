@@ -26,7 +26,7 @@ tested pull request that follows the rules below gets merged soonest.
 - **Stable Rust only.** Keep `rust-toolchain.toml` and `mise.toml` in sync,
   and keep the code building on the minimum version, `rust-version` in
   `Cargo.toml` (`make check-toolchain`; CI tests on both).
-- **Keep `Panel.qml` safe and native.** Every `Text` element must set
+- **Keep the panel's QML (`Panel.qml`, `Service.qml`) safe and native.** Every `Text` element must set
   `textFormat: Text.PlainText`, every animation duration must use
   `Style.duration(...)`, and no `sudo`/`pkexec` calls are permitted.
   `make check-plugin` enforces this.
