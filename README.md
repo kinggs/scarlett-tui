@@ -131,7 +131,10 @@ The terminal UI, on any Linux:
 - **Tab 5 — PipeWire graph:** live `pw-link` view filtered to Scarlett nodes
   first (toggle `a` for all nodes) so software loopbacks stand out beside
   hardware routing, with `x` to disconnect. These links are software and are
-  not stored on the interface.
+  not stored on the interface. With `pw-dump` available, the tab also names
+  the card's PipeWire profile and shows any software volume that is not
+  100%: the Scarlett's sink, and each stream playing to or recording from it.
+  Above 100% gets a `▲` caution, since it can clip. Read-only.
 - **JSON for your own bar or scripts:** `--json` prints one state snapshot;
   `--daemon` is an event-driven JSON-lines interface on stdin/stdout;
   `--meters [SECS]` prints each meter's peak over one read or `SECS` seconds,
@@ -147,12 +150,38 @@ On Omarchy only:
   style of Omarchy's built-in `omarchy.audio` panel — one block per channel
   with live meters while open, input chips, a two-step `48V` switch, output
   mutes and source pickers, and `T` or right-click to open `scarlett-tui` in
-  Omarchy's floating terminal window.
+  Omarchy's floating terminal window. **Ask agent** starts your default
+  coding agent ([Ask an agent](#ask-an-agent)).
 
 ### What this does not do (yet)
 
 - **No preset save/load yet** inside the TUI (`alsactl store` / `restore` works alongside it).
 - **No PipeWire sample-rate / quantum switching** (intentionally focused on the hardware interface and routing visibility; PipeWire clock stays under PipeWire/WirePlumber).
+
+## Ask an agent
+
+A coding agent can help set up an interface or find out why it is silent.
+Tell it to run `scarlett-tui --agent-brief` and follow it. The brief, in
+[docs/AGENT-BRIEF.md](docs/AGENT-BRIEF.md), tells the agent to:
+
+- read controls, meters and PipeWire freely, and ask before each change;
+- never enable 48V, raise an output level or unmute by itself, but tell you
+  which key to press;
+- fix a machine setup problem locally, and report only a `scarlett-tui` bug,
+  showing you the draft and filing it only after you say yes.
+
+The brief is instructions, not enforcement. Your agent's own permission
+prompts are the first brake.
+
+On Omarchy, the bar panel's **Ask agent** button (or `A`) starts Omarchy's
+default agent in a terminal with that prompt. It starts the agent with your
+own permission settings, not Omarchy's unattended mode: the button adds no
+"do not stop to ask" flag, so the agent asks before it acts as you have set
+it to. The button is hidden while no default agent is set
+(`omarchy default agent <name>`). Claude Code, Codex and Antigravity get the
+prompt directly; any other agent opens with the prompt on the clipboard to
+paste. ⚠ Not yet started for real from the button for any agent; the commands
+are checked by a dry run only.
 
 ## What it is not
 
@@ -203,8 +232,8 @@ flowchart LR
   FCP support and the userspace **`fcp-server`** daemon running so ALSA mixer
   controls exist. Without `fcp-server`, `scarlett-tui` detects the USB card and
   reports *Mixer unavailable* until controls appear.
-- **Runtime:** `alsa-lib` (`libasound.so.2`). Optional: `pipewire` (`pw-link`)
-  for Tab 5. The bar panel additionally needs an Omarchy 4 desktop; nothing
+- **Runtime:** `alsa-lib` (`libasound.so.2`). Optional: `pipewire` (`pw-link`,
+  `pw-dump`) for Tab 5. The bar panel additionally needs an Omarchy 4 desktop; nothing
   else in this project does.
 - **Build:** Rust `1.100.0` (pinned in `rust-toolchain.toml`, `mise.toml`, and
   `Cargo.toml`), `libasound` linker library (`alsa-lib` / `libasound2-dev`),
@@ -312,6 +341,7 @@ scarlett-tui --json [--card N]    # Print current state snapshot as JSON
 scarlett-tui --daemon [--card N]  # Event-driven JSON-lines daemon (used by Panel.qml)
 scarlett-tui --meters [SECS] [--card N]  # Meter peaks as JSON: one read, or 20 Hz for SECS (max 3600)
 scarlett-tui --report [--card N] [--keep-name]  # Plain-text bug report on stdout
+scarlett-tui --agent-brief        # Print the brief for a coding agent (docs/AGENT-BRIEF.md)
 ```
 
 The JSON fields, daemon commands and exit codes are in

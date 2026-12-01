@@ -31,6 +31,7 @@ fn print_help() {
              Print a plain-text bug report (version, kernel, card, --json, an\n    \
              alsactl dump, recent log lines) and exit. The device name is\n    \
              blanked unless --keep-name. Save it: --report > scarlett-report.txt\n  \
+           scarlett-tui --agent-brief        Print a brief for a coding agent helping with the interface\n  \
            scarlett-tui --help               Show this help\n\n\
          EVENT LOG:\n  \
            ~/.local/state/scarlett-tui/scarlett-tui.log (or $XDG_STATE_HOME/scarlett-tui/),\n  \
@@ -39,6 +40,10 @@ fn print_help() {
          JSON fields, daemon commands and exit codes: docs/JSON.md in the source repository"
     );
 }
+
+/// The brief `--agent-brief` prints: how a coding agent may look at the
+/// interface, what it must ask before, and how to report a bug.
+const AGENT_BRIEF: &str = include_str!("../docs/AGENT-BRIEF.md");
 
 /// Longest `--meters` run, in seconds.
 const METERS_MAX_SECS: f64 = 3600.0;
@@ -62,6 +67,7 @@ fn parse_meters_secs(next: Option<&str>) -> Result<Option<f64>, String> {
 enum Mode {
     Tui,
     Help,
+    AgentBrief,
     List,
     ListJson,
     Json,
@@ -97,6 +103,10 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 cli.mode = Mode::Help;
+                return Ok(cli);
+            }
+            "--agent-brief" => {
+                cli.mode = Mode::AgentBrief;
                 return Ok(cli);
             }
             "--json" => {
@@ -157,6 +167,7 @@ fn main() {
 
     match cli.mode {
         Mode::Help => print_help(),
+        Mode::AgentBrief => print!("{AGENT_BRIEF}"),
         Mode::List => {
             let cards = alsa_ctl::discover_focusrite_cards();
             if cards.is_empty() {
@@ -192,7 +203,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Mode, parse_args, parse_meters_secs};
+    use super::{AGENT_BRIEF, Mode, parse_args, parse_meters_secs};
 
     fn mode(args: &[&str]) -> Result<Mode, String> {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
@@ -252,5 +263,128 @@ mod tests {
         for bad in ["-1", "-0.5", "3600.5", "1e9", "inf", "NaN"] {
             assert!(parse_meters_secs(Some(bad)).is_err(), "{bad}");
         }
+    }
+
+    /// The inline code spans of the brief.
+    fn brief_spans() -> impl Iterator<Item = &'static str> {
+        AGENT_BRIEF.split('`').skip(1).step_by(2)
+    }
+
+    /// Every `scarlett-tui ...` command the brief names, as its words. A
+    /// shell redirection (`> scarlett-report.txt`) is not an argument, so the
+    /// words stop there.
+    fn brief_commands() -> Vec<Vec<String>> {
+        brief_spans()
+            .filter_map(|span| span.strip_prefix("scarlett-tui"))
+            .map(|rest| {
+                rest.split_whitespace()
+                    .take_while(|w| *w != ">")
+                    .map(String::from)
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn agent_brief_is_not_empty_and_names_its_commands() {
+        assert!(AGENT_BRIEF.lines().count() > 20, "the brief is too short");
+        let flags: Vec<String> = brief_commands().concat();
+        for needed in [
+            "--agent-brief",
+            "--list",
+            "--json",
+            "--meters",
+            "--card",
+            "--report",
+            "--keep-name",
+        ] {
+            assert!(
+                flags.iter().any(|f| f == needed),
+                "brief never runs {needed}"
+            );
+        }
+        for text in [
+            "`--meters [SECS]`",
+            "`scarlett-tui --report > scarlett-report.txt`",
+            "`alsactl --file scarlett-state.txt store N`",
+            "`~/.local/state/scarlett-tui/scarlett-tui.log`",
+            "`gh issue create --template bug.yml`",
+            "`make check`",
+            "`make build`",
+            "https://github.com/kinggs/scarlett-tui",
+        ] {
+            assert!(AGENT_BRIEF.contains(text), "brief is missing {text:?}");
+        }
+    }
+
+    /// Each command the brief tells an agent to run is one the parser takes,
+    /// read from the brief itself so the two cannot drift. Placeholders get
+    /// sample values: `N` a card number, `SECS` seconds.
+    #[test]
+    fn every_flag_in_the_agent_brief_parses() {
+        let commands = brief_commands();
+        assert!(commands.len() >= 4, "found only {commands:?}");
+        for words in commands {
+            let args: Vec<String> = words
+                .iter()
+                .map(|w| match w.as_str() {
+                    "N" => "1".to_string(),
+                    "SECS" | "[SECS]" => "5".to_string(),
+                    w => w.to_string(),
+                })
+                .collect();
+            assert!(
+                parse_args(&args).is_ok(),
+                "scarlett-tui {words:?} is rejected"
+            );
+        }
+        // Flags named on their own, such as `--meters [SECS]` or `--card N`.
+        for span in brief_spans() {
+            let mut words = span.split_whitespace();
+            if let Some(flag) = words.next().filter(|w| w.starts_with("--")) {
+                let mut args = vec![flag.to_string()];
+                args.extend(words.filter_map(|w| match w {
+                    "[SECS]" => Some("5".to_string()),
+                    "N" => Some("1".to_string()),
+                    _ => None,
+                }));
+                assert!(
+                    parse_args(&args).is_ok(),
+                    "`{span}` in the brief is rejected"
+                );
+            }
+        }
+    }
+
+    /// The other things the brief names exist where it says they do.
+    #[test]
+    fn agent_brief_make_targets_and_files_exist() {
+        let makefile = include_str!("../Makefile");
+        for target in ["check", "build"] {
+            assert!(
+                makefile
+                    .lines()
+                    .any(|l| l.starts_with(&format!("{target}:"))),
+                "Makefile has no {target} target"
+            );
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        for file in [
+            ".github/ISSUE_TEMPLATE/bug.yml",
+            "AGENTS.md",
+            "CONTRIBUTING.md",
+            "docs/JSON.md",
+        ] {
+            assert!(root.join(file).is_file(), "the brief names {file}");
+        }
+    }
+
+    #[test]
+    fn agent_brief_wins_over_other_flags() {
+        assert_eq!(mode(&["--agent-brief"]), Ok(Mode::AgentBrief));
+        assert_eq!(
+            mode(&["--card", "1", "--agent-brief"]),
+            Ok(Mode::AgentBrief)
+        );
     }
 }
