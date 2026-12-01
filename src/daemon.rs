@@ -1,6 +1,7 @@
 use crate::alsa_ctl::{
     AlsaCard, CardEntry, ControlKind, discover_focusrite_cards, read_stream_rate,
 };
+use crate::log::{self, Component::Daemon};
 use crate::model::{ClipLatch, RouteGroup, ScarlettModel, meter_to_dbfs_with_max};
 use crate::pipewire;
 use serde::Serialize;
@@ -605,15 +606,33 @@ pub fn run_list_json() -> i32 {
 }
 
 pub fn run_once_json(card_override: Option<u32>) -> i32 {
+    let (code, _, line) = snapshot_document(card_override);
+    let mut out = io::stdout().lock();
+    let _ = writeln!(out, "{line}").and_then(|_| out.flush());
+    code
+}
+
+/// The `--json` document as one line, with its exit code and the card it
+/// describes: 0 and the snapshot, or 1 and the disconnected `state` when no
+/// card can be read. `--report` embeds the same line.
+pub fn snapshot_document(card_override: Option<u32>) -> (i32, Option<CardEntry>, String) {
     let Some((_alsa, model)) = open_model(card_override) else {
-        let _ = emit_disconnected(0);
-        return 1;
+        return (1, None, disconnected_json(0).to_string());
     };
     let pw_count = pipewire::list_links_for_card(Some(&model.card))
         .map(|ls| ls.iter().filter(|l| l.is_scarlett).count())
         .unwrap_or(0);
-    let _ = emit_json(&build_snapshot(&model, 1, pw_count));
-    0
+    let line = serde_json::to_string(&build_snapshot(&model, 1, pw_count)).unwrap_or_else(|e| {
+        serde_json::json!({"type": "error", "message": e.to_string()}).to_string()
+    });
+    (0, Some(model.card.clone()), line)
+}
+
+/// Log the channels that newly latched a clip on this frame.
+fn log_clips(before: &[bool], clips: &ClipLatch, model: &ScarlettModel) {
+    log::clips_latched(Daemon, before, clips.as_slice(), |i| {
+        log::meter_label(model, i)
+    });
 }
 
 /// Peak of each meter over a `--meters` run, with the clip latch over the
@@ -831,6 +850,9 @@ struct DaemonState {
 
 impl DaemonState {
     fn disconnect(&mut self) -> io::Result<()> {
+        if let Some(m) = &self.model {
+            log::warn(Daemon, &format!("card {} disconnected", m.card.index));
+        }
         self.alsa = None;
         self.model = None;
         self.clips = ClipLatch::default();
@@ -869,6 +891,10 @@ impl DaemonState {
             if let Ok(ctrls) = alsa.enumerate() {
                 let stream = read_stream_rate(model.card.index);
                 *model = ScarlettModel::build(model.card.clone(), stream, ctrls);
+                log::info(
+                    Daemon,
+                    &log::rebuilt_message("controls added or removed", model),
+                );
                 self.generation = self.generation.wrapping_add(1);
                 self.emit_current_snapshot()?;
                 return Ok(true);
@@ -940,6 +966,13 @@ impl DaemonState {
                 if let Some(g) = expected_gen
                     && g != self.generation
                 {
+                    log::warn(
+                        Daemon,
+                        &format!(
+                            "stale set #{numid} rejected: generation {g}, current {}",
+                            self.generation
+                        ),
+                    );
                     emit_error("Stale control write rejected after state change")?;
                     self.emit_current_snapshot()?;
                     return Ok(());
@@ -950,6 +983,7 @@ impl DaemonState {
                     return Ok(());
                 };
                 let Some(ctrl) = model.controls.get(&numid).cloned() else {
+                    log::warn(Daemon, &format!("set #{numid} rejected: no such control"));
                     emit_error(&format!("Control #{numid} not found"))?;
                     self.emit_current_snapshot()?;
                     return Ok(());
@@ -977,7 +1011,37 @@ impl DaemonState {
     }
 }
 
+/// Why the daemon loop ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Exit {
+    StdinEof,
+    StdoutClosed,
+}
+
+/// `--daemon`: log the start, run until stdin reaches EOF or stdout closes,
+/// log why it stopped. Always exits 0.
 pub fn run_daemon(card_override: Option<u32>) -> i32 {
+    log::info(
+        Daemon,
+        &format!(
+            "started (scarlett-tui {}, {})",
+            env!("CARGO_PKG_VERSION"),
+            log::card_choice(card_override)
+        ),
+    );
+    let why = daemon_loop(card_override);
+    log::info(
+        Daemon,
+        match why {
+            Exit::StdinEof => "stdin reached EOF; stopped",
+            Exit::StdoutClosed => "stdout closed; stopped",
+        },
+    );
+    log::shutdown();
+    0
+}
+
+fn daemon_loop(card_override: Option<u32>) -> Exit {
     let stdin_fd = io::stdin().as_raw_fd();
     // Set stdin non-blocking so poll() drives both stdin and ALSA events cleanly.
     unsafe {
@@ -1018,14 +1082,18 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
                 let stream = read_stream_rate(entry.index);
                 state.pw.set_card(Some(entry.clone()));
                 let model = ScarlettModel::build(entry, stream, ctrls);
+                log::info(
+                    Daemon,
+                    &log::connected_message(&model, alsa.events_subscribed),
+                );
                 state.generation = state.generation.wrapping_add(1);
                 state.alsa = Some(alsa);
                 state.model = Some(model);
                 if state.emit_current_snapshot().is_err() {
-                    return 0;
+                    return Exit::StdoutClosed;
                 }
             } else if emit_disconnected(state.generation).is_err() {
-                return 0;
+                return Exit::StdoutClosed;
             }
         }
 
@@ -1038,7 +1106,7 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
             last_poll_fallback = Instant::now();
             if !alsa.exists() {
                 if state.disconnect().is_err() {
-                    return 0;
+                    return Exit::StdoutClosed;
                 }
                 continue;
             }
@@ -1047,14 +1115,16 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
                 let prev_avail = model.has_mixer_controls();
                 let stream = read_stream_rate(model.card.index);
                 let new_model = ScarlettModel::build(model.card.clone(), stream, ctrls);
-                let changed = new_model.controls.len() != prev_count
-                    || new_model.has_mixer_controls() != prev_avail
-                    || !alsa.events_subscribed;
+                let rebuilt = new_model.controls.len() != prev_count
+                    || new_model.has_mixer_controls() != prev_avail;
                 *model = new_model;
-                if changed {
+                if rebuilt {
+                    log::info(Daemon, &log::rebuilt_message("polling", model));
+                }
+                if rebuilt || !alsa.events_subscribed {
                     state.generation = state.generation.wrapping_add(1);
                     if state.emit_current_snapshot().is_err() {
-                        return 0;
+                        return Exit::StdoutClosed;
                     }
                 }
             }
@@ -1080,7 +1150,7 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
 
         // 1. Always process pending ALSA events before executing stdin writes.
         if state.process_alsa_events().is_err() {
-            return 0;
+            return Exit::StdoutClosed;
         }
 
         // 2. Process stdin commands with persistent line buffering across WouldBlock.
@@ -1088,11 +1158,11 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
             let (lines, eof) = read_stdin_nonblocking(stdin_fd, &mut acc);
             for line in lines {
                 if state.handle_command(&line).is_err() {
-                    return 0;
+                    return Exit::StdoutClosed;
                 }
             }
             if eof {
-                return 0;
+                return Exit::StdinEof;
             }
         }
 
@@ -1112,7 +1182,7 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
             }
         }
         if status_changed && state.model.is_some() && state.emit_current_snapshot().is_err() {
-            return 0;
+            return Exit::StdoutClosed;
         }
 
         // 5. With the panel closed, watch for clips at 5 Hz and report new latches.
@@ -1124,11 +1194,15 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
             && let Ok(raw) = alsa.read_values(mid, mc.kind, mc.count)
         {
             last_clip_watch = Instant::now();
+            let before = state.clips.as_slice().to_vec();
             let newly = state
                 .clips
                 .update(&raw, model.meter_max, |i| model.meter_group(i));
+            if newly {
+                log_clips(&before, &state.clips, model);
+            }
             if newly && emit_json(&clip_payload(&state.clips)).is_err() {
-                return 0;
+                return Exit::StdoutClosed;
             }
         }
 
@@ -1145,9 +1219,13 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
                 .iter()
                 .map(|&v| meter_to_dbfs_with_max(v, model.meter_max))
                 .collect();
-            state
+            let before = state.clips.as_slice().to_vec();
+            if state
                 .clips
-                .update(&raw, model.meter_max, |i| model.meter_group(i));
+                .update(&raw, model.meter_max, |i| model.meter_group(i))
+            {
+                log_clips(&before, &state.clips, model);
+            }
             if emit_json(&MeterPayload {
                 msg_type: "meters",
                 raw,
@@ -1157,7 +1235,7 @@ pub fn run_daemon(card_override: Option<u32>) -> i32 {
             })
             .is_err()
             {
-                return 0;
+                return Exit::StdoutClosed;
             }
         }
     }

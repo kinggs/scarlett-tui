@@ -3,8 +3,10 @@ mod alsa_ctl;
 mod alsa_state;
 mod daemon;
 mod keys;
+mod log;
 mod model;
 mod pipewire;
+mod report;
 #[cfg(test)]
 mod screenshot_svg;
 mod ui;
@@ -25,8 +27,16 @@ fn print_help() {
              Print meter peaks as JSON and exit: one read, or 20 Hz for SECS\n    \
              seconds (e.g. 5 or 0.5, at most 3600)\n  \
            scarlett-tui --list [--json]      List detected Focusrite USB cards (as JSON with --json)\n  \
+           scarlett-tui --report [--card N] [--keep-name]\n    \
+             Print a plain-text bug report (version, kernel, card, --json, an\n    \
+             alsactl dump, recent log lines) and exit. The device name is\n    \
+             blanked unless --keep-name. Save it: --report > scarlett-report.txt\n  \
            scarlett-tui --agent-brief        Print a brief for a coding agent helping with the interface\n  \
            scarlett-tui --help               Show this help\n\n\
+         EVENT LOG:\n  \
+           ~/.local/state/scarlett-tui/scarlett-tui.log (or $XDG_STATE_HOME/scarlett-tui/),\n  \
+           on by default, about 256 KB with one rotated copy. Events only, no meter data.\n  \
+           SCARLETT_TUI_LOG=off turns it off; SCARLETT_TUI_LOG=debug adds every write.\n\n\
          JSON fields, daemon commands and exit codes: docs/JSON.md in the source repository"
     );
 }
@@ -63,6 +73,7 @@ enum Mode {
     Json,
     Daemon,
     Meters(f64),
+    Report,
 }
 
 #[derive(Debug, PartialEq)]
@@ -71,6 +82,8 @@ struct Cli {
     card: Option<u32>,
     no_color: bool,
     ascii: bool,
+    /// `--report --keep-name`: leave the device name in the dump.
+    keep_name: bool,
 }
 
 /// Parse the arguments after the program name. `Err` is the message for an
@@ -82,6 +95,7 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
         card: None,
         no_color: false,
         ascii: false,
+        keep_name: false,
     };
     let (mut list, mut json) = (false, false);
     let mut i = 0;
@@ -111,6 +125,8 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
                 }
                 cli.mode = Mode::Meters(secs.unwrap_or(0.0));
             }
+            "--report" => cli.mode = Mode::Report,
+            "--keep-name" => cli.keep_name = true,
             "--no-color" => cli.no_color = true,
             "--ascii" => cli.ascii = true,
             "--card" => match args.get(i + 1).and_then(|v| v.parse::<u32>().ok()) {
@@ -127,6 +143,9 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
     if list && json {
         cli.mode = Mode::ListJson;
     }
+    if cli.keep_name && cli.mode != Mode::Report {
+        return Err("--keep-name only applies to --report".into());
+    }
     Ok(cli)
 }
 
@@ -140,6 +159,11 @@ fn main() {
         }
     };
     let card_override = cli.card;
+    log::init(match cli.mode {
+        Mode::Tui => log::Process::Tui,
+        Mode::Daemon => log::Process::Daemon,
+        _ => log::Process::OneShot,
+    });
 
     match cli.mode {
         Mode::Help => print_help(),
@@ -161,6 +185,7 @@ fn main() {
         Mode::Json => process::exit(daemon::run_once_json(card_override)),
         Mode::Daemon => process::exit(daemon::run_daemon(card_override)),
         Mode::Meters(secs) => process::exit(daemon::run_meters(card_override, secs)),
+        Mode::Report => process::exit(report::run_report(card_override, cli.keep_name)),
         _ => {
             let opts = ui::RenderOpts::from_env(
                 cli.no_color,
@@ -210,6 +235,20 @@ mod tests {
     }
 
     #[test]
+    fn report_takes_card_and_keep_name() {
+        let args: Vec<String> = ["--report", "--card", "1", "--keep-name"]
+            .map(String::from)
+            .to_vec();
+        let cli = parse_args(&args).unwrap();
+        assert_eq!(cli.mode, Mode::Report);
+        assert_eq!(cli.card, Some(1));
+        assert!(cli.keep_name);
+        assert!(!parse_args(&["--report".to_string()]).unwrap().keep_name);
+        assert!(mode(&["--keep-name"]).is_err(), "only with --report");
+        assert!(mode(&["--json", "--keep-name"]).is_err());
+    }
+
+    #[test]
     fn meters_takes_optional_seconds() {
         assert_eq!(parse_meters_secs(None), Ok(None));
         assert_eq!(parse_meters_secs(Some("--card")), Ok(None), "next flag");
@@ -231,11 +270,18 @@ mod tests {
         AGENT_BRIEF.split('`').skip(1).step_by(2)
     }
 
-    /// Every `scarlett-tui ...` command the brief names, as its words.
+    /// Every `scarlett-tui ...` command the brief names, as its words. A
+    /// shell redirection (`> scarlett-report.txt`) is not an argument, so the
+    /// words stop there.
     fn brief_commands() -> Vec<Vec<String>> {
         brief_spans()
             .filter_map(|span| span.strip_prefix("scarlett-tui"))
-            .map(|rest| rest.split_whitespace().map(String::from).collect())
+            .map(|rest| {
+                rest.split_whitespace()
+                    .take_while(|w| *w != ">")
+                    .map(String::from)
+                    .collect()
+            })
             .collect()
     }
 
@@ -243,7 +289,15 @@ mod tests {
     fn agent_brief_is_not_empty_and_names_its_commands() {
         assert!(AGENT_BRIEF.lines().count() > 20, "the brief is too short");
         let flags: Vec<String> = brief_commands().concat();
-        for needed in ["--agent-brief", "--list", "--json", "--meters", "--card"] {
+        for needed in [
+            "--agent-brief",
+            "--list",
+            "--json",
+            "--meters",
+            "--card",
+            "--report",
+            "--keep-name",
+        ] {
             assert!(
                 flags.iter().any(|f| f == needed),
                 "brief never runs {needed}"
@@ -251,7 +305,9 @@ mod tests {
         }
         for text in [
             "`--meters [SECS]`",
+            "`scarlett-tui --report > scarlett-report.txt`",
             "`alsactl --file scarlett-state.txt store N`",
+            "`~/.local/state/scarlett-tui/scarlett-tui.log`",
             "`gh issue create --template bug.yml`",
             "`make check`",
             "`make build`",
@@ -282,12 +338,16 @@ mod tests {
                 "scarlett-tui {words:?} is rejected"
             );
         }
-        // Flags named on their own, such as `--meters [SECS]`.
+        // Flags named on their own, such as `--meters [SECS]` or `--card N`.
         for span in brief_spans() {
             let mut words = span.split_whitespace();
             if let Some(flag) = words.next().filter(|w| w.starts_with("--")) {
                 let mut args = vec![flag.to_string()];
-                args.extend(words.filter(|w| *w == "[SECS]").map(|_| "5".to_string()));
+                args.extend(words.filter_map(|w| match w {
+                    "[SECS]" => Some("5".to_string()),
+                    "N" => Some("1".to_string()),
+                    _ => None,
+                }));
                 assert!(
                     parse_args(&args).is_ok(),
                     "`{span}` in the brief is rejected"

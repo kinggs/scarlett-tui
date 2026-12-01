@@ -1,4 +1,5 @@
 use crate::alsa_ctl::CardEntry;
+use crate::log::{self, Component::Pipewire};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -79,7 +80,8 @@ fn run_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<String
 }
 
 pub fn list_links_for_card(card: Option<&CardEntry>) -> Result<Vec<PwLink>, String> {
-    let text = run_bounded("pw-link", &["-l", "-I"], PW_LINK_TIMEOUT)?;
+    let text = run_bounded("pw-link", &["-l", "-I"], PW_LINK_TIMEOUT)
+        .inspect_err(|e| log::warn(Pipewire, &format!("pw-link -l failed: {e}")))?;
     Ok(parse_pw_links_for_card(&text, card))
 }
 
@@ -417,7 +419,17 @@ fn parse_pw_dump_for_card(text: &str, card: Option<&CardEntry>) -> Option<PwCard
 
 pub fn disconnect_link(link_id: u32) -> Result<(), String> {
     let id_str = link_id.to_string();
-    run_bounded("pw-link", &["-d", &id_str], PW_LINK_TIMEOUT).map(|_| ())
+    // The link number only: port names can carry application names.
+    match run_bounded("pw-link", &["-d", &id_str], PW_LINK_TIMEOUT) {
+        Ok(_) => {
+            log::info(Pipewire, &format!("disconnected link #{link_id}"));
+            Ok(())
+        }
+        Err(e) => {
+            log::warn(Pipewire, &format!("pw-link -d {link_id} failed: {e}"));
+            Err(e)
+        }
+    }
 }
 
 pub fn short_port(port: &str) -> String {

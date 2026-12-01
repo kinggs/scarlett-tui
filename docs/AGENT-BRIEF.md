@@ -32,13 +32,16 @@ Every command here is read-only.
 | `scarlett-tui --list --json` | The Focusrite cards found. Use a card's `index` as `N` |
 | `scarlett-tui --json --card N` | Every control: inputs, 48V, outputs, routing, sync, firmware |
 | `scarlett-tui --meters 5 --card N` | Each meter's peak over 5 seconds, with clip flags. Ask the person to play or speak first. `--meters [SECS]`; without SECS it reads once |
+| `scarlett-tui --report --card N` | One text document: version, kernel, card, `--json`, an `alsactl store` dump and the last 200 lines of the event log |
+| `~/.local/state/scarlett-tui/scarlett-tui.log` | The event log of the TUI and the bar panel's daemon: connects, disconnects, failed writes, rebuilds, clip latches. Read it to see what happened before the person asked |
 | `pw-link -l` | PipeWire links: the software routing |
 | `wpctl status` | PipeWire devices, sinks, sources, volumes and defaults |
 | `pw-dump` | The whole PipeWire graph as JSON; filter it with `jq` |
 
 The fields are described in
 https://github.com/kinggs/scarlett-tui/blob/main/docs/JSON.md. The
-`scarlett-tui` commands need only `/dev/snd` and `/proc/asound`; the
+`scarlett-tui` commands need only `/dev/snd` and `/proc/asound` (`--report`
+also reads the log folder and runs `alsactl`); the
 PipeWire ones need the session's PipeWire socket, so they may have to run
 outside a sandbox.
 
@@ -76,17 +79,21 @@ has that `scarlett-tui` does not show.
    filing a new one.
 2. Draft the issue with the sections of the bug template: where, model, USB
    ID and kernel, steps, expected and actual.
-3. Make a state dump: `alsactl --file scarlett-state.txt store N`. Review it
-   before it is shared: large Gen 4 interfaces keep a user-set device name in
-   a `Name` control, which may hold part of the serial number. Remove that
-   control unless the person wants to share it.
+3. Make a report: `scarlett-tui --report > scarlett-report.txt` (add
+   `--card N` for another card). The device name of large Gen 4 interfaces
+   (a `Name` control that may hold part of the serial number) is already
+   blanked; the top of the file says so. Only if the person asks to share
+   it, use `scarlett-tui --report --keep-name`. Review the file before it is
+   shared. Only if `scarlett-tui` itself will not start, make the state dump
+   by hand with `alsactl --file scarlett-state.txt store N` and remove the
+   `Name` control from it.
 4. Never include serial numbers, home directory paths or hostnames, in the
    text or the attachment.
 5. Show the person the whole draft. File it only after a yes, with
    `gh issue create --template bug.yml` in a clone, or
    `gh issue create --repo kinggs/scarlett-tui --title TITLE --body-file FILE`
    from anywhere. `gh` cannot attach files: ask the person to drag
-   `scarlett-state.txt` into the issue page.
+   `scarlett-report.txt` into the issue page.
 6. Without `gh`, give the person the text and this link:
    https://github.com/kinggs/scarlett-tui/issues/new?template=bug.yml
 

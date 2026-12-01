@@ -55,30 +55,38 @@ kernel and firmware, and what you tried and what happened. A short report is
 useful; "it worked" from a named tester moves a model to *Reported working*
 in the README.
 
-## Step 3 — For a bug, attach a state dump
+## Step 3 — For a bug, attach a report
 
-An `alsactl store` dump lets the maintainer load your device's exact state
-and reproduce the bug. It holds every control's name, type, range and value:
+One command gathers what the maintainer needs to reproduce the bug:
 
 ```sh
-CARD=$(scarlett-tui --list | awk '{print $2; exit}')
-alsactl --file scarlett-state.txt store "$CARD"
+scarlett-tui --report > scarlett-report.txt   # add --card N for another card
 ```
 
-Scripts and agents can read the card from JSON instead:
-`scarlett-tui --list --json` prints an array of cards; pass a card's `index`
-to `alsactl`.
-
-Attach `scarlett-state.txt` to the issue; large models' dumps are too long to
-paste.
+It holds the version, the kernel release, the card, the `--json` snapshot,
+an `alsactl store` dump (every control's name, type, range and value, which
+lets the maintainer load your device's exact state) and the last 200 lines
+of the event log. Agents can read it from stdout. Attach the file to the
+issue; large models' reports are too long to paste.
 
 **Review it before posting.** The large Gen 4 interfaces store a user-set
-device name in a `Name` control (hex-encoded), which may include part of the
-serial number. Remove that control if you do not want to share it.
+device name in a `Name` control, which may include part of the serial
+number. The report blanks it (zeros) and says so at the top; `--keep-name`
+keeps it. ⚠ Whether a blanked dump still loads cleanly with `alsactl
+restore` is untested. The report holds no serial number, hostname, username or home path
+by design, but it does include ALSA card IDs, device names and enum strings.
 
-`scarlett-tui --json` is optional extra detail. It omits serial numbers and
-local paths, but includes ALSA card IDs, device names and enum strings, so
-review it too.
+### If `scarlett-tui` will not start
+
+Make the state dump by hand:
+
+```sh
+cat /proc/asound/cards                          # the Focusrite card's number
+alsactl --file scarlett-state.txt store N       # N is that number
+```
+
+Then delete the `Name` control from `scarlett-state.txt` (or replace its
+value with zeros) before attaching it.
 
 ## Adding a model to the offline tests
 

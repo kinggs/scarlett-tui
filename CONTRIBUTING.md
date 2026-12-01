@@ -49,9 +49,9 @@ If you own a Scarlett, Clarett, or Vocaster model marked `⚠` in the README:
 
 1. Try `scarlett-tui` on it: inputs, outputs, routing, the matrix and meters.
 2. Open a **Device support** issue saying what you tried and what happened.
-3. For a bug, attach an `alsactl store` dump, reviewed for a device name
+3. For a bug, attach `scarlett-tui --report > scarlett-report.txt`, reviewed
    first. [docs/HARDWARE-TESTING.md](docs/HARDWARE-TESTING.md) has the
-   commands.
+   details and the manual `alsactl` fallback.
 
 ## AI-assisted contributions
 

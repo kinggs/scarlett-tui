@@ -27,6 +27,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   for `SECS` seconds (up to 3600), prints one JSON document of each
   channel's peak raw value, peak dBFS and clip latch, and exits. Control
   interface only; honours `--card N`.
+- Event log, on by default: `~/.local/state/scarlett-tui/scarlett-tui.log`
+  (or under `$XDG_STATE_HOME`), about 256 KB with one rotated copy. Events
+  only, never meter data: card connects and disconnects, failed writes and
+  readbacks, rebuilds, `pw-link` errors, daemon start and stop, rejected
+  stale `set` commands, clip latches. `SCARLETT_TUI_LOG=off` turns it off,
+  `debug` adds every write. The `?` overlay names the folder (Kenny's
+  ruling on issue #31, 1 December 2026).
+- `--report [--card N] [--keep-name]`: one plain-text bug report on stdout
+  (version, kernel, card, the `--json` snapshot, an `alsactl store` dump and
+  the last 200 log lines). The Gen 4 `Name` device name is blanked unless
+  `--keep-name`. Exit codes follow `--json`. The bug template asks for it.
 - `--list --json` (either order): the detected cards as one JSON array, in
   the snapshot's `card` form; `[]` when none are found. `--list` alone still
   prints text.

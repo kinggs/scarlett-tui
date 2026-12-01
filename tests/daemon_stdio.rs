@@ -1,13 +1,26 @@
+use std::fs;
 use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
+/// A fresh, empty state folder, so a test run never writes the real log.
+fn temp_state_home(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("scarlett-tui-it-{tag}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d).expect("temp state folder");
+    d
+}
+
 #[test]
 fn daemon_handles_fragmented_stdin_and_stale_set_rejection() {
     let bin = env!("CARGO_BIN_EXE_scarlett-tui");
+    let state_home = temp_state_home("daemon");
     let mut child = Command::new(bin)
         .args(["--daemon", "--card", "999"])
+        .env("XDG_STATE_HOME", &state_home)
+        .env_remove("SCARLETT_TUI_LOG")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -55,4 +68,87 @@ fn daemon_handles_fragmented_stdin_and_stale_set_rejection() {
     drop(stdin);
     let status = child.wait().expect("wait for daemon exit");
     assert!(status.success(), "daemon should exit 0 on EOF: {status}");
+
+    // The event log, on by default: start, the rejected set, stdin EOF.
+    let log = fs::read_to_string(state_home.join("scarlett-tui/scarlett-tui.log"))
+        .expect("the daemon wrote its log");
+    let lines: Vec<&str> = log.lines().collect();
+    assert_eq!(lines.len(), 3, "{log}");
+    assert!(lines[0].contains(" INFO  daemon["), "{log}");
+    assert!(lines[0].contains("started (scarlett-tui "), "{log}");
+    assert!(
+        lines[1].contains(" WARN  daemon[") && lines[1].contains("stale set #1 rejected"),
+        "{log}"
+    );
+    assert!(lines[2].ends_with("stdin reached EOF; stopped"), "{log}");
+    assert!(
+        !log.contains(&state_home.display().to_string()),
+        "no paths in the log"
+    );
+    let _ = fs::remove_dir_all(&state_home);
+}
+
+#[test]
+fn log_off_and_one_shot_commands_write_nothing() {
+    let bin = env!("CARGO_BIN_EXE_scarlett-tui");
+    let state_home = temp_state_home("quiet");
+    let status = Command::new(bin)
+        .args(["--json", "--card", "999"])
+        .env("XDG_STATE_HOME", &state_home)
+        .env_remove("SCARLETT_TUI_LOG")
+        .stdout(Stdio::null())
+        .status()
+        .expect("run --json");
+    assert_eq!(status.code(), Some(1), "no card 999");
+    let mut child = Command::new(bin)
+        .args(["--daemon", "--card", "999"])
+        .env("XDG_STATE_HOME", &state_home)
+        .env("SCARLETT_TUI_LOG", "off")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("spawn daemon");
+    assert!(child.wait().expect("daemon exits on EOF").success());
+    assert!(
+        !state_home.join("scarlett-tui").exists(),
+        "--json and SCARLETT_TUI_LOG=off make no log folder"
+    );
+    let _ = fs::remove_dir_all(&state_home);
+}
+
+#[test]
+fn report_without_a_card_still_prints_and_exits_like_json() {
+    let bin = env!("CARGO_BIN_EXE_scarlett-tui");
+    let state_home = temp_state_home("report");
+    let log_dir = state_home.join("scarlett-tui");
+    fs::create_dir_all(&log_dir).unwrap();
+    let old: String = (0..250).map(|i| format!("old line {i}\n")).collect();
+    fs::write(log_dir.join("scarlett-tui.log.1"), old).unwrap();
+    fs::write(log_dir.join("scarlett-tui.log"), "newest line\n").unwrap();
+
+    let out = Command::new(bin)
+        .args(["--report", "--card", "999"])
+        .env("XDG_STATE_HOME", &state_home)
+        .env_remove("SCARLETT_TUI_LOG")
+        .output()
+        .expect("run --report");
+    assert_eq!(out.status.code(), Some(1), "no card: the --json exit code");
+    let text = String::from_utf8(out.stdout).expect("utf-8");
+    for want in [
+        "===== scarlett-tui report =====",
+        "No Focusrite card 999 found or readable.",
+        "\"connected\":false",
+        "No dump: no card.",
+        "===== Event log (last 200 lines of $XDG_STATE_HOME/scarlett-tui/scarlett-tui.log) =====",
+        "old line 51\n",
+        "newest line\n\n===== End of report =====\n",
+    ] {
+        assert!(text.contains(want), "{want:?} in\n{text}");
+    }
+    assert!(!text.contains("old line 50\n"), "only the last 200 lines");
+    assert!(
+        !text.contains(&state_home.display().to_string()),
+        "no paths"
+    );
+    let _ = fs::remove_dir_all(&state_home);
 }
