@@ -23,7 +23,7 @@
     "barWidget": "Panel.qml"
   },
   "barWidget": {
-    "displayName": "Scarlett",
+    "displayName": "Scarlett TUI",
     "description": "Focusrite Scarlett quick controls, live meters, and scarlett-tui launcher",
     "category": "Audio",
     "allowMultiple": false,
