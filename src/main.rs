@@ -1,6 +1,7 @@
 mod alsa_ctl;
 #[cfg(test)]
 mod alsa_state;
+mod brief;
 mod daemon;
 mod keys;
 mod log;
@@ -32,18 +33,15 @@ fn print_help() {
              alsactl dump, recent log lines) and exit. The device name is\n    \
              blanked unless --keep-name. Save it: --report > scarlett-report.txt\n  \
            scarlett-tui --agent-brief        Print a brief for a coding agent helping with the interface\n  \
+           scarlett-tui --json-doc           Print what every JSON field means (docs/JSON.md)\n  \
            scarlett-tui --help               Show this help\n\n\
          EVENT LOG:\n  \
            ~/.local/state/scarlett-tui/scarlett-tui.log (or $XDG_STATE_HOME/scarlett-tui/),\n  \
            on by default, about 256 KB with one rotated copy. Events only, no meter data.\n  \
            SCARLETT_TUI_LOG=off turns it off; SCARLETT_TUI_LOG=debug adds every write.\n\n\
-         JSON fields, daemon commands and exit codes: docs/JSON.md in the source repository"
+         JSON fields, daemon commands and exit codes: scarlett-tui --json-doc"
     );
 }
-
-/// The brief `--agent-brief` prints: how a coding agent may look at the
-/// interface, what it must ask before, and how to report a bug.
-const AGENT_BRIEF: &str = include_str!("../docs/AGENT-BRIEF.md");
 
 /// Longest `--meters` run, in seconds.
 const METERS_MAX_SECS: f64 = 3600.0;
@@ -68,6 +66,7 @@ enum Mode {
     Tui,
     Help,
     AgentBrief,
+    JsonDoc,
     List,
     ListJson,
     Json,
@@ -107,6 +106,10 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
             }
             "--agent-brief" => {
                 cli.mode = Mode::AgentBrief;
+                return Ok(cli);
+            }
+            "--json-doc" => {
+                cli.mode = Mode::JsonDoc;
                 return Ok(cli);
             }
             "--json" => {
@@ -167,7 +170,8 @@ fn main() {
 
     match cli.mode {
         Mode::Help => print_help(),
-        Mode::AgentBrief => print!("{AGENT_BRIEF}"),
+        Mode::AgentBrief => print!("{}", brief::text()),
+        Mode::JsonDoc => print!("{}", brief::JSON_DOC),
         Mode::List => {
             let cards = alsa_ctl::discover_focusrite_cards();
             if cards.is_empty() {
@@ -203,7 +207,13 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{AGENT_BRIEF, Mode, parse_args, parse_meters_secs};
+    use super::{Mode, parse_args, parse_meters_secs};
+
+    /// The brief as printed: the hand-written text and its generated section.
+    fn agent_brief() -> &'static str {
+        static BRIEF: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        BRIEF.get_or_init(crate::brief::text)
+    }
 
     fn mode(args: &[&str]) -> Result<Mode, String> {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
@@ -267,7 +277,7 @@ mod tests {
 
     /// The inline code spans of the brief.
     fn brief_spans() -> impl Iterator<Item = &'static str> {
-        AGENT_BRIEF.split('`').skip(1).step_by(2)
+        agent_brief().split('`').skip(1).step_by(2)
     }
 
     /// Every `scarlett-tui ...` command the brief names, as its words. A
@@ -287,10 +297,11 @@ mod tests {
 
     #[test]
     fn agent_brief_is_not_empty_and_names_its_commands() {
-        assert!(AGENT_BRIEF.lines().count() > 20, "the brief is too short");
+        assert!(agent_brief().lines().count() > 20, "the brief is too short");
         let flags: Vec<String> = brief_commands().concat();
         for needed in [
             "--agent-brief",
+            "--json-doc",
             "--list",
             "--json",
             "--meters",
@@ -313,7 +324,7 @@ mod tests {
             "`make build`",
             "https://github.com/kinggs/scarlett-tui",
         ] {
-            assert!(AGENT_BRIEF.contains(text), "brief is missing {text:?}");
+            assert!(agent_brief().contains(text), "brief is missing {text:?}");
         }
     }
 
@@ -382,6 +393,8 @@ mod tests {
     #[test]
     fn agent_brief_wins_over_other_flags() {
         assert_eq!(mode(&["--agent-brief"]), Ok(Mode::AgentBrief));
+        assert_eq!(mode(&["--json-doc"]), Ok(Mode::JsonDoc));
+        assert_eq!(mode(&["--card", "1", "--json-doc"]), Ok(Mode::JsonDoc));
         assert_eq!(
             mode(&["--card", "1", "--agent-brief"]),
             Ok(Mode::AgentBrief)

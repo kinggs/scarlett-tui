@@ -29,7 +29,7 @@ use std::io;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tab {
+pub(crate) enum Tab {
     Overview = 0,
     IoDevice = 1,
     Routing = 2,
@@ -38,7 +38,7 @@ enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 5] = [
+    pub(crate) const ALL: [Tab; 5] = [
         Tab::Overview,
         Tab::IoDevice,
         Tab::Routing,
@@ -46,7 +46,7 @@ impl Tab {
         Tab::PipeWire,
     ];
 
-    fn scope(self) -> Scope {
+    pub(crate) fn scope(self) -> Scope {
         match self {
             Tab::Overview => Scope::Overview,
             Tab::IoDevice => Scope::Io,
@@ -56,7 +56,7 @@ impl Tab {
         }
     }
 
-    fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
             Tab::Overview => "1 Overview",
             Tab::IoDevice => "2 I/O",
@@ -69,8 +69,14 @@ impl Tab {
 
 /// Section titles of the I/O board, in display order.
 const SEC_INPUTS: &str = "Inputs";
-const SEC_PHANTOM: &str = "Phantom power";
-const SEC_OUTPUTS: &str = "Outputs";
+pub(crate) const SEC_PHANTOM: &str = "Phantom power";
+pub(crate) const SEC_OUTPUTS: &str = "Outputs";
+
+/// The Matrix tab's header line under the mix letters.
+pub(crate) const MATRIX_FEEDS: &str = "feeds output";
+
+/// How long an armed 48V waits for its confirming Space.
+pub(crate) const PHANTOM_ARM_WINDOW: Duration = Duration::from_secs(3);
 const SEC_DEVICE: &str = "Device";
 
 /// One control on an I/O board row.
@@ -202,7 +208,7 @@ impl ArmedAction {
     fn window(&self) -> Duration {
         match self {
             ArmedAction::Unity { .. } => Duration::from_secs(2),
-            ArmedAction::Phantom { .. } => Duration::from_secs(3),
+            ArmedAction::Phantom { .. } => PHANTOM_ARM_WINDOW,
         }
     }
 
@@ -2161,7 +2167,7 @@ impl App {
         };
         let mut header_cells = vec![Cell::from(Text::from(vec![
             Line::from(Span::styled(corner_top, secondary())),
-            Line::from(Span::styled("        feeds output", secondary())),
+            Line::from(Span::styled(format!("        {MATRIX_FEEDS}"), secondary())),
         ]))];
         for (i, &mix) in shown_mixes.iter().enumerate() {
             let feeds = mix_output(m, mix);
@@ -4128,6 +4134,21 @@ mod tests {
         let x = row[..row.find('⟲').unwrap()].chars().count() as u16;
         assert_eq!(buf[(x, y)].fg, Color::Magenta);
         assert!(screen_text(&buf).contains("not stored on the interface"));
+    }
+
+    /// Tab 5 never prints a PipeWire node name, which carries the USB serial
+    /// (`TEST` here), at any width or in either link view.
+    #[test]
+    fn pipewire_tab_never_shows_the_node_name() {
+        let mut app = pw_app(Some(pw_state(80.0, 50.0, false)));
+        for all in [false, true] {
+            app.pw_show_all = all;
+            for (w, h) in [(95, 30), (240, 40)] {
+                let text = screen_text(&render_to_buffer(&app, w, h));
+                assert!(text.contains("Scarlett Out"), "{text}");
+                assert!(!text.contains("TEST") && !text.contains("usb-"), "{text}");
+            }
+        }
     }
 
     /// Tab 5 with one stereo stream playing to the Scarlett (links 1106 and

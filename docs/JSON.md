@@ -2,6 +2,7 @@
 
 `scarlett-tui` speaks JSON in four modes. Each is plain Linux: ALSA control
 interface only, no Omarchy. Any bar, script or agent can read it.
+`scarlett-tui --json-doc` prints this file.
 
 | Mode | Writes | Exit codes |
 |---|---|---|

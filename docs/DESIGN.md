@@ -186,8 +186,8 @@ audible a moment earlier).
 
 ## Keymap
 
-One keymap table drives the event loop, the footer hints and the `?` overlay,
-so they cannot drift. The footer has two rows: transient status and selection
+One keymap table drives the event loop, the footer hints, the `?` overlay
+and the key list `--agent-brief` prints, so they cannot drift. The footer has two rows: transient status and selection
 context on row 1; the active tab's hints on row 2, ending in `? help` and
 `q quit`. Tab, rescan and card keys are in the overlay only: the tab bar
 already shows the numbers. Block titles hold names only, never hints.

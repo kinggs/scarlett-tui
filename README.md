@@ -164,7 +164,8 @@ A coding agent can help set up an interface or find out why it is silent.
 Tell it to run `scarlett-tui --agent-brief` and follow it. The brief, in
 [docs/AGENT-BRIEF.md](docs/AGENT-BRIEF.md), tells the agent to:
 
-- read controls, meters and PipeWire freely, and ask before each change;
+- read controls, meters and PipeWire freely, and ask before each change,
+  naming every write it needs and the keys that undo it;
 - never enable 48V, raise an output level or unmute by itself, but tell you
   which key to press;
 - fix a machine setup problem locally, and report only a `scarlett-tui` bug,
@@ -345,11 +346,12 @@ scarlett-tui --json [--card N]    # Print current state snapshot as JSON
 scarlett-tui --daemon [--card N]  # Event-driven JSON-lines daemon (used by Panel.qml)
 scarlett-tui --meters [SECS] [--card N]  # Meter peaks as JSON: one read, or 20 Hz for SECS (max 3600)
 scarlett-tui --report [--card N] [--keep-name]  # Plain-text bug report on stdout
-scarlett-tui --agent-brief        # Print the brief for a coding agent (docs/AGENT-BRIEF.md)
+scarlett-tui --agent-brief        # Print the brief for a coding agent (docs/AGENT-BRIEF.md and the TUI's keys)
+scarlett-tui --json-doc           # Print docs/JSON.md
 ```
 
 The JSON fields, daemon commands and exit codes are in
-[docs/JSON.md](docs/JSON.md).
+[docs/JSON.md](docs/JSON.md), which `--json-doc` prints.
 
 ### Event log and bug reports
 
