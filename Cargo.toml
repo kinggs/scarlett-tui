@@ -27,7 +27,11 @@ include = [
 [dependencies]
 crossterm = "0.29"
 libc = "0.2"
-ratatui = "0.30"
+# Not the default features: the calendar widget and the macros are unused.
+# Same binary size; Cargo.lock drops from 189 packages to 94 and the build
+# from 91 crates to 83, which packagers vendor. underline-color stays on
+# through ratatui-crossterm's defaults.
+ratatui = { version = "0.30", default-features = false, features = ["crossterm", "layout-cache"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

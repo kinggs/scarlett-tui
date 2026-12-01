@@ -116,8 +116,9 @@ event-driven `--daemon` JSON-lines interface.
     pin (1.100.0), Cargo refused to build on Debian, whose `rustc` (1.99.1
     in unstable, 1.85.1 in trixie) was older, and for anyone whose
     toolchain was a few weeks old. The MSRV found by building was 1.88.0,
-    where `let` chains became stable: `ratatui`'s `time` dependency and
-    this code both use them, and 1.87.0 stops on `time`'s.
+    where `let` chains became stable. `ratatui` and this code both use
+    them: 1.87.0 stops in `ratatui-widgets` (and first stopped in `time`,
+    before `ratatui`'s unused calendar widget was turned off).
 - **Screenshots follow the code.** After any change that alters what the TUI
   draws, run `make screenshots` and commit `design/` in the same pull request.
   `make test` fails when `design/tui-*.svg` are stale, because a README that
