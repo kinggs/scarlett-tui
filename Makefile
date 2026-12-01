@@ -179,11 +179,21 @@ screenshots: check-toolchain ## Re-render design/tui-*.svg and the PNGs from the
 # `install-plugin`: the Omarchy floating launcher), so running `install`
 # after `install-plugin` silently replaced the Omarchy entry. Now one recipe
 # picks the line from what the machine has, and both targets agree.
+#
+# On Omarchy the window keeps the app id TUI.float, because that is what
+# floats it at 875x600: Omarchy's float rule (default/hypr/apps/system.lua)
+# matches the whole class against a fixed list, so no id of our own is on it.
+# What let other programs take this launcher was the focus half:
+# `omarchy-launch-or-focus-tui --app-id=TUI.float` focuses any window whose
+# class is TUI.float. So the window gets a title of its own (LAUNCH_ID; the
+# TUI never sets one), and the launcher focuses by that title. The launch
+# command is what omarchy-launch-tui runs, plus --title (issue #60).
+LAUNCH_ID := $(PLUGIN_ID)
 install: build ## Binary to ~/.local/bin and the desktop entry (PREFIX=~/.local)
 	install -Dm755 target/release/scarlett-tui "$(BINDIR)/scarlett-tui"
 	@mkdir -p "$(APPDIR)"
-	@if command -v omarchy-launch-or-focus-tui >/dev/null 2>&1; then \
-	  exec_line='Exec=omarchy-launch-or-focus-tui --app-id=TUI.float $(BINDIR)/scarlett-tui'; \
+	@if command -v omarchy-launch-or-focus >/dev/null 2>&1 && command -v xdg-terminal-exec >/dev/null 2>&1 && command -v uwsm-app >/dev/null 2>&1; then \
+	  exec_line='Exec=omarchy-launch-or-focus $(LAUNCH_ID) "uwsm-app -- xdg-terminal-exec --app-id=TUI.float --title=$(LAUNCH_ID) -e $(BINDIR)/scarlett-tui"'; \
 	  term_line='Terminal=false'; \
 	else \
 	  exec_line='Exec=$(BINDIR)/scarlett-tui'; \
