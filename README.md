@@ -230,7 +230,7 @@ flowchart LR
   subgraph bin["scarlett-tui (single Rust binary)"]
     alsa["alsa_ctl.rs\nlibasound snd_ctl_* FFI\n+ event poll()"]
     model["model.rs\ndynamic control, matrix\n& meter model"]
-    tui["ui.rs\n5-tab Ratatui TUI\n(ANSI theme colours)"]
+    tui["ui/\n5-tab Ratatui TUI\n(ANSI theme colours)"]
     daemon["daemon.rs\n--json / --meters / --daemon\nJSON-lines protocol"]
   end
 

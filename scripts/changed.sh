@@ -12,7 +12,8 @@
 #
 # Which files each check reads, so the rules stay honest:
 #   - cargo test embeds docs/AGENT-BRIEF.md, docs/JSON.md, the Makefile and
-#     Service.qml, compares design/tui-*.svg, and reads tests/fixtures/;
+#     Service.qml, compares design/tui-*.svg, reads tests/fixtures/ and
+#     scans every file in src/ui/ for hex colours;
 #   - check-plugin reads the QML, manifest.json and scripts/, and lints
 #     every scripts/*.sh with ShellCheck;
 #   - check-release copies Cargo.*, manifest.json, LICENSE, README.md and

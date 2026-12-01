@@ -7,6 +7,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- The TUI's source is split by tab under `src/ui/`, each tab's tests beside its code; no behaviour change (issue #60).
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

@@ -1,8 +1,8 @@
 //! Paints a rendered TUI buffer as an SVG terminal, for the README
 //! screenshots only (`make screenshots`, `ui::tests::demo_screenshots_are_current`).
 //!
-//! This is the one place with RGB colours. It lives outside `src/ui.rs` so
-//! that file keeps DESIGN rule 6 ("no hex colours in `src/ui.rs`") as written:
+//! This is the one place with RGB colours. It lives outside `src/ui/` so
+//! those files keep DESIGN rule 6 ("no hex colours in `src/ui/`") as written:
 //! the TUI draws only ANSI colours, and the picture needs a concrete theme.
 //! Test-only: compiled under `cfg(test)` and never part of the binary.
 

@@ -9,7 +9,7 @@ use crossterm::event::KeyCode as K;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
     Global,
-    /// Documented in the overlay only; handled by the armed-action logic in `ui.rs`.
+    /// Documented in the overlay only; handled by the armed-action logic in `ui/mod.rs`.
     Safety,
     Overview,
     Io,
