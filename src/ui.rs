@@ -6,7 +6,7 @@ use crate::model::{
     CLIP_DBFS, ClipLatch, HOT_DBFS, MeterChannel, RouteGroup, ScarlettModel, UnityJump,
     meter_to_dbfs_with_max, unity_jump,
 };
-use crate::pipewire::{self, PwLink};
+use crate::pipewire::{self, PwCardState, PwLink, PwVolume, VolumeLevel};
 use crossterm::{
     cursor::Show,
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
@@ -356,6 +356,8 @@ pub struct App {
     matrix_col: usize,
     matrix_prev_levels: HashMap<(char, u32), i64>,
     pw_links: Vec<PwLink>,
+    /// Profile and volumes from `pw-dump`; `None` when it gave nothing.
+    pw_state: Option<PwCardState>,
     pw_show_all: bool,
     pw_cursor: usize,
 
@@ -396,6 +398,7 @@ impl App {
             matrix_col: 0,
             matrix_prev_levels: HashMap::new(),
             pw_links: Vec::new(),
+            pw_state: None,
             pw_show_all: false,
             pw_cursor: 0,
             status_msg: String::new(),
@@ -436,6 +439,7 @@ impl App {
             matrix_col: 0,
             matrix_prev_levels: HashMap::new(),
             pw_links: Vec::new(),
+            pw_state: None,
             pw_show_all: false,
             pw_cursor: 0,
             status_msg: String::new(),
@@ -580,7 +584,8 @@ impl App {
     }
 
     fn refresh_pipewire(&mut self) {
-        let card = self.model.as_ref().map(|m| &m.card);
+        let card = self.model.as_ref().map(|m| m.card.clone());
+        let card = card.as_ref();
         match pipewire::list_links_for_card(card) {
             Ok(links) => {
                 self.pw_links = links;
@@ -591,6 +596,8 @@ impl App {
             }
             Err(e) => self.set_status(format!("pw-link: {e}")),
         }
+        // Silent on failure: without `pw-dump` Tab 5 looks as it did before.
+        self.pw_state = pipewire::query_card_state(card);
     }
 
     fn visible_pw_links(&self) -> Vec<&PwLink> {
@@ -2247,30 +2254,55 @@ impl App {
         } else {
             " PipeWire graph · Scarlett links · software, not stored on the interface "
         };
+        let block = Block::default()
+            .borders(Borders::ALL)
+            .title(title)
+            .border_style(decoration())
+            .title_style(title_style());
+        let mut body = block.inner(area);
+        f.render_widget(block, area);
+
+        // The card's profile and sink volume from `pw-dump`, on the body's
+        // first line. Without `pw-dump` the tab is drawn exactly as before.
+        if let Some(line) = self.pw_card_line(body.width as usize)
+            && body.height > 1
+        {
+            f.render_widget(Paragraph::new(line), Rect { height: 1, ..body });
+            body.y += 1;
+            body.height -= 1;
+        }
 
         if links.is_empty() {
             let p =
-                Paragraph::new("No matching PipeWire links. Press 'a' to show all graph links.")
-                    .block(
-                        Block::default()
-                            .borders(Borders::ALL)
-                            .title(title)
-                            .border_style(decoration())
-                            .title_style(title_style()),
-                    );
-            f.render_widget(p, area);
+                Paragraph::new("No matching PipeWire links. Press 'a' to show all graph links.");
+            f.render_widget(p, body);
             return;
         }
 
         let cursor = self.pw_cursor.min(links.len() - 1);
-        let visible_rows = area.height.saturating_sub(4).max(1) as usize;
+        let visible_rows = body.height.saturating_sub(2).max(1) as usize;
         let row_start = window_start(cursor, links.len(), visible_rows);
         let row_end = (row_start + visible_rows).min(links.len());
+        let window = &links[row_start..row_end];
 
-        let rows: Vec<Row> = links[row_start..row_end]
+        // A stream's volume beside its links, only when it is not 100%.
+        let tags: Vec<Vec<Span<'static>>> = window
             .iter()
+            .map(|l| {
+                self.pw_state
+                    .as_ref()
+                    .and_then(|s| s.stream_volumes.get(&l.id))
+                    .map(volume_spans)
+                    .unwrap_or_default()
+            })
+            .collect();
+        let tag_width = tags.iter().map(|t| spans_width(t)).max().unwrap_or(0) as u16;
+
+        let rows: Vec<Row> = window
+            .iter()
+            .zip(tags)
             .enumerate()
-            .map(|(local_i, l)| {
+            .map(|(local_i, (l, tag_spans))| {
                 let i = row_start + local_i;
                 let style = if i == cursor {
                     Style::default().add_modifier(Modifier::REVERSED)
@@ -2293,42 +2325,82 @@ impl App {
                 } else {
                     ("other", secondary())
                 };
-                Row::new(vec![
+                let mut cells = vec![
                     Cell::from(format!("#{}", l.id)).style(secondary()),
                     Cell::from(tag).style(tag_style),
                     Cell::from(pipewire::short_port(&l.output_port)),
                     Cell::from("→").style(secondary()),
                     Cell::from(pipewire::short_port(&l.input_port)),
-                ])
-                .style(style)
+                ];
+                if tag_width > 0 {
+                    cells.push(Cell::from(Line::from(tag_spans)));
+                }
+                Row::new(cells).style(style)
             })
             .collect();
 
-        let table = Table::new(
-            rows,
-            [
-                Constraint::Length(7),
-                Constraint::Length(10),
-                Constraint::Percentage(42),
-                Constraint::Length(3),
-                Constraint::Percentage(42),
-            ],
-        )
-        .header(
-            Row::new(["ID", "Type", "Output Port", "", "Input Port"]).style(
+        let mut widths = vec![
+            Constraint::Length(7),
+            Constraint::Length(10),
+            Constraint::Percentage(42),
+            Constraint::Length(3),
+            Constraint::Percentage(42),
+        ];
+        let mut header = vec!["ID", "Type", "Output Port", "", "Input Port"];
+        if tag_width > 0 {
+            // The port names give way, so a volume is never cut off.
+            widths[2] = Constraint::Fill(1);
+            widths[4] = Constraint::Fill(1);
+            widths.push(Constraint::Length(tag_width.max(6)));
+            header.push("Volume");
+        }
+        let table = Table::new(rows, widths).header(
+            Row::new(header).style(
                 Style::default()
                     .fg(Color::Cyan)
                     .add_modifier(Modifier::BOLD),
             ),
-        )
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(title)
-                .border_style(decoration())
-                .title_style(title_style()),
         );
-        f.render_widget(table, area);
+        f.render_widget(table, body);
+    }
+
+    /// `profile Pro Audio · sink 80% (-5.8 dB)`: the Scarlett's PipeWire
+    /// profile, always, then each sink's volume when it is not 100%. The
+    /// profile name is truncated first, so a volume is never cut off.
+    fn pw_card_line(&self, width: usize) -> Option<Line<'static>> {
+        let state = self.pw_state.as_ref()?;
+        let named = state.sinks.len() > 1;
+        let mut volumes: Vec<Span<'static>> = Vec::new();
+        for sink in &state.sinks {
+            let spans = volume_spans(&sink.volume);
+            if spans.is_empty() {
+                continue;
+            }
+            let sep = if state.profile.is_some() || !volumes.is_empty() {
+                " · "
+            } else {
+                ""
+            };
+            let label = if named {
+                format!("{sep}sink {} ", sink.name)
+            } else {
+                format!("{sep}sink ")
+            };
+            volumes.push(Span::styled(label, secondary()));
+            volumes.extend(spans);
+        }
+        let mut spans = Vec::new();
+        if let Some(ref profile) = state.profile {
+            let room = width
+                .saturating_sub("profile ".len() + spans_width(&volumes) + 1)
+                .max(8);
+            spans.push(Span::styled("profile ", secondary()));
+            spans.push(Span::raw(truncate(profile, room)));
+        } else if volumes.is_empty() {
+            return None;
+        }
+        spans.extend(volumes);
+        Some(Line::from(spans))
     }
 
     fn render_route_picker(&self, f: &mut Frame, area: Rect, picker: &RoutePicker) {
@@ -2648,6 +2720,37 @@ impl App {
 /// maps to the theme's `muted` at 1.9:1 contrast (docs/DESIGN.md rule 1).
 fn secondary() -> Style {
     Style::default().add_modifier(Modifier::DIM)
+}
+
+/// A PipeWire volume as Tab 5 shows it (docs/DESIGN.md, "PipeWire graph"):
+/// nothing at 100%, plain secondary text below, the Caution state above, and
+/// `muted` as plain text. Empty when there is nothing to say.
+fn volume_spans(v: &PwVolume) -> Vec<Span<'static>> {
+    let mut spans = Vec::new();
+    if v.muted {
+        spans.push(Span::styled("muted", secondary()));
+    }
+    let level = match v.level() {
+        VolumeLevel::Unity => None,
+        VolumeLevel::Below(t) => Some(Span::styled(t, secondary())),
+        VolumeLevel::Above(t) => Some(Span::styled(
+            format!("▲ {t}"),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        )),
+    };
+    if let Some(level) = level {
+        if !spans.is_empty() {
+            spans.push(Span::styled(" ", secondary()));
+        }
+        spans.push(level);
+    }
+    spans
+}
+
+fn spans_width(spans: &[Span]) -> usize {
+    spans.iter().map(|s| s.content.chars().count()).sum()
 }
 
 /// Decoration only: borders, the empty meter track and `·` (docs/DESIGN.md rule 2).
@@ -3985,6 +4088,153 @@ mod tests {
         let x = row[..row.find('⟲').unwrap()].chars().count() as u16;
         assert_eq!(buf[(x, y)].fg, Color::Magenta);
         assert!(screen_text(&buf).contains("not stored on the interface"));
+    }
+
+    /// Tab 5 with one stereo stream playing to the Scarlett (links 1106 and
+    /// 1107) and the given `pw-dump` state.
+    fn pw_app(state: Option<PwCardState>) -> App {
+        let mut app = App::for_test(Some(model_4i4()));
+        app.status_msg.clear();
+        app.pw_links = ["FL", "FR"]
+            .iter()
+            .zip([1106, 1107])
+            .map(|(ch, id)| PwLink {
+                id,
+                output_port: format!("Example App:output_{ch}"),
+                input_port: format!(
+                    "alsa_output.usb-Focusrite_Scarlett_4i4_USB_TEST-00.pro-output-0:playback_{ch}"
+                ),
+                is_scarlett: true,
+            })
+            .collect();
+        app.pw_state = state;
+        app.tab = Tab::PipeWire;
+        app
+    }
+
+    /// A `pw-dump` state: Pro Audio, the sink at `sink_pct`, the stream at
+    /// `stream_pct` (user-facing percent, so linear is its cube).
+    fn pw_state(sink_pct: f64, stream_pct: f64, sink_muted: bool) -> PwCardState {
+        let vol = |pct: f64, muted| PwVolume {
+            linear: (pct / 100.0).powi(3),
+            muted,
+        };
+        PwCardState {
+            profile: Some("Pro Audio".into()),
+            sinks: vec![pipewire::PwSink {
+                name: "pro-output-0".into(),
+                volume: vol(sink_pct, sink_muted),
+            }],
+            stream_volumes: [1106, 1107]
+                .into_iter()
+                .map(|id| (id, vol(stream_pct, false)))
+                .collect(),
+        }
+    }
+
+    /// Row `y` inside the body's side borders, trimmed.
+    fn body_line(buf: &Buffer, y: u16) -> String {
+        row_text(buf, y).trim_matches('│').trim().to_string()
+    }
+
+    fn row_with(buf: &Buffer, needle: &str) -> Option<(u16, String)> {
+        (0..buf.area.height)
+            .map(|y| (y, body_line(buf, y)))
+            .find(|(_, r)| r.contains(needle))
+    }
+
+    /// Column of the first `needle` on row `y`.
+    fn col_of(buf: &Buffer, y: u16, needle: &str) -> u16 {
+        let row = row_text(buf, y);
+        row[..row.find(needle).expect(needle)].chars().count() as u16
+    }
+
+    #[test]
+    fn pipewire_tab_without_pw_dump_is_unchanged() {
+        let buf = render_to_buffer(&pw_app(None), 95, 30);
+        let screen = screen_text(&buf);
+        // The table header is the body's first line, as before #38.
+        assert!(row_text(&buf, 3).contains("ID") && row_text(&buf, 3).contains("Input Port"));
+        for absent in ["profile", "sink", "Volume", "▲", "%"] {
+            assert!(!screen.contains(absent), "{absent:?} in\n{screen}");
+        }
+    }
+
+    #[test]
+    fn pipewire_tab_healthy_shows_only_the_profile() {
+        let bare = render_to_buffer(&pw_app(None), 95, 30);
+        let buf = render_to_buffer(&pw_app(Some(pw_state(100.0, 100.0, false))), 95, 30);
+        assert_eq!(body_line(&buf, 3), "profile Pro Audio");
+        // Profile is plain text: default foreground, no caution colour.
+        let x = col_of(&buf, 3, "Pro");
+        assert_eq!(buf[(x, 3)].fg, Color::Reset);
+        assert!(!buf[(x, 3)].modifier.contains(Modifier::BOLD));
+        // The rest is the same table, one line lower.
+        for y in 3..10 {
+            assert_eq!(row_text(&buf, y + 1), row_text(&bare, y), "row {y}");
+        }
+        let screen = screen_text(&buf);
+        for absent in ["sink", "Volume", "▲", "%"] {
+            assert!(!screen.contains(absent), "{absent:?} in\n{screen}");
+        }
+    }
+
+    #[test]
+    fn pipewire_tab_sink_below_100_is_plain_secondary_text() {
+        let buf = render_to_buffer(&pw_app(Some(pw_state(80.0, 100.0, false))), 95, 30);
+        assert_eq!(body_line(&buf, 3), "profile Pro Audio · sink 80% (-5.8 dB)");
+        let cell = &buf[(col_of(&buf, 3, "80%"), 3)];
+        assert_eq!(cell.fg, Color::Reset, "never DarkGray, never yellow");
+        assert!(cell.modifier.contains(Modifier::DIM));
+        assert!(!screen_text(&buf).contains('▲'));
+        assert!(!screen_text(&buf).contains("Volume"), "streams are at 100%");
+    }
+
+    #[test]
+    fn pipewire_tab_muted_sink_says_muted() {
+        let buf = render_to_buffer(&pw_app(Some(pw_state(100.0, 100.0, true))), 95, 30);
+        assert_eq!(body_line(&buf, 3), "profile Pro Audio · sink muted");
+    }
+
+    #[test]
+    fn pipewire_tab_stream_above_100_cautions_on_its_links() {
+        let buf = render_to_buffer(&pw_app(Some(pw_state(100.0, 107.0, false))), 95, 30);
+        let screen = screen_text(&buf);
+        assert_eq!(body_line(&buf, 3), "profile Pro Audio", "sink is at 100%");
+        assert!(row_with(&buf, "Volume").is_some(), "{screen}");
+        for id in ["#1106", "#1107"] {
+            let (y, row) = row_with(&buf, id).expect(id);
+            assert!(row.ends_with("▲ 107% (+1.8 dB)"), "{row:?}");
+            let x = col_of(&buf, y, "▲");
+            assert_eq!(buf[(x, y)].fg, Color::Yellow);
+            assert!(buf[(x, y)].modifier.contains(Modifier::BOLD));
+        }
+
+        let mut app = pw_app(Some(pw_state(100.0, 107.0, false)));
+        app.opts.ascii = true;
+        let ascii = screen_text(&render_to_buffer(&app, 95, 30));
+        assert!(ascii.contains("! 107% (+1.8 dB)"), "{ascii}");
+    }
+
+    #[test]
+    fn pipewire_tab_tags_fit_at_95_columns() {
+        let mut state = pw_state(80.0, 107.0, true);
+        state.profile = Some(
+            "Analog Surround 4.0 Output + Analog Surround 2.1 Input + a long vendor suffix".into(),
+        );
+        let mut app = pw_app(Some(state));
+        app.pw_links[0].input_port = format!("{}_and_a_long_tail", app.pw_links[0].input_port);
+        let buf = render_to_buffer(&app, 95, 30);
+        // The profile gives way; the sink volume is whole, with a space
+        // before the border.
+        let line = row_text(&buf, 3);
+        assert!(line.contains('…'), "{line:?}");
+        assert!(line.ends_with("· sink muted 80% (-5.8 dB) │"), "{line:?}");
+        // Long port names are cut, the stream volume is not.
+        for id in ["#1106", "#1107"] {
+            let (_, row) = row_with(&buf, id).expect(id);
+            assert!(row.ends_with("▲ 107% (+1.8 dB)"), "{row:?}");
+        }
     }
 
     #[test]

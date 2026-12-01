@@ -300,6 +300,90 @@ as one "activate", so in the panel Enter also toggles and arms 48V.
   cannot be matched to its outputs by name, a separate LEVELS list is shown
   instead.
 
+## PipeWire graph (Tab 5)
+
+Tab 5 shows, read-only, the PipeWire state upstream of the Scarlett that
+changes levels without touching the interface. Healthy state adds only the
+profile line. Background: [issue #38](https://github.com/kinggs/scarlett-tui/issues/38).
+
+Kenny ruled on these on 1 December 2026.
+
+| Topic | Ruling |
+|---|---|
+| Profile | Always shown as plain text on the body's first line; never judged. Stereo and surround profiles are legitimate choices. |
+| Volume | Above 100% is the Caution state with percent and dB: `▲ 107% (+1.8 dB)`. Below 100% is Secondary text: `80% (-5.8 dB)`. 100% shows nothing. |
+
+Kenny ruled on these later on 1 December 2026, after reviewing the first
+build. Each confirmed what was built; the reasons are in the notes below.
+
+| Topic | Ruling |
+|---|---|
+| Mute | A muted sink or stream shows the plain word `muted` (Secondary), before any volume. |
+| Which channel | The shown volume is the loudest channel. A cut on one side alone shows nothing. |
+| Capture | The Scarlett's own capture (source) volume is not shown. Streams recording from it still get their tag. |
+| Indirect streams | Streams that reach the Scarlett through a filter-chain or loopback node are not traced; only direct links count. |
+| 100% | Judged at the whole percent shown, so 99.8% and 100.4% show nothing. |
+| Channel map | No channel-map warning. Why: "No channel-map warning" below. |
+
+At 95×30, with the sink at 80% and a stream at 107%:
+
+```
+┌ PipeWire graph · Scarlett links · software, not stored on the interface ────────────────────┐
+│profile Pro Audio · sink 80% (-5.8 dB)                                                       │
+│ID      Type       Output Port                    Input Port                 Volume          │
+│#106    device     Example App:output_FL      →   Scarlett Out:playback_FL   ▲ 107% (+1.8 dB)│
+│#107    device     Example App:output_FR      →   Scarlett Out:playback_FR   ▲ 107% (+1.8 dB)│
+```
+
+- **Where.** The profile and each Scarlett sink's volume share the body's
+  first line. A stream's volume is a `Volume` column on each of its links to
+  the Scarlett, playback or capture. The column appears only when a row in
+  view has something to show.
+- **Width.** The profile name is truncated with `…` first and the port names
+  give way next, so a volume tag is never cut. A card with more than one sink
+  names each one (`sink pro-output-1`).
+- **Muted.** First built without a ruling, as the simplest unambiguous
+  form; Kenny ruled to keep it (table above).
+- **Loudest channel.** Chosen because the caution is about clipping, and the
+  loudest channel is the one that clips. The cost, accepted in the ruling: a
+  balance cut on one side is hidden.
+- **Numbers.** PipeWire stores linear gain; `wpctl` and `pactl` show its cube
+  root as the percentage. dB is 20·log10(linear), which is 60·log10(percent
+  / 100). The gain is the node's `volume` times its loudest
+  `channelVolumes` entry. 100% is judged at the whole percent the label
+  shows, so 99.8% shows nothing. Checked on one machine: a stream at linear
+  0.994406 reads `65414 / 100% / -0.05 dB` in `pactl` and `1.00` in `wpctl`,
+  and these formulas give 99.8% and −0.05 dB.
+- **Source.** One `pw-dump` per refresh, at the same moments as `pw-link`
+  (start, entering the tab, `r`, `c`, after a disconnect), with a 1 s
+  timeout. The card's PipeWire device is the one whose `api.alsa.card` is
+  the ALSA card number (by Focusrite name only when no number is given); its
+  nodes carry its `device.id`. Link ids are the ones `pw-link -I` prints.
+  When `pw-dump` is missing, fails, times out or prints an unknown shape,
+  the tab is drawn exactly as before.
+- ⚠ Volumes other than 100%, mute, a second sink and non-Pro profiles are
+  tested only on edited fixtures. The live machine had Pro Audio and every
+  Scarlett volume at 100%.
+
+**No channel-map warning.** The issue asked for a caution when a stream's
+channel map does not match the sink's. It was investigated on 1 December
+2026 and not built, because the data cannot say when a mismatch is wrong.
+Kenny accepted this the same day (rulings table above):
+
+- A link carries no channel positions. Each one joins one mono port to one
+  mono port (`mediaSubtype: "dsp"`).
+- A stream's `Format` param holds the positions the application sends; its
+  `PortConfig` param holds the positions it converts to for its links. When
+  they differ, PipeWire's channel mixer is remixing. That is visible, but
+  it is also every legitimate up- or downmix: mono to stereo, stereo to a
+  4.0 sink, 5.1 to stereo. A warning would fire on all of them.
+- On Pro Audio the sink's positions are `AUX0`…`AUXn`. Streams are linked to
+  them in order with no remix, so a stream's `[FL, FC, FR, RC]` lands on
+  outputs 1 to 4 and nothing in the graph records that as a mismatch.
+- ⚠ The 4-channel case from the issue was not reproduced: doing so means
+  creating a stream on a machine in use. What a stream with the wrong map
+  looks like in `pw-dump` is not yet seen.
+
 ## Colour-free modes
 
 - `NO_COLOR` (any non-empty value), `TERM=dumb` and `--no-color` drop all

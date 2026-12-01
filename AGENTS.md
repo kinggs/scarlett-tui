@@ -32,7 +32,7 @@ event-driven `--daemon` JSON-lines interface.
 | `tests/agent_brief.rs` | Runs the real binary as `--agent-brief` (no device) and checks exit 0 and the brief on stdout |
 | `src/alsa_ctl.rs` | Safe `libasound` (`snd_ctl_*`) FFI, `/proc/asound` Focusrite discovery (`1235:*`), `/proc/asound/cardN/stream0` rate reader, USB PID generation table |
 | `src/model.rs` | Dynamic model builder (inputs, outputs, routes, `Mix A..Z` matrix, `scarlett2_ports` level-meter order, dB conversions) |
-| `src/pipewire.rs` | Read-only `pw-link -l -I` parser and `pw-link -d` disconnect helper |
+| `src/pipewire.rs` | Read-only `pw-link -l -I` parser, `pw-link -d` disconnect helper, and read-only `pw-dump` parser for the card's profile, sink volume and connected streams' volumes (fixture: `tests/fixtures/pw-dump/`) |
 | `src/daemon.rs` | `--json` snapshot, `--list --json` card list, `--meters` peak report, and the event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
 | `src/ui.rs` | 5-tab Ratatui TUI using standard ANSI terminal colours |
 | `src/keys.rs` | The keymap: one `KEYMAP` table of scope, key and action drives the event loop, the footer hints and the `?` overlay, so they cannot drift |
@@ -129,8 +129,13 @@ folder):
   `amixer -c N` inside the sandbox: they need only `/dev/snd` and
   `/proc/asound`. ⚠ Observed working in standard agent terminal sandboxes on
   one machine.
-- Run `pw-link`, `wpctl` and `pw-dump` outside the sandbox: they need the
-  host PipeWire socket. ⚠ Observed on one machine.
+- `pw-link`, `wpctl`, `pw-dump` and `pactl` need the session's PipeWire
+  socket. Where the sandbox exposes it they run inside; where it hides it
+  they fail and must run outside. ⚠ Observed running inside the standard
+  agent sandbox on one machine (1 December 2026, issue #38).
+- Correction: this rule first said these commands must always leave the
+  sandbox. That came from one earlier session's observation, and a later
+  session on the same machine ran all four inside it.
 - Make each command that leaves the sandbox one plain command, with no `&&`
   chains, inline interpreter blobs or environment prefixes, so the approval
   prompt stays readable.

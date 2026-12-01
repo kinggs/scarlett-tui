@@ -52,6 +52,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   from a state file ⚠.
 - Hardware-verified on Focusrite Scarlett 4i4 (3rd Gen) (`1235:8212`, firmware
   `1605`, Linux `7.2.15`).
+- Tab 5 (PipeWire graph) reads `pw-dump` and shows the PipeWire state upstream
+  of the Scarlett that changes levels: the card's profile as plain text, and
+  the sink's and each connected stream's software volume when it is not
+  100%. Above 100% is a `▲` caution with the dB figure (`▲ 107% (+1.8 dB)`);
+  below is plain dim text (`80% (-5.8 dB)`); muted shows `muted`. Read-only,
+  bounded by a 1 s timeout, and silent when `pw-dump` is missing or fails
+  (Kenny's rulings, 1 December 2026; issue #38). A channel-map mismatch
+  warning was investigated and not built: see `docs/DESIGN.md`.
 
 ### Changed
 - **Clip latch on outputs:** Analogue, S/PDIF and ADAT output meters latch
