@@ -1,0 +1,444 @@
+[
+  {
+    "id": 1,
+    "type": "PipeWire:Interface:Module",
+    "version": 3,
+    "info": {
+      "name": "libpipewire-module-rt"
+    }
+  },
+  {
+    "id": 48,
+    "type": "PipeWire:Interface:Device",
+    "version": 3,
+    "info": {
+      "props": {
+        "alsa.card": 0,
+        "api.alsa.card": 0,
+        "device.api": "alsa",
+        "device.description": "AD106M High Definition Audio Controller",
+        "device.name": "alsa_card.pci-0000_01_00.1",
+        "device.nick": "HDA NVidia",
+        "device.product.id": "0x22bd",
+        "device.vendor.id": "0x10de",
+        "media.class": "Audio/Device",
+        "object.id": 48
+      },
+      "params": {
+        "Profile": [
+          {
+            "index": 1,
+            "name": "output:hdmi-stereo",
+            "description": "Digital Stereo (HDMI) Output",
+            "priority": 5900,
+            "available": "yes",
+            "classes": [
+              1,
+              [
+                "Audio/Sink",
+                1,
+                "card.profile.devices",
+                [
+                  4
+                ]
+              ]
+            ],
+            "save": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": 50,
+    "type": "PipeWire:Interface:Device",
+    "version": 3,
+    "info": {
+      "props": {
+        "alsa.card": 1,
+        "api.alsa.card": 1,
+        "device.api": "alsa",
+        "device.description": "Scarlett 4i4 USB",
+        "device.name": "alsa_card.usb-Focusrite_Scarlett_4i4_USB_TEST-00",
+        "device.nick": "Scarlett 4i4 USB",
+        "device.product.id": "0x8212",
+        "device.vendor.id": "0x1235",
+        "media.class": "Audio/Device",
+        "object.id": 50
+      },
+      "params": {
+        "Profile": [
+          {
+            "index": 10,
+            "name": "pro-audio",
+            "description": "Pro Audio",
+            "priority": 1,
+            "available": "yes",
+            "classes": [
+              2,
+              [
+                "Audio/Source",
+                1,
+                "card.profile.devices",
+                [
+                  1
+                ]
+              ],
+              [
+                "Audio/Sink",
+                1,
+                "card.profile.devices",
+                [
+                  0
+                ]
+              ]
+            ],
+            "save": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": 46,
+    "type": "PipeWire:Interface:Node",
+    "version": 3,
+    "info": {
+      "state": "running",
+      "props": {
+        "alsa.card": 1,
+        "api.alsa.pcm.card": 1,
+        "audio.channels": 4,
+        "audio.position": "[ AUX0, AUX1, AUX2, AUX3 ]",
+        "device.id": 50,
+        "device.profile.description": "Pro",
+        "device.profile.name": "pro-output-0",
+        "media.class": "Audio/Sink",
+        "node.description": "Scarlett 4i4 USB Pro",
+        "node.name": "alsa_output.usb-Focusrite_Scarlett_4i4_USB_TEST-00.pro-output-0",
+        "node.nick": "Scarlett 4i4 USB",
+        "object.id": 46
+      },
+      "params": {
+        "Props": [
+          {
+            "volume": 1.000000,
+            "mute": false,
+            "channelVolumes": [
+              1.000000,
+              1.000000,
+              1.000000,
+              1.000000
+            ],
+            "channelMap": [
+              "AUX0",
+              "AUX1",
+              "AUX2",
+              "AUX3"
+            ],
+            "softMute": false,
+            "softVolumes": [
+              1.000000,
+              1.000000,
+              1.000000,
+              1.000000
+            ]
+          }
+        ],
+        "Format": [
+          {
+            "mediaType": "audio",
+            "mediaSubtype": "raw",
+            "format": "S32LE",
+            "rate": 48000,
+            "channels": 4,
+            "position": [
+              "AUX0",
+              "AUX1",
+              "AUX2",
+              "AUX3"
+            ]
+          }
+        ],
+        "PortConfig": [
+          {
+            "direction": "Input",
+            "mode": "dsp",
+            "monitor": true,
+            "control": false,
+            "format": {
+              "mediaType": "audio",
+              "mediaSubtype": "raw",
+              "format": "F32P",
+              "channels": 4,
+              "position": [
+                "AUX0",
+                "AUX1",
+                "AUX2",
+                "AUX3"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": 78,
+    "type": "PipeWire:Interface:Node",
+    "version": 3,
+    "info": {
+      "state": "running",
+      "props": {
+        "alsa.card": 1,
+        "api.alsa.pcm.card": 1,
+        "audio.channels": 6,
+        "audio.position": "[ AUX0, AUX1, AUX2, AUX3, AUX4, AUX5 ]",
+        "device.id": 50,
+        "device.profile.description": "Pro",
+        "device.profile.name": "pro-input-0",
+        "media.class": "Audio/Source",
+        "node.description": "Scarlett 4i4 USB Pro",
+        "node.name": "alsa_input.usb-Focusrite_Scarlett_4i4_USB_TEST-00.pro-input-0",
+        "node.nick": "Scarlett 4i4 USB",
+        "object.id": 78
+      },
+      "params": {
+        "Props": [
+          {
+            "volume": 1.000000,
+            "mute": false,
+            "channelVolumes": [
+              1.000000,
+              1.000000,
+              1.000000,
+              1.000000,
+              1.000000,
+              1.000000
+            ],
+            "channelMap": [
+              "AUX0",
+              "AUX1",
+              "AUX2",
+              "AUX3",
+              "AUX4",
+              "AUX5"
+            ],
+            "softMute": false,
+            "softVolumes": [
+              1.000000,
+              1.000000,
+              1.000000,
+              1.000000,
+              1.000000,
+              1.000000
+            ]
+          }
+        ],
+        "Format": [
+          {
+            "mediaType": "audio",
+            "mediaSubtype": "raw",
+            "format": "S32LE",
+            "rate": 48000,
+            "channels": 6,
+            "position": [
+              "AUX0",
+              "AUX1",
+              "AUX2",
+              "AUX3",
+              "AUX4",
+              "AUX5"
+            ]
+          }
+        ],
+        "PortConfig": [
+          {
+            "direction": "Output",
+            "mode": "dsp",
+            "monitor": true,
+            "control": false,
+            "format": {
+              "mediaType": "audio",
+              "mediaSubtype": "raw",
+              "format": "F32P",
+              "channels": 6,
+              "position": [
+                "AUX0",
+                "AUX1",
+                "AUX2",
+                "AUX3",
+                "AUX4",
+                "AUX5"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": 180,
+    "type": "PipeWire:Interface:Node",
+    "version": 3,
+    "info": {
+      "state": "suspended",
+      "props": {
+        "alsa.card": 0,
+        "api.alsa.pcm.card": 0,
+        "audio.channels": 2,
+        "audio.position": "[ FL, FR ]",
+        "device.id": 48,
+        "device.profile.description": "Digital Stereo (HDMI)",
+        "device.profile.name": "hdmi-stereo",
+        "media.class": "Audio/Sink",
+        "node.description": "HDMI Audio Digital Stereo (HDMI)",
+        "node.name": "alsa_output.pci-0000_01_00.1.hdmi-stereo",
+        "node.nick": "HDMI Monitor",
+        "object.id": 180
+      },
+      "params": {
+        "Props": [
+          {
+            "volume": 1.000000,
+            "mute": false,
+            "channelVolumes": [
+              0.012687,
+              0.012687
+            ],
+            "channelMap": [
+              "FL",
+              "FR"
+            ],
+            "softMute": false,
+            "softVolumes": [
+              0.012687,
+              0.012687
+            ]
+          }
+        ],
+        "Format": [],
+        "PortConfig": [
+          {
+            "direction": "Input",
+            "mode": "dsp",
+            "monitor": true,
+            "control": false,
+            "format": {
+              "mediaType": "audio",
+              "mediaSubtype": "raw",
+              "format": "F32P",
+              "channels": 2,
+              "position": [
+                "FL",
+                "FR"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": 172,
+    "type": "PipeWire:Interface:Node",
+    "version": 3,
+    "info": {
+      "state": "running",
+      "props": {
+        "application.name": "Example App",
+        "client.api": "pipewire-pulse",
+        "media.class": "Stream/Output/Audio",
+        "media.name": "Playback",
+        "node.name": "Example App",
+        "object.id": 172
+      },
+      "params": {
+        "Props": [
+          {
+            "volume": 1.000000,
+            "mute": false,
+            "channelVolumes": [
+              0.994406,
+              0.994406
+            ],
+            "channelMap": [
+              "FL",
+              "FR"
+            ],
+            "softMute": false,
+            "softVolumes": [
+              1.000000,
+              1.000000
+            ]
+          }
+        ],
+        "Format": [
+          {
+            "mediaType": "audio",
+            "mediaSubtype": "raw",
+            "format": "F32LE",
+            "rate": 48000,
+            "channels": 2,
+            "position": [
+              "FL",
+              "FR"
+            ]
+          }
+        ],
+        "PortConfig": [
+          {
+            "direction": "Output",
+            "mode": "dsp",
+            "monitor": true,
+            "control": false,
+            "format": {
+              "mediaType": "audio",
+              "mediaSubtype": "raw",
+              "format": "F32P",
+              "channels": 2,
+              "position": [
+                "FL",
+                "FR"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": 154,
+    "type": "PipeWire:Interface:Link",
+    "version": 3,
+    "info": {
+      "output-node-id": 172,
+      "output-port-id": 175,
+      "input-node-id": 46,
+      "input-port-id": 77,
+      "state": "active",
+      "format": {
+        "mediaType": "audio",
+        "mediaSubtype": "dsp",
+        "format": "F32P"
+      }
+    }
+  },
+  {
+    "id": 114,
+    "type": "PipeWire:Interface:Link",
+    "version": 3,
+    "info": {
+      "output-node-id": 172,
+      "output-port-id": 146,
+      "input-node-id": 46,
+      "input-port-id": 148,
+      "state": "active",
+      "format": {
+        "mediaType": "audio",
+        "mediaSubtype": "dsp",
+        "format": "F32P"
+      }
+    }
+  }
+]

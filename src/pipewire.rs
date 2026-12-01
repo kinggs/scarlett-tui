@@ -1,11 +1,16 @@
 use crate::alsa_ctl::CardEntry;
 use serde::Serialize;
+use serde_json::Value;
+use std::collections::HashMap;
 use std::io::Read;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const PW_LINK_TIMEOUT: Duration = Duration::from_millis(500);
+/// `pw-dump` prints the whole graph (about 300 KB on a desktop), so it gets
+/// longer than `pw-link`. Measured at about 12 ms on one machine.
+const PW_DUMP_TIMEOUT: Duration = Duration::from_millis(1000);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PwLink {
@@ -15,13 +20,13 @@ pub struct PwLink {
     pub is_scarlett: bool,
 }
 
-fn run_pw_link_bounded(args: &[&str], timeout: Duration) -> Result<String, String> {
-    let mut child = Command::new("pw-link")
+fn run_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<String, String> {
+    let mut child = Command::new(program)
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("failed to run pw-link: {e}"))?;
+        .map_err(|e| format!("failed to run {program}: {e}"))?;
 
     let stdout_pipe = child.stdout.take();
     let stderr_pipe = child.stderr.take();
@@ -51,7 +56,7 @@ fn run_pw_link_bounded(args: &[&str], timeout: Duration) -> Result<String, Strin
                     let _ = child.wait();
                     let _ = out_thread.join();
                     let _ = err_thread.join();
-                    return Err("pw-link timed out".into());
+                    return Err(format!("{program} timed out"));
                 }
                 thread::sleep(Duration::from_millis(10));
             }
@@ -60,7 +65,7 @@ fn run_pw_link_bounded(args: &[&str], timeout: Duration) -> Result<String, Strin
                 let _ = child.wait();
                 let _ = out_thread.join();
                 let _ = err_thread.join();
-                return Err(format!("pw-link wait failed: {e}"));
+                return Err(format!("{program} wait failed: {e}"));
             }
         }
     };
@@ -74,7 +79,7 @@ fn run_pw_link_bounded(args: &[&str], timeout: Duration) -> Result<String, Strin
 }
 
 pub fn list_links_for_card(card: Option<&CardEntry>) -> Result<Vec<PwLink>, String> {
-    let text = run_pw_link_bounded(&["-l", "-I"], PW_LINK_TIMEOUT)?;
+    let text = run_bounded("pw-link", &["-l", "-I"], PW_LINK_TIMEOUT)?;
     Ok(parse_pw_links_for_card(&text, card))
 }
 
@@ -165,9 +170,254 @@ fn parse_pw_links_for_card(text: &str, card: Option<&CardEntry>) -> Vec<PwLink> 
     links
 }
 
+/// A PipeWire software volume, read from a node's `Props` param.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PwVolume {
+    /// Linear amplitude gain: the node's `volume` times its loudest entry in
+    /// `channelVolumes`. 1.0 is unity.
+    pub linear: f64,
+    pub muted: bool,
+}
+
+/// How a volume compares with 100%, already formatted for display.
+#[derive(Debug, Clone, PartialEq)]
+pub enum VolumeLevel {
+    /// Rounds to 100%: nothing to show.
+    Unity,
+    /// Below 100%, e.g. `80% (-5.8 dB)`.
+    Below(String),
+    /// Above 100%, e.g. `107% (+1.8 dB)`. Can clip.
+    Above(String),
+}
+
+impl PwVolume {
+    /// The percentage `wpctl` and `pactl` show. PipeWire stores linear gain;
+    /// the user-facing scale is its cube root.
+    pub fn percent(&self) -> f64 {
+        self.linear.max(0.0).cbrt() * 100.0
+    }
+
+    /// Gain in dB: 20·log10(linear), which equals 60·log10(percent / 100).
+    pub fn db(&self) -> f64 {
+        20.0 * self.linear.log10()
+    }
+
+    /// Compare with 100% at the whole-percent precision the label shows.
+    pub fn level(&self) -> VolumeLevel {
+        let pct = self.percent().round();
+        if pct == 100.0 {
+            return VolumeLevel::Unity;
+        }
+        let db = if self.linear > 0.0 {
+            format!("{:+.1} dB", self.db())
+        } else {
+            "-∞ dB".to_string()
+        };
+        let text = format!("{pct:.0}% ({db})");
+        if pct > 100.0 {
+            VolumeLevel::Above(text)
+        } else {
+            VolumeLevel::Below(text)
+        }
+    }
+}
+
+/// One of the Scarlett's PipeWire sinks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PwSink {
+    /// The profile's name for this sink, e.g. `pro-output-0` or
+    /// `analog-surround-40`; shown only when the card has more than one.
+    pub name: String,
+    pub volume: PwVolume,
+}
+
+/// The PipeWire software state upstream of the Scarlett that changes levels.
+/// Read-only; `None` from [`query_card_state`] means "no information".
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PwCardState {
+    /// The card's active profile, e.g. "Pro Audio".
+    pub profile: Option<String>,
+    pub sinks: Vec<PwSink>,
+    /// Link id → volume of the stream at the other end of a link to one of
+    /// the Scarlett's nodes. Link ids are the same ones `pw-link -I` prints.
+    pub stream_volumes: HashMap<u32, PwVolume>,
+}
+
+/// Run `pw-dump` with a timeout and read the Scarlett's profile and volumes.
+/// Any failure (no `pw-dump`, no PipeWire, a timeout, an unknown shape)
+/// returns `None`, so the caller shows nothing extra.
+pub fn query_card_state(card: Option<&CardEntry>) -> Option<PwCardState> {
+    let text = run_bounded("pw-dump", &[], PW_DUMP_TIMEOUT).ok()?;
+    parse_pw_dump_for_card(&text, card)
+}
+
+fn props(obj: &Value) -> Option<&serde_json::Map<String, Value>> {
+    obj.get("info")?.get("props")?.as_object()
+}
+
+fn prop_str<'a>(obj: &'a Value, key: &str) -> Option<&'a str> {
+    props(obj)?.get(key)?.as_str()
+}
+
+/// An integer property; older PipeWire versions print some as strings.
+fn prop_u64(obj: &Value, key: &str) -> Option<u64> {
+    let v = props(obj)?.get(key)?;
+    v.as_u64().or_else(|| v.as_str()?.trim().parse().ok())
+}
+
+fn obj_type(obj: &Value) -> &str {
+    obj.get("type").and_then(Value::as_str).unwrap_or("")
+}
+
+fn obj_id(obj: &Value) -> Option<u64> {
+    obj.get("id")?.as_u64()
+}
+
+fn first_param<'a>(obj: &'a Value, name: &str) -> Option<&'a Value> {
+    obj.get("info")?
+        .get("params")?
+        .get(name)?
+        .as_array()?
+        .first()
+}
+
+/// The volume in a node's `Props` param. Nodes list several `Props`
+/// objects; the one with `channelVolumes` is the mixer's.
+fn node_volume(obj: &Value) -> Option<PwVolume> {
+    let list = obj.get("info")?.get("params")?.get("Props")?.as_array()?;
+    let p = list.iter().find(|p| p.get("channelVolumes").is_some())?;
+    let channels: Vec<f64> = p
+        .get("channelVolumes")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_f64)
+        .collect();
+    let loudest = channels.iter().copied().reduce(f64::max)?;
+    let main = p.get("volume").and_then(Value::as_f64).unwrap_or(1.0);
+    let linear = main * loudest;
+    if !linear.is_finite() || linear < 0.0 {
+        return None;
+    }
+    let muted = p.get("mute").and_then(Value::as_bool).unwrap_or(false);
+    Some(PwVolume { linear, muted })
+}
+
+/// Find the card's PipeWire device: by ALSA card number when PipeWire gives
+/// one, else by the same Focusrite name match the link list uses. Exactly
+/// one match or none, so two interfaces never get mixed up.
+fn find_device<'a>(objs: &'a [Value], card: Option<&CardEntry>) -> Option<&'a Value> {
+    let devices: Vec<&Value> = objs
+        .iter()
+        .filter(|o| obj_type(o).ends_with(":Device"))
+        .filter(|o| prop_str(o, "media.class") == Some("Audio/Device"))
+        .collect();
+    let card_no = |d: &Value| prop_u64(d, "api.alsa.card").or_else(|| prop_u64(d, "alsa.card"));
+    if let Some(c) = card {
+        let by_index: Vec<&Value> = devices
+            .iter()
+            .copied()
+            .filter(|d| card_no(d) == Some(u64::from(c.index)))
+            .collect();
+        if by_index.len() == 1 {
+            return by_index.first().copied();
+        }
+        if !by_index.is_empty() {
+            return None;
+        }
+    }
+    let by_name: Vec<&Value> = devices
+        .iter()
+        .copied()
+        .filter(|d| card.is_none() || card_no(d).is_none())
+        .filter(|d| prop_str(d, "device.name").is_some_and(|n| port_matches_focusrite(n, card)))
+        .collect();
+    if by_name.len() == 1 {
+        by_name.first().copied()
+    } else {
+        None
+    }
+}
+
+fn parse_pw_dump_for_card(text: &str, card: Option<&CardEntry>) -> Option<PwCardState> {
+    let root: Value = serde_json::from_str(text).ok()?;
+    let objs = root.as_array()?;
+    let device = find_device(objs, card)?;
+    let device_id = obj_id(device)?;
+
+    let profile = first_param(device, "Profile").and_then(|p| {
+        p.get("description")
+            .or_else(|| p.get("name"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+    });
+
+    let nodes: HashMap<u64, &Value> = objs
+        .iter()
+        .filter(|o| obj_type(o).ends_with(":Node"))
+        .filter_map(|o| Some((obj_id(o)?, o)))
+        .collect();
+    let mut card_nodes: Vec<(u64, &Value)> = nodes
+        .iter()
+        .filter(|(_, n)| prop_u64(n, "device.id") == Some(device_id))
+        .map(|(id, n)| (*id, *n))
+        .collect();
+    card_nodes.sort_by_key(|(id, _)| *id);
+
+    let sinks = card_nodes
+        .iter()
+        .filter(|(_, n)| prop_str(n, "media.class") == Some("Audio/Sink"))
+        .filter_map(|(id, n)| {
+            let name = prop_str(n, "device.profile.name")
+                .map(String::from)
+                .unwrap_or_else(|| format!("#{id}"));
+            Some(PwSink {
+                name,
+                volume: node_volume(n)?,
+            })
+        })
+        .collect();
+
+    let is_card_node = |id: u64| card_nodes.iter().any(|(n, _)| *n == id);
+    let stream_volume = |id: u64| {
+        let n = nodes.get(&id)?;
+        prop_str(n, "media.class")?
+            .starts_with("Stream/")
+            .then_some(())?;
+        node_volume(n)
+    };
+    let mut stream_volumes = HashMap::new();
+    for link in objs.iter().filter(|o| obj_type(o).ends_with(":Link")) {
+        let info = link.get("info");
+        let end = |key: &str| info?.get(key)?.as_u64();
+        let (Some(link_id), Some(out_node), Some(in_node)) =
+            (obj_id(link), end("output-node-id"), end("input-node-id"))
+        else {
+            continue;
+        };
+        let other = if is_card_node(in_node) {
+            out_node
+        } else if is_card_node(out_node) {
+            in_node
+        } else {
+            continue;
+        };
+        if let (Ok(link_id), Some(v)) = (u32::try_from(link_id), stream_volume(other)) {
+            stream_volumes.insert(link_id, v);
+        }
+    }
+
+    Some(PwCardState {
+        profile,
+        sinks,
+        stream_volumes,
+    })
+}
+
 pub fn disconnect_link(link_id: u32) -> Result<(), String> {
     let id_str = link_id.to_string();
-    run_pw_link_bounded(&["-d", &id_str], PW_LINK_TIMEOUT).map(|_| ())
+    run_bounded("pw-link", &["-d", &id_str], PW_LINK_TIMEOUT).map(|_| ())
 }
 
 pub fn short_port(port: &str) -> String {
@@ -241,5 +491,142 @@ mod tests {
             short_port(&v_links[0].output_port),
             "Vocaster In:capture_FL"
         );
+    }
+
+    /// `pw-dump` from PipeWire 1.6.9 with a Scarlett 4i4 3rd Gen on Pro Audio
+    /// and one browser stream playing to it, trimmed to the objects the parser
+    /// reads. Scrubbed: the serial in node and device names is `TEST`, the
+    /// application is `Example App`, the monitor model is neutral, and host,
+    /// user, machine id, sysfs and bus paths, `device.serial` and
+    /// `object.path` are dropped.
+    const PRO_AUDIO_DUMP: &str = include_str!("../tests/fixtures/pw-dump/4i4-pro-audio.json");
+
+    fn card_4i4() -> CardEntry {
+        CardEntry {
+            index: 1,
+            alsa_id: "USB".into(),
+            name: "Scarlett 4i4 USB".into(),
+            usb_id: "1235:8212".into(),
+            generation: "Gen 3".into(),
+        }
+    }
+
+    /// The fixture with one node's mixer `Props` changed.
+    fn dump_with(node_id: u64, volume: f64, channel: f64, mute: bool) -> String {
+        let mut root: Value = serde_json::from_str(PRO_AUDIO_DUMP).unwrap();
+        for obj in root.as_array_mut().unwrap() {
+            if obj["id"] == node_id {
+                let p = &mut obj["info"]["params"]["Props"][0];
+                p["volume"] = volume.into();
+                p["mute"] = mute.into();
+                for c in p["channelVolumes"].as_array_mut().unwrap() {
+                    *c = channel.into();
+                }
+            }
+        }
+        root.to_string()
+    }
+
+    #[test]
+    fn reads_profile_sink_and_stream_volume_from_real_dump() {
+        let state = parse_pw_dump_for_card(PRO_AUDIO_DUMP, Some(&card_4i4())).unwrap();
+        assert_eq!(state.profile.as_deref(), Some("Pro Audio"));
+        assert_eq!(state.sinks.len(), 1, "the HDMI sink is another card");
+        assert_eq!(state.sinks[0].name, "pro-output-0");
+        assert_eq!(state.sinks[0].volume.level(), VolumeLevel::Unity);
+        // Both of the stream's port links, by the ids `pw-link -I` prints.
+        let mut ids: Vec<u32> = state.stream_volumes.keys().copied().collect();
+        ids.sort();
+        assert_eq!(ids, vec![114, 154]);
+        // 0.994406 linear is what pactl shows as "65414 / 100% / -0.05 dB".
+        let v = state.stream_volumes[&154];
+        assert!((v.percent() - 99.81).abs() < 0.01, "{}", v.percent());
+        assert!((v.db() - -0.049).abs() < 0.001, "{}", v.db());
+        assert_eq!(v.level(), VolumeLevel::Unity);
+    }
+
+    #[test]
+    fn volume_labels_follow_the_cubic_scale() {
+        let at = |pct: f64| PwVolume {
+            linear: (pct / 100.0).powi(3),
+            muted: false,
+        };
+        assert_eq!(
+            at(107.0).level(),
+            VolumeLevel::Above("107% (+1.8 dB)".into())
+        );
+        assert_eq!(at(80.0).level(), VolumeLevel::Below("80% (-5.8 dB)".into()));
+        assert_eq!(at(100.0).level(), VolumeLevel::Unity);
+        assert_eq!(at(100.4).level(), VolumeLevel::Unity);
+        assert_eq!(at(0.0).level(), VolumeLevel::Below("0% (-∞ dB)".into()));
+    }
+
+    #[test]
+    fn sink_and_stream_volumes_and_mute_come_from_props() {
+        let sink_80 = dump_with(46, 1.0, 0.8f64.powi(3), true);
+        let state = parse_pw_dump_for_card(&sink_80, Some(&card_4i4())).unwrap();
+        assert_eq!(
+            state.sinks[0].volume.level(),
+            VolumeLevel::Below("80% (-5.8 dB)".into())
+        );
+        assert!(state.sinks[0].volume.muted);
+
+        // `volume` multiplies `channelVolumes`.
+        let stream_107 = dump_with(172, 1.07f64.powi(3), 1.0, false);
+        let state = parse_pw_dump_for_card(&stream_107, Some(&card_4i4())).unwrap();
+        assert_eq!(
+            state.stream_volumes[&114].level(),
+            VolumeLevel::Above("107% (+1.8 dB)".into())
+        );
+    }
+
+    #[test]
+    fn other_cards_and_unknown_shapes_give_no_information() {
+        let mut other = card_4i4();
+        other.index = 7;
+        other.name = "Scarlett 18i20 USB".into();
+        assert_eq!(parse_pw_dump_for_card(PRO_AUDIO_DUMP, Some(&other)), None);
+        for junk in [
+            "",
+            "not json",
+            "{}",
+            "[]",
+            "[1, \"x\", null]",
+            "[{\"type\": 3}]",
+        ] {
+            assert_eq!(
+                parse_pw_dump_for_card(junk, Some(&card_4i4())),
+                None,
+                "{junk}"
+            );
+        }
+        // A truncated dump (killed by the timeout mid-write) is not JSON.
+        let cut = &PRO_AUDIO_DUMP[..PRO_AUDIO_DUMP.len() / 2];
+        assert_eq!(parse_pw_dump_for_card(cut, Some(&card_4i4())), None);
+    }
+
+    #[test]
+    fn missing_params_mean_no_profile_and_no_volumes() {
+        let mut root: Value = serde_json::from_str(PRO_AUDIO_DUMP).unwrap();
+        for obj in root.as_array_mut().unwrap() {
+            obj["info"].as_object_mut().map(|i| i.remove("params"));
+        }
+        let state = parse_pw_dump_for_card(&root.to_string(), Some(&card_4i4())).unwrap();
+        assert_eq!(state.profile, None);
+        assert!(state.sinks.is_empty());
+        assert!(state.stream_volumes.is_empty());
+    }
+
+    #[test]
+    fn device_found_by_name_when_no_card_number() {
+        let mut root: Value = serde_json::from_str(PRO_AUDIO_DUMP).unwrap();
+        for obj in root.as_array_mut().unwrap() {
+            if let Some(p) = obj["info"]["props"].as_object_mut() {
+                p.remove("alsa.card");
+                p.remove("api.alsa.card");
+            }
+        }
+        let state = parse_pw_dump_for_card(&root.to_string(), Some(&card_4i4())).unwrap();
+        assert_eq!(state.profile.as_deref(), Some("Pro Audio"));
     }
 }
