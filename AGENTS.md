@@ -50,6 +50,7 @@ event-driven `--daemon` JSON-lines interface.
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
+| `preview.png` | The same picture at the repository root, where the Omarchy plugin marketplace looks for a preview. A copy, never a symlink: `omarchy plugin validate` rejects a folder that contains one. Replace both files together |
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
 | `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
