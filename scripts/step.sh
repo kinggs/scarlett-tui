@@ -34,6 +34,9 @@ run)
     ms=$(($(now) - start))
     echo "$ms $step" >>"$dir/times"
     printf '  ok      %-16s %8s\n' "$step" "$(secs "$ms")"
+    # A check a step could not run says "<check>: skipped, <why>": shown,
+    # because a skip is not a pass.
+    grep -h ': skipped, ' "$dir/$step.log" | sed 's/^/          /' || true
   else
     ms=$(($(now) - start))
     echo "$ms $step FAILED" >>"$dir/times"

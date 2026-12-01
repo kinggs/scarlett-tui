@@ -5,3 +5,5 @@
 # Kept to a bare version so fresh clones do not prompt for `mise trust`.
 [tools]
 rust = "1.100.0"
+# scripts/check-plugin.sh lints scripts/*.sh with it (CI's runner has its own).
+shellcheck = "0.11.0"

@@ -13,8 +13,8 @@
 # Which files each check reads, so the rules stay honest:
 #   - cargo test embeds docs/AGENT-BRIEF.md, docs/JSON.md, the Makefile and
 #     Service.qml, compares design/tui-*.svg, and reads tests/fixtures/;
-#   - check-plugin reads the QML, manifest.json and scripts/, and runs
-#     shellcheck over scripts/*.sh;
+#   - check-plugin reads the QML, manifest.json and scripts/, and lints
+#     every scripts/*.sh with ShellCheck;
 #   - check-release copies Cargo.*, manifest.json, LICENSE, README.md and
 #     CREDITS.md, and reads the debug binary cargo test builds.
 set -euo pipefail

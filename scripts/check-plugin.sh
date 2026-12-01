@@ -225,6 +225,9 @@ PY
 if command -v shellcheck >/dev/null 2>&1 && shellcheck --version >/dev/null 2>&1; then
   shellcheck scripts/*.sh
   echo "shellcheck ok"
+else
+  # Said, not silent: a check that did not run is not a pass (issue #63).
+  echo "shellcheck: skipped, not installed (mise install, in this folder, installs it)" >&2
 fi
 
 QMLLINT=""
