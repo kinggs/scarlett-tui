@@ -115,3 +115,40 @@ fn log_off_and_one_shot_commands_write_nothing() {
     );
     let _ = fs::remove_dir_all(&state_home);
 }
+
+#[test]
+fn report_without_a_card_still_prints_and_exits_like_json() {
+    let bin = env!("CARGO_BIN_EXE_scarlett-tui");
+    let state_home = temp_state_home("report");
+    let log_dir = state_home.join("scarlett-tui");
+    fs::create_dir_all(&log_dir).unwrap();
+    let old: String = (0..250).map(|i| format!("old line {i}\n")).collect();
+    fs::write(log_dir.join("scarlett-tui.log.1"), old).unwrap();
+    fs::write(log_dir.join("scarlett-tui.log"), "newest line\n").unwrap();
+
+    let out = Command::new(bin)
+        .args(["--report", "--card", "999"])
+        .env("XDG_STATE_HOME", &state_home)
+        .env_remove("SCARLETT_TUI_LOG")
+        .output()
+        .expect("run --report");
+    assert_eq!(out.status.code(), Some(1), "no card: the --json exit code");
+    let text = String::from_utf8(out.stdout).expect("utf-8");
+    for want in [
+        "===== scarlett-tui report =====",
+        "No Focusrite card 999 found or readable.",
+        "\"connected\":false",
+        "No dump: no card.",
+        "===== Event log (last 200 lines of $XDG_STATE_HOME/scarlett-tui/scarlett-tui.log) =====",
+        "old line 51\n",
+        "newest line\n\n===== End of report =====\n",
+    ] {
+        assert!(text.contains(want), "{want:?} in\n{text}");
+    }
+    assert!(!text.contains("old line 50\n"), "only the last 200 lines");
+    assert!(
+        !text.contains(&state_home.display().to_string()),
+        "no paths"
+    );
+    let _ = fs::remove_dir_all(&state_home);
+}

@@ -130,6 +130,11 @@ fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
 
+/// The log file this environment would use, whether or not logging is on.
+pub fn log_path() -> Option<PathBuf> {
+    log_dir_from(env("XDG_STATE_HOME").as_deref(), env("HOME").as_deref()).map(|d| d.join(LOG_FILE))
+}
+
 /// One-line description of where the log is, for the `?` overlay. Before
 /// [`init`] (as in tests and screenshots) it is the default location.
 pub fn location_hint() -> String {
@@ -501,6 +506,18 @@ pub fn clips_latched(
     }
 }
 
+/// The last `n` lines of the log and its rotated copy, oldest first.
+pub fn tail_lines(path: &Path, n: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for p in [rotated_path(path), path.to_path_buf()] {
+        if let Ok(bytes) = fs::read(&p) {
+            lines.extend(String::from_utf8_lossy(&bytes).lines().map(str::to_string));
+        }
+    }
+    let skip = lines.len().saturating_sub(n);
+    lines.split_off(skip)
+}
+
 /// Test-only capture: while [`capture::start`] is active on a thread, that
 /// thread's log calls go to a buffer instead of the global logger, so a test
 /// can read what real call sites log.
@@ -681,6 +698,9 @@ mod tests {
         assert!(cur <= 4096 + 200, "current {cur}");
         assert!(old > 4096 && old <= 4096 + 200, "rotated {old}");
         assert!(!d.join("scarlett-tui.log.1.1").exists());
+        let tail = tail_lines(&path, 5);
+        assert_eq!(tail.len(), 5);
+        assert!(tail[4].ends_with("event 399"), "{tail:?}");
         let _ = fs::remove_dir_all(&d);
     }
 

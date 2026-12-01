@@ -606,15 +606,26 @@ pub fn run_list_json() -> i32 {
 }
 
 pub fn run_once_json(card_override: Option<u32>) -> i32 {
+    let (code, _, line) = snapshot_document(card_override);
+    let mut out = io::stdout().lock();
+    let _ = writeln!(out, "{line}").and_then(|_| out.flush());
+    code
+}
+
+/// The `--json` document as one line, with its exit code and the card it
+/// describes: 0 and the snapshot, or 1 and the disconnected `state` when no
+/// card can be read. `--report` embeds the same line.
+pub fn snapshot_document(card_override: Option<u32>) -> (i32, Option<CardEntry>, String) {
     let Some((_alsa, model)) = open_model(card_override) else {
-        let _ = emit_disconnected(0);
-        return 1;
+        return (1, None, disconnected_json(0).to_string());
     };
     let pw_count = pipewire::list_links_for_card(Some(&model.card))
         .map(|ls| ls.iter().filter(|l| l.is_scarlett).count())
         .unwrap_or(0);
-    let _ = emit_json(&build_snapshot(&model, 1, pw_count));
-    0
+    let line = serde_json::to_string(&build_snapshot(&model, 1, pw_count)).unwrap_or_else(|e| {
+        serde_json::json!({"type": "error", "message": e.to_string()}).to_string()
+    });
+    (0, Some(model.card.clone()), line)
 }
 
 /// Log the channels that newly latched a clip on this frame.

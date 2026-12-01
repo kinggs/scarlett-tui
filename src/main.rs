@@ -6,6 +6,7 @@ mod keys;
 mod log;
 mod model;
 mod pipewire;
+mod report;
 #[cfg(test)]
 mod screenshot_svg;
 mod ui;
@@ -26,6 +27,10 @@ fn print_help() {
              Print meter peaks as JSON and exit: one read, or 20 Hz for SECS\n    \
              seconds (e.g. 5 or 0.5, at most 3600)\n  \
            scarlett-tui --list [--json]      List detected Focusrite USB cards (as JSON with --json)\n  \
+           scarlett-tui --report [--card N] [--keep-name]\n    \
+             Print a plain-text bug report (version, kernel, card, --json, an\n    \
+             alsactl dump, recent log lines) and exit. The device name is\n    \
+             blanked unless --keep-name. Save it: --report > scarlett-report.txt\n  \
            scarlett-tui --help               Show this help\n\n\
          EVENT LOG:\n  \
            ~/.local/state/scarlett-tui/scarlett-tui.log (or $XDG_STATE_HOME/scarlett-tui/),\n  \
@@ -62,6 +67,7 @@ enum Mode {
     Json,
     Daemon,
     Meters(f64),
+    Report,
 }
 
 #[derive(Debug, PartialEq)]
@@ -70,6 +76,8 @@ struct Cli {
     card: Option<u32>,
     no_color: bool,
     ascii: bool,
+    /// `--report --keep-name`: leave the device name in the dump.
+    keep_name: bool,
 }
 
 /// Parse the arguments after the program name. `Err` is the message for an
@@ -81,6 +89,7 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
         card: None,
         no_color: false,
         ascii: false,
+        keep_name: false,
     };
     let (mut list, mut json) = (false, false);
     let mut i = 0;
@@ -106,6 +115,8 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
                 }
                 cli.mode = Mode::Meters(secs.unwrap_or(0.0));
             }
+            "--report" => cli.mode = Mode::Report,
+            "--keep-name" => cli.keep_name = true,
             "--no-color" => cli.no_color = true,
             "--ascii" => cli.ascii = true,
             "--card" => match args.get(i + 1).and_then(|v| v.parse::<u32>().ok()) {
@@ -121,6 +132,9 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
     }
     if list && json {
         cli.mode = Mode::ListJson;
+    }
+    if cli.keep_name && cli.mode != Mode::Report {
+        return Err("--keep-name only applies to --report".into());
     }
     Ok(cli)
 }
@@ -160,6 +174,7 @@ fn main() {
         Mode::Json => process::exit(daemon::run_once_json(card_override)),
         Mode::Daemon => process::exit(daemon::run_daemon(card_override)),
         Mode::Meters(secs) => process::exit(daemon::run_meters(card_override, secs)),
+        Mode::Report => process::exit(report::run_report(card_override, cli.keep_name)),
         _ => {
             let opts = ui::RenderOpts::from_env(
                 cli.no_color,
@@ -206,6 +221,20 @@ mod tests {
         assert!(mode(&["--meters", "-1"]).is_err());
         assert!(mode(&["--card", "x"]).is_err());
         assert!(mode(&["--bogus"]).is_err());
+    }
+
+    #[test]
+    fn report_takes_card_and_keep_name() {
+        let args: Vec<String> = ["--report", "--card", "1", "--keep-name"]
+            .map(String::from)
+            .to_vec();
+        let cli = parse_args(&args).unwrap();
+        assert_eq!(cli.mode, Mode::Report);
+        assert_eq!(cli.card, Some(1));
+        assert!(cli.keep_name);
+        assert!(!parse_args(&["--report".to_string()]).unwrap().keep_name);
+        assert!(mode(&["--keep-name"]).is_err(), "only with --report");
+        assert!(mode(&["--json", "--keep-name"]).is_err());
     }
 
     #[test]
