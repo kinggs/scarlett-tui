@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-03
+
 ### Added
 - What making `stable` the default branch changes on GitHub, and the steps
   of the switch (docs/RELEASING.md); pull requests name `main` as their
@@ -20,8 +22,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `make help` lists the targets and is the default goal (issue #63).
 - `rustfmt.toml` pins `style_edition = "2024"`; `mise.toml` pins ShellCheck
   0.11.0.
-
-### Changed
 - `make check` is now the same gate as `make verify` (it adds the release
   build); `make test`, `make lint` and `make build` are unchanged. CI's
   check job runs `make verify`. `AGENTS.md`, `CONTRIBUTING.md`, the pull
@@ -29,16 +29,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Clippy builds in `target/clippy`, so it runs beside the other builds.
 - Every action in `ci.yml` is pinned by full commit SHA, as in
   `release.yml`.
-
-### Fixed
 - `scripts/check-plugin.sh` skipped ShellCheck silently where it was not
   installed; it now says so, and `mise install` installs it.
 - `CREDITS.md`: alsa-lib is linked by the `#[link(name = "asound")]`
   attribute in `src/alsa_ctl.rs`, not a `build.rs` (issue #60).
-
-## [0.1.0] - 2026-12-03
-
-### Added
 - The desktop entry on Omarchy finds its own window: it opens a floating
   `TUI.float` window titled `io.github.kinggs.scarlett-tui` and focuses it
   by that title, so another program launched as `TUI.float` no longer takes
