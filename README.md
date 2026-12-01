@@ -93,7 +93,7 @@ marks writable works on every model, and one that fails is a driver bug.
 | **Scarlett Gen 2** (`6i6`, `18i20`) | `scarlett2` | ⚠ Built offline from a state file |
 | **Scarlett Gen 3** (`Solo`, `2i2`, `8i6`, `18i8`, `18i20`) | `scarlett2` | ⚠ Built offline from a state file |
 | **Scarlett Gen 4** (`Solo`, `2i2`, `4i4`) | `scarlett2` | ⚠ Built offline from a state file |
-| **Scarlett Gen 4 large** (`16i16`, `18i16`, `18i20`) | `fcp` + `fcp-server` | ⚠ Built offline from a state file. Meter order is unconfirmed, so meters keep neutral `Meter NN` labels. Firmware shows only the first of its four parts (`FW 2`) |
+| **Scarlett Gen 4 large** (`16i16`, `18i16`, `18i20`) | `fcp` + `fcp-server` | ⚠ Built offline from a state file. Meter order is unconfirmed, so meters keep neutral `Meter NN` labels. |
 | **Clarett+** (`2Pre`, `4Pre`, `8Pre`) | `scarlett2` | ⚠ Built offline from a state file |
 | **Vocaster** (`One`, `Two`) | `scarlett2` | ⚠ Built offline from a state file |
 | **Clarett USB** (`2Pre`, `4Pre`, `8Pre`) | `scarlett2` | ⚠ Control names audited against the driver; no state file |

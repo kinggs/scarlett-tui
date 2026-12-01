@@ -956,12 +956,10 @@ state.Other {
 
     /// FCP models publish `Firmware Version` as four integers (here
     /// `2, 0, 2464, 0`; alsa-scarlett-gui reads them as one four-part
-    /// version). The model keeps only the first, so the TUI, `--json` and
-    /// the panel show "FW 2". Fixing it means changing `firmware` from a
-    /// number to a string in the `--json` interface, which is the
-    /// maintainer's call, so this stays ignored until that is decided.
+    /// version). The model used to keep only the first, so the TUI, `--json`
+    /// and the panel showed "FW 2". `firmware` is now a string in `--json`
+    /// for every model, so the type does not depend on the driver.
     #[test]
-    #[ignore = "FCP firmware is four integers; fixing it changes the --json type of `firmware`"]
     fn fcp_firmware_version_keeps_all_four_parts() {
         let f = FIXTURES
             .iter()
@@ -970,5 +968,19 @@ state.Other {
         let m = fixture_model(f);
         let v = crate::daemon::snapshot_json(&m);
         assert_eq!(v["firmware"], "2.0.2464.0");
+        assert_eq!(v["firmware_versions"][0][1], "2.0.2464.0");
+        assert!(
+            m.firmware_versions
+                .iter()
+                .any(|(n, v)| n == "ESP Firmware Version" && v == "1.0.0.364")
+        );
+
+        // A scarlett2 model keeps its single integer, as text.
+        let f = FIXTURES
+            .iter()
+            .find(|f| f.file == "Scarlett Gen 4 2i2.state")
+            .unwrap();
+        let v = crate::daemon::snapshot_json(&fixture_model(f));
+        assert!(v["firmware"].as_str().unwrap().parse::<u32>().is_ok());
     }
 }

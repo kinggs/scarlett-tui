@@ -36,3 +36,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   from a state file ⚠.
 - Hardware-verified on Focusrite Scarlett 4i4 (3rd Gen) (`1235:8212`, firmware
   `1605`, Linux `7.2.15`).
+
+### Changed
+- **JSON interface:** `firmware` and the values in `firmware_versions` from
+  `--json` and `--daemon` are now strings, not numbers (`"1605"`). FCP
+  devices (Gen 4 `16i16`, `18i16`, `18i20`) publish a four-part version, which
+  now shows in full (`2.0.2464.0`) instead of "FW 2". Scripts that read
+  `firmware` as a number must parse the string.

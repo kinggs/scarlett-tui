@@ -23,9 +23,9 @@ struct SnapshotPayload<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     card: Option<&'a CardEntry>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    firmware: Option<i64>,
+    firmware: Option<&'a str>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    firmware_versions: &'a [(String, i64)],
+    firmware_versions: &'a [(String, String)],
     sync_status: String,
     locked: bool,
     active_rate: Option<u32>,
@@ -512,7 +512,7 @@ fn build_snapshot<'a>(
         mixer_available,
         generation,
         card: Some(&model.card),
-        firmware: model.firmware,
+        firmware: model.firmware.as_deref(),
         firmware_versions: &model.firmware_versions,
         sync_status,
         locked: model.is_locked(),

@@ -1517,6 +1517,7 @@ impl App {
             };
             let fw = m
                 .firmware
+                .as_ref()
                 .map(|v| format!("FW {v}"))
                 .unwrap_or_else(|| "FW ?".into());
             let pw_count = self.pw_links.iter().filter(|l| l.is_scarlett).count();
@@ -2592,9 +2593,7 @@ impl App {
             right.push(about("USB", m.card.usb_id.clone()));
             right.push(about(
                 "FW",
-                m.firmware
-                    .map(|v| v.to_string())
-                    .unwrap_or_else(|| "?".into()),
+                m.firmware.clone().unwrap_or_else(|| "?".into()),
             ));
             right.push(about(
                 "Card",
