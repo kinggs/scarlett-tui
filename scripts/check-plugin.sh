@@ -128,9 +128,23 @@ path = "scripts/ask-agent.sh"
 src = Path(path).read_text(encoding="utf-8")
 code = "\n".join("" if l.lstrip().startswith("#") else l for l in src.splitlines())
 
+# Flags that let an agent act without asking (issue #56: "no flag that lets
+# the agent act without asking"). Omarchy's launcher's, plus the other
+# spellings in the installed agents' --help (codex 0.172, claude 2.1,
+# agy 1.5, copilot 1.0; read 1 December 2026).
 FLAGS = ["--dangerously-skip-permissions", "--allow-all", "--yolo", "--permission-mode",
          "--approve-for-me", "--auto", "--auto-approve", "--trust-all-tools",
-         "--dangerously-allow-all", "--approval-mode", "--trust"]
+         "--dangerously-allow-all", "--approval-mode", "--trust",
+         "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust",
+         "--allow-dangerously-skip-permissions", "--allow-all-tools", "--allow-all-paths",
+         "--allow-all-urls", "--allow-tool", "--assisted-approval", "--trust-folder",
+         "--force", "danger-full-access", "--ask-for-approval", "-a", "--sandbox", "-s",
+         "--mode", "--settings", "-c", "--config"]
+# Ask-first flags that are allowed, each with where its meaning was
+# verified. Empty: none has yet been shown to only let the agent ask
+# (docs/AGENT-SANDBOXES.md). An entry here is removed from FLAGS above.
+ALLOWED = []
+FLAGS = [f for f in FLAGS if f not in ALLOWED]
 def bad(text):
     hits = [f for f in FLAGS if re.search(r"(?<![\w-])" + re.escape(f) + r"(?![\w-])", text)]
     hits += re.findall(r"(?<![\w-])omarchy-agent(?:-prompt)?(?![\w-])", text)

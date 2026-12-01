@@ -80,10 +80,15 @@ event-driven `--daemon` JSON-lines interface.
     `Style.duration(<ms>)` (enforced by `scripts/check-plugin.sh`).
   - Never call `sudo` or `pkexec` from the plugin or binary.
   - `scripts/ask-agent.sh` starts the agent with the person's own permission
-    settings: no permission-bypass flag, and never `omarchy-agent` or
-    `omarchy-agent-prompt`, which always add one (Kenny's ruling, issue #40;
-    enforced by `scripts/check-plugin.sh`). The prompt stays a fixed string;
-    nothing read from the device goes into it.
+    settings: no flag that lets the agent act without asking; a flag that
+    only lets it ask is allowed (Kenny, 1 December 2026, issue #56). Never
+    `omarchy-agent` or `omarchy-agent-prompt`, which always add a bypass
+    flag. Enforced by `scripts/check-plugin.sh`. No ask-first flag is passed
+    yet: none was shown to help without widening what runs unasked
+    ([docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md)). The prompt stays a
+    fixed string; nothing read from the device goes into it.
+    History: the first ruling was "no permission-bypass flag" at all
+    (Kenny, issue #40).
   - Keep `manifest.json` and `Panel.qml` at the repository root, and no
     symlinks anywhere in the repository. `omarchy plugin add <git URL>` and
     the Omarchy plugin marketplace (`omacom/omarchy-plugin-marketplace`,

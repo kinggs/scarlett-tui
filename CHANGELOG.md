@@ -115,6 +115,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   records the failed open with the reason once, then counts repeats.
   ⚠ The panel wording is checked by `make check` only, not seen in a
   running shell.
+- `docs/AGENT-SANDBOXES.md`: per coding agent, whether its sandbox sees
+  `/dev/snd` and PipeWire and whether it can ask to leave it. Codex's hides
+  both, and in a folder it does not trust it cannot ask; the fix is the
+  person's Codex setting, not a launcher flag. The **Ask agent** guard in
+  `scripts/check-plugin.sh` now also refuses Codex's, Claude Code's,
+  Antigravity's and Copilot's other auto-approve and sandbox-widening flags,
+  with an empty allow-list for ask-first flags (issue #56).
 
 ### Changed
 - **Clip latch on outputs:** Analogue, S/PDIF and ADAT output meters latch
