@@ -134,8 +134,13 @@ folder):
    `src/daemon.rs` for any parsing, routing, or model change. A model change
    must keep every row of `FIXTURES` in `src/alsa_state.rs` passing; change a
    row only when the state file or the kernel's port table says it is wrong.
-3. Run `make check` before pushing. It is the one command: it runs what
-   `make test` and `make lint` run (CI runs those two separately).
-4. If the TUI changed visibly, run `make screenshots` and commit `design/`.
-5. Fill in `.github/PULL_REQUEST_TEMPLATE.md`, noting which hardware model (if
+3. Run `make check` and `make build` before pushing. `make check` covers
+   `make test` and `make lint`; with `make build` that is every box the pull
+   request template ticks.
+4. If you changed what the TUI shows on a device, run the hardware-only test
+   with a Scarlett attached and look at `target/device-shots/tui-*.svg`:
+   `cargo test --locked -- --ignored capture_device_screens`. It is read-only
+   and skipped by `make test`, because CI has no device.
+5. If the TUI changed visibly, run `make screenshots` and commit `design/`.
+6. Fill in `.github/PULL_REQUEST_TEMPLATE.md`, noting which hardware model (if
    any) you verified on and marking anything untested with `⚠`.
