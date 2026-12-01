@@ -1,5 +1,6 @@
 use crate::alsa_ctl::{
-    AlsaCard, CardEntry, ControlKind, discover_focusrite_cards, read_stream_rate,
+    AlsaCard, CardEntry, ControlError, ControlKind, OpenError, Unopened, discover_focusrite_cards,
+    read_stream_rate,
 };
 use crate::log::{self, Component::Daemon};
 use crate::model::{ClipLatch, RouteGroup, ScarlettModel, meter_to_dbfs_with_max};
@@ -19,7 +20,11 @@ const PW_REFRESH_INTERVAL: Duration = Duration::from_secs(3);
 /// a field or command added, removed, renamed, or changed in type or meaning
 /// (docs/JSON.md "Version and protocol"). `Panel.qml` names the lowest it
 /// needs in `requiredProtocol`.
-pub(crate) const JSON_PROTOCOL: u32 = 1;
+pub(crate) const JSON_PROTOCOL: u32 = 2;
+
+/// Exit code of `--json`, `--meters` and `--report` when a Focusrite card is
+/// found in `/proc/asound` but its control device cannot be opened.
+pub const EXIT_UNOPENED: i32 = 3;
 
 /// The binary's version, sent in every `state` as `version`.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -648,13 +653,22 @@ fn emit_error(msg: &str) -> io::Result<()> {
     })
 }
 
-fn emit_disconnected(generation: u64) -> io::Result<()> {
-    emit_json(&disconnected_json(generation))
+fn emit_disconnected(generation: u64, unopened: Option<&Unopened>) -> io::Result<()> {
+    emit_json(&disconnected_json(generation, unopened))
 }
 
-/// The `state` message sent while no card can be read.
-fn disconnected_json(generation: u64) -> serde_json::Value {
-    serde_json::json!({
+/// The fields that say a card was found but cannot be opened: `card`,
+/// `control_error` and `control_error_message`, added to `doc`.
+fn add_unopened(doc: &mut serde_json::Value, u: &Unopened) {
+    doc["card"] = serde_json::to_value(&u.card).unwrap_or_default();
+    doc["control_error"] = u.error.kind.as_str().into();
+    doc["control_error_message"] = u.sentence().into();
+}
+
+/// The `state` message sent while no card can be read. With `unopened`, a
+/// card was found and its control device would not open: it says which and why.
+fn disconnected_json(generation: u64, unopened: Option<&Unopened>) -> serde_json::Value {
+    let mut doc = serde_json::json!({
         "type": "state",
         "version": VERSION,
         "protocol": JSON_PROTOCOL,
@@ -673,49 +687,171 @@ fn disconnected_json(generation: u64) -> serde_json::Value {
         "pw_scarlett_links": 0,
         "pipewire_available": false,
         "meter_labels": []
-    })
+    });
+    if let Some(u) = unopened {
+        add_unopened(&mut doc, u);
+    }
+    doc
+}
+
+/// Open `entry`'s control interface and build its model, or say why not.
+fn open_entry(entry: CardEntry) -> Result<(AlsaCard, ScarlettModel), Box<Unopened>> {
+    let alsa = match AlsaCard::open(entry.index) {
+        Ok(a) => a,
+        Err(error) => return Err(Box::new(Unopened { card: entry, error })),
+    };
+    let ctrls = match alsa.enumerate() {
+        Ok(c) => c,
+        Err(e) => {
+            return Err(Box::new(Unopened {
+                card: entry,
+                error: OpenError::other(format!("control list: {e}")),
+            }));
+        }
+    };
+    let stream = read_stream_rate(entry.index);
+    Ok((alsa, ScarlettModel::build(entry, stream, ctrls)))
 }
 
 /// Find the selected (or first) Focusrite card, open its control interface
-/// and build its model. `None` when no card is found or it cannot be read.
-fn open_model(card_override: Option<u32>) -> Option<(AlsaCard, ScarlettModel)> {
+/// and build its model. `Err(None)` when no card is found; `Err(Some(_))`
+/// when one is found but cannot be opened or read.
+fn open_model(
+    card_override: Option<u32>,
+) -> Result<(AlsaCard, ScarlettModel), Option<Box<Unopened>>> {
     let cards = discover_focusrite_cards();
     let entry = match card_override {
         Some(idx) => cards.into_iter().find(|c| c.index == idx),
         None => cards.into_iter().next(),
-    }?;
-    let alsa = AlsaCard::open(entry.index).ok()?;
-    let ctrls = alsa.enumerate().ok()?;
-    let stream = read_stream_rate(entry.index);
-    Some((alsa, ScarlettModel::build(entry, stream, ctrls)))
+    }
+    .ok_or(None)?;
+    open_entry(entry).map_err(Some)
+}
+
+/// One `--list --json` element: the snapshot's `card` block, and whether
+/// its control device opens.
+#[derive(Serialize)]
+struct ListEntry {
+    #[serde(flatten)]
+    card: CardEntry,
+    control_open: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    control_error: Option<ControlError>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    control_error_message: Option<String>,
+}
+
+impl ListEntry {
+    fn new(card: CardEntry, open: Result<(), OpenError>) -> Self {
+        match open {
+            Ok(()) => Self {
+                card,
+                control_open: true,
+                control_error: None,
+                control_error_message: None,
+            },
+            Err(error) => {
+                let kind = error.kind;
+                let u = Unopened { card, error };
+                Self {
+                    control_error: Some(kind),
+                    control_error_message: Some(u.sentence()),
+                    control_open: false,
+                    card: u.card,
+                }
+            }
+        }
+    }
+}
+
+/// Each detected card, with the result of opening its control device once
+/// (and closing it at once). `--list` and `--list --json` share it.
+pub fn list_cards() -> Vec<(CardEntry, Result<(), OpenError>)> {
+    discover_focusrite_cards()
+        .into_iter()
+        .map(|c| {
+            let open = AlsaCard::open(c.index).map(drop);
+            (c, open)
+        })
+        .collect()
+}
+
+/// One `--list` text line; a card whose control device does not open says
+/// so and why, as the `control_error` value.
+pub fn list_line(c: &CardEntry, error: Option<ControlError>) -> String {
+    let line = format!(
+        "card {} [{}]: {} ({}, USB {})",
+        c.index, c.alsa_id, c.name, c.generation, c.usb_id
+    );
+    match error {
+        None => line,
+        Some(k) => format!("{line}: controls cannot be opened ({})", k.as_str()),
+    }
 }
 
 /// `--list --json`: every detected Focusrite card, serialised as the
-/// snapshot's `card` block, as one JSON array. Always exits 0; no card is `[]`.
+/// snapshot's `card` block plus `control_open`, as one JSON array. Always
+/// exits 0; no card is `[]`.
 pub fn run_list_json() -> i32 {
-    let _ = emit_json(&discover_focusrite_cards());
+    let list: Vec<ListEntry> = list_cards()
+        .into_iter()
+        .map(|(c, open)| ListEntry::new(c, open))
+        .collect();
+    let _ = emit_json(&list);
     0
 }
 
 pub fn run_once_json(card_override: Option<u32>) -> i32 {
-    let (code, _, line) = snapshot_document(card_override);
+    let doc = snapshot_document(card_override);
     let mut out = io::stdout().lock();
-    let _ = writeln!(out, "{line}").and_then(|_| out.flush());
-    code
+    let _ = writeln!(out, "{}", doc.line).and_then(|_| out.flush());
+    doc.code
 }
 
-/// The `--json` document as one line, with its exit code and the card it
-/// describes: 0 and the snapshot, or 1 and the disconnected `state` when no
-/// card can be read. `--report` embeds the same line.
-pub fn snapshot_document(card_override: Option<u32>) -> (i32, Option<CardEntry>, String) {
-    let Some((_alsa, model)) = open_model(card_override) else {
-        return (1, None, disconnected_json(0).to_string());
+/// The `--json` document, as `--json` prints it and `--report` embeds it.
+pub struct SnapshotDocument {
+    /// 0: the snapshot. 1: no card found. [`EXIT_UNOPENED`]: a card found
+    /// but not opened, with the disconnected `state` saying why.
+    pub code: i32,
+    /// The card it describes, also when it could not be opened.
+    pub card: Option<CardEntry>,
+    /// The sentence saying why the card could not be opened.
+    pub unopened: Option<String>,
+    /// The document, one line.
+    pub line: String,
+}
+
+pub fn snapshot_document(card_override: Option<u32>) -> SnapshotDocument {
+    let (alsa, model) = match open_model(card_override) {
+        Ok(opened) => opened,
+        Err(None) => {
+            return SnapshotDocument {
+                code: 1,
+                card: None,
+                unopened: None,
+                line: disconnected_json(0, None).to_string(),
+            };
+        }
+        Err(Some(u)) => {
+            return SnapshotDocument {
+                code: EXIT_UNOPENED,
+                line: disconnected_json(0, Some(&*u)).to_string(),
+                unopened: Some(u.sentence()),
+                card: Some(u.card),
+            };
+        }
     };
+    drop(alsa);
     let pw_count = scarlett_link_count(&model.card);
     let line = serde_json::to_string(&build_snapshot(&model, 1, pw_count)).unwrap_or_else(|e| {
         serde_json::json!({"type": "error", "message": e.to_string()}).to_string()
     });
-    (0, Some(model.card.clone()), line)
+    SnapshotDocument {
+        code: 0,
+        card: Some(model.card.clone()),
+        unopened: None,
+        line,
+    }
 }
 
 /// Log the channels that newly latched a clip on this frame.
@@ -757,6 +893,10 @@ struct MetersReport<'a> {
     mixer_available: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     card: Option<&'a CardEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    control_error: Option<ControlError>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    control_error_message: Option<String>,
     /// Time from the first frame to the last; 0 for a single read.
     seconds: f64,
     samples: u64,
@@ -779,9 +919,11 @@ struct MeterPeak {
     clipped: bool,
 }
 
-/// The `--meters` report for `model` (`None`: no card), from `peaks`.
+/// The `--meters` report for `model` (`None`: no card read; `unopened`
+/// then says which card was found and why it was not opened), from `peaks`.
 fn meters_report<'a>(
     model: Option<&'a ScarlettModel>,
+    unopened: Option<&'a Unopened>,
     peaks: &MeterPeaks,
     seconds: f64,
 ) -> MetersReport<'a> {
@@ -810,7 +952,9 @@ fn meters_report<'a>(
         msg_type: "meters_peak",
         connected: model.is_some(),
         mixer_available: model.is_some_and(|m| m.has_mixer_controls()),
-        card: model.map(|m| &m.card),
+        card: model.map(|m| &m.card).or(unopened.map(|u| &u.card)),
+        control_error: unopened.map(|u| u.error.kind),
+        control_error_message: unopened.map(Unopened::sentence),
         seconds: (seconds * 100.0).round() / 100.0,
         samples: peaks.samples,
         meter_max: model.filter(|_| has_meter).map(|m| m.meter_max),
@@ -821,16 +965,20 @@ fn meters_report<'a>(
 
 /// `--meters [SECS]`: read the meters once, or at the daemon's 20 Hz for
 /// `secs`, then print one JSON document of each channel's peak. Exit codes
-/// follow `--json`: 1 when no card can be read, 0 otherwise (also when the
-/// device has no `Level Meter` control: `channels` is then empty).
+/// follow `--json`: 1 when no card is found, [`EXIT_UNOPENED`] when one is
+/// found but cannot be opened, 0 otherwise (also when the device has no
+/// `Level Meter` control: `channels` is then empty).
 pub fn run_meters(card_override: Option<u32>, secs: f64) -> i32 {
     let mut peaks = MeterPeaks::default();
-    let Some((alsa, model)) = open_model(card_override) else {
-        let _ = emit_json(&meters_report(None, &peaks, 0.0));
-        return 1;
+    let (alsa, model) = match open_model(card_override) {
+        Ok(opened) => opened,
+        Err(unopened) => {
+            let _ = emit_json(&meters_report(None, unopened.as_deref(), &peaks, 0.0));
+            return if unopened.is_some() { EXIT_UNOPENED } else { 1 };
+        }
     };
     let Some(meter) = model.meter_numid.and_then(|id| model.controls.get(&id)) else {
-        let _ = emit_json(&meters_report(Some(&model), &peaks, 0.0));
+        let _ = emit_json(&meters_report(Some(&model), None, &peaks, 0.0));
         return 0;
     };
     let length = Duration::from_secs_f64(secs);
@@ -850,7 +998,7 @@ pub fn run_meters(card_override: Option<u32>, secs: f64) -> i32 {
         }
         thread::sleep(next.saturating_sub(start.elapsed()));
     };
-    let _ = emit_json(&meters_report(Some(&model), &peaks, seconds));
+    let _ = emit_json(&meters_report(Some(&model), None, &peaks, seconds));
     0
 }
 
@@ -948,13 +1096,13 @@ impl DaemonState {
         self.clips = ClipLatch::default();
         self.generation = self.generation.wrapping_add(1);
         self.pw.set_card(None);
-        emit_disconnected(self.generation)
+        emit_disconnected(self.generation, None)
     }
 
     fn emit_current_snapshot(&self) -> io::Result<()> {
         match &self.model {
             Some(m) => emit_json(&build_snapshot(m, self.generation, self.pw.count())),
-            None => emit_disconnected(self.generation),
+            None => emit_disconnected(self.generation, None),
         }
     }
 
@@ -1165,25 +1313,26 @@ fn daemon_loop(card_override: Option<u32>) -> Exit {
                 Some(idx) => cards.into_iter().find(|c| c.index == idx),
                 None => cards.into_iter().next(),
             };
-            if let Some(entry) = selected
-                && let Ok(alsa) = AlsaCard::open(entry.index)
-                && let Ok(ctrls) = alsa.enumerate()
-            {
-                let stream = read_stream_rate(entry.index);
-                state.pw.set_card(Some(entry.clone()));
-                let model = ScarlettModel::build(entry, stream, ctrls);
-                log::info(
-                    Daemon,
-                    &log::connected_message(&model, alsa.events_subscribed),
-                );
-                state.generation = state.generation.wrapping_add(1);
-                state.alsa = Some(alsa);
-                state.model = Some(model);
-                if state.emit_current_snapshot().is_err() {
-                    return Exit::StdoutClosed;
+            match selected.map(open_entry) {
+                Some(Ok((alsa, model))) => {
+                    state.pw.set_card(Some(model.card.clone()));
+                    log::info(
+                        Daemon,
+                        &log::connected_message(&model, alsa.events_subscribed),
+                    );
+                    state.generation = state.generation.wrapping_add(1);
+                    state.alsa = Some(alsa);
+                    state.model = Some(model);
+                    if state.emit_current_snapshot().is_err() {
+                        return Exit::StdoutClosed;
+                    }
                 }
-            } else if emit_disconnected(state.generation).is_err() {
-                return Exit::StdoutClosed;
+                opened => {
+                    let unopened = opened.and_then(Result::err);
+                    if emit_disconnected(state.generation, unopened.as_deref()).is_err() {
+                        return Exit::StdoutClosed;
+                    }
+                }
             }
         }
 
@@ -1460,9 +1609,16 @@ mod tests {
             snapshots.push(snapshot_json(&crate::alsa_state::fixture_model(f)));
         }
         assert_documented("state", &snapshots);
-        assert_documented("state-disconnected", &[disconnected_json(3)]);
-
         let model = crate::model::fixtures::model_demo();
+        let unopened = unopened_demo(ControlError::DeviceMissing);
+        assert_documented(
+            "state-disconnected",
+            &[
+                disconnected_json(3, None),
+                disconnected_json(3, Some(&unopened)),
+            ],
+        );
+
         let mut raw = vec![0; model.meter_channels.len()];
         raw[12] = model.meter_max;
         let mut peaks = MeterPeaks::default();
@@ -1470,8 +1626,16 @@ mod tests {
         assert_documented(
             "meters_peak",
             &[
-                serde_json::to_value(meters_report(Some(&model), &peaks, 1.0)).unwrap(),
-                serde_json::to_value(meters_report(None, &MeterPeaks::default(), 0.0)).unwrap(),
+                serde_json::to_value(meters_report(Some(&model), None, &peaks, 1.0)).unwrap(),
+                serde_json::to_value(meters_report(None, None, &MeterPeaks::default(), 0.0))
+                    .unwrap(),
+                serde_json::to_value(meters_report(
+                    None,
+                    Some(&unopened),
+                    &MeterPeaks::default(),
+                    0.0,
+                ))
+                .unwrap(),
             ],
         );
         assert_documented(
@@ -1492,11 +1656,19 @@ mod tests {
             "clip",
             &[serde_json::to_value(clip_payload(&peaks.clips)).unwrap()],
         );
-        let cards = vec![model.card.clone()];
+        let cards = vec![
+            ListEntry::new(model.card.clone(), Ok(())),
+            ListEntry::new(model.card.clone(), Err(unopened.error.clone())),
+        ];
         let list = serde_json::to_value(&cards).unwrap();
         assert_documented("list", &[list.clone(), serde_json::json!([])]);
-        // The same serialisation as the snapshot's card block.
-        assert_eq!(list[0], snapshot_json(&model)["card"]);
+        // The snapshot's card block, plus whether the control device opens.
+        let mut card = list[0].clone();
+        assert_eq!(card["control_open"], true);
+        card.as_object_mut().unwrap().remove("control_open");
+        assert_eq!(card, snapshot_json(&model)["card"]);
+        assert_eq!(list[1]["control_open"], false);
+        assert_eq!(list[1]["control_error"], "device_missing");
         assert_documented(
             "error",
             &[serde_json::to_value(ErrorPayload {
@@ -1507,12 +1679,59 @@ mod tests {
         );
     }
 
+    /// The demo card, found but not opened for `kind`.
+    fn unopened_demo(kind: ControlError) -> Unopened {
+        Unopened {
+            card: crate::model::fixtures::model_demo().card,
+            error: OpenError {
+                kind,
+                detail: "snd_ctl_open(hw:1) failed: -2".into(),
+            },
+        }
+    }
+
+    /// A card found in /proc/asound whose control device does not open is
+    /// still `connected: false`, so older readers stay right, and says which
+    /// card and why in every document that can describe it (issue #56).
+    #[test]
+    fn a_found_card_that_cannot_be_opened_says_why() {
+        for kind in [
+            ControlError::DeviceMissing,
+            ControlError::PermissionDenied,
+            ControlError::Other,
+        ] {
+            let u = unopened_demo(kind);
+            let state = disconnected_json(4, Some(&u));
+            assert_eq!(state["connected"], false);
+            assert_eq!(state["card"]["index"], 1);
+            assert_eq!(state["control_error"], kind.as_str());
+            assert_eq!(state["control_error_message"], u.sentence());
+            let meters =
+                serde_json::to_value(meters_report(None, Some(&u), &MeterPeaks::default(), 0.0))
+                    .unwrap();
+            assert_eq!(meters["connected"], false);
+            assert_eq!(meters["card"], state["card"]);
+            assert_eq!(meters["control_error"], kind.as_str());
+        }
+        // Nothing found: no card and no reason, as before.
+        let none = disconnected_json(0, None);
+        assert!(none.get("card").is_none() && none.get("control_error").is_none());
+        let card = crate::model::fixtures::model_demo().card;
+        assert_eq!(
+            list_line(&card, Some(ControlError::PermissionDenied)),
+            format!(
+                "{}: controls cannot be opened (permission_denied)",
+                list_line(&card, None)
+            )
+        );
+    }
+
     /// Every `state`, connected or not, names the binary and its protocol,
     /// so a reader can tell an old binary from a broken one.
     #[test]
     fn state_names_its_version_and_protocol() {
         let model = crate::model::fixtures::model_demo();
-        for v in [snapshot_json(&model), disconnected_json(0)] {
+        for v in [snapshot_json(&model), disconnected_json(0, None)] {
             assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
             assert_eq!(v["protocol"], JSON_PROTOCOL);
         }
@@ -1580,7 +1799,7 @@ mod tests {
         raw[12] = hot; // capture: latches from −1 dBFS
         let mut peaks = MeterPeaks::default();
         peaks.push(&raw, &model);
-        let v = serde_json::to_value(meters_report(Some(&model), &peaks, 1.0)).unwrap();
+        let v = serde_json::to_value(meters_report(Some(&model), None, &peaks, 1.0)).unwrap();
         assert_eq!(v["type"], "meters_peak");
         assert_eq!(v["connected"], true);
         assert_eq!(v["card"]["index"], 1);
@@ -1606,14 +1825,14 @@ mod tests {
     #[test]
     fn meters_report_without_a_card_or_meter() {
         let peaks = MeterPeaks::default();
-        let v = serde_json::to_value(meters_report(None, &peaks, 0.0)).unwrap();
+        let v = serde_json::to_value(meters_report(None, None, &peaks, 0.0)).unwrap();
         assert_eq!(v["connected"], false);
         assert!(v.get("card").is_none());
         assert_eq!(v["meter_max"], serde_json::Value::Null);
         assert_eq!(v["channels"], serde_json::json!([]));
         let mut model = crate::model::fixtures::model_demo();
         model.meter_numid = None;
-        let v = serde_json::to_value(meters_report(Some(&model), &peaks, 0.0)).unwrap();
+        let v = serde_json::to_value(meters_report(Some(&model), None, &peaks, 0.0)).unwrap();
         assert_eq!(v["connected"], true);
         assert_eq!(v["samples"], 0);
         assert_eq!(v["channels"], serde_json::json!([]));
@@ -1750,6 +1969,6 @@ mod tests {
         assert_eq!(none["pw_scarlett_links"], 0);
         let six = serde_json::to_value(build_snapshot(&model, 1, Some(6))).unwrap();
         assert_eq!(six["pw_scarlett_links"], 6);
-        assert_eq!(disconnected_json(1)["pipewire_available"], false);
+        assert_eq!(disconnected_json(1, None)["pipewire_available"], false);
     }
 }

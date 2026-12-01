@@ -136,7 +136,7 @@ fn report_without_a_card_still_prints_and_exits_like_json() {
     let text = String::from_utf8(out.stdout).expect("utf-8");
     for want in [
         "===== scarlett-tui report =====",
-        "No Focusrite card 999 found or readable.",
+        "No Focusrite card 999 found.",
         "\"connected\":false",
         "No dump: no card.",
         "===== Event log (last 200 lines of $XDG_STATE_HOME/scarlett-tui/scarlett-tui.log) =====",

@@ -44,9 +44,14 @@ Every command here is read-only.
 | `wpctl status` | PipeWire devices, sinks, sources, volumes and defaults |
 | `pw-dump` | The whole PipeWire graph as JSON; filter it with `jq` |
 
-`scarlett-tui` needs only `/dev/snd` and `/proc/asound`; PipeWire commands
-need the session's socket. With `pipewire_available: false` in `--json`,
-run them again outside your sandbox before concluding anything.
+`scarlett-tui` needs `/proc/asound` and `/dev/snd`, which some sandboxes
+hide: `--list --json` then shows the card with `control_open: false` and
+`--json` exits 3 with `control_error`. Read the first `--json` whole, not
+through a filter that hides its exit code. Never conclude from this that no
+interface is connected: ask to run the read outside your sandbox if your
+runner allows it, otherwise say so plainly and give the person the keys.
+PipeWire commands need the session's socket; with `pipewire_available:
+false`, run them again outside your sandbox before concluding anything.
 
 Make an approved change with `amixer -c N cset numid=NUMID VALUE`, both
 from the latest `--json`, as numids change between models, firmware and

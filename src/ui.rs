@@ -1,5 +1,6 @@
 use crate::alsa_ctl::{
-    AlsaCard, AlsaControl, CardEntry, ControlKind, discover_focusrite_cards, read_stream_rate,
+    AlsaCard, AlsaControl, CardEntry, ControlError, ControlKind, OpenError, Unopened,
+    discover_focusrite_cards, read_stream_rate,
 };
 use crate::keys::{self, Action, Scope};
 use crate::log::{self, Component::Tui};
@@ -374,6 +375,8 @@ pub struct App {
     last_poll_fallback: Instant,
     should_quit: bool,
     opts: RenderOpts,
+    /// The card was found but its control device would not open: which and why.
+    unopened: Option<Unopened>,
 }
 
 impl App {
@@ -414,6 +417,7 @@ impl App {
             last_poll_fallback: Instant::now(),
             should_quit: false,
             opts,
+            unopened: None,
         };
         app.connect_current();
         app.refresh_pipewire();
@@ -455,6 +459,7 @@ impl App {
             last_poll_fallback: Instant::now(),
             should_quit: false,
             opts: RenderOpts::default(),
+            unopened: None,
         }
     }
 
@@ -512,6 +517,7 @@ impl App {
         self.meter_peak_time.clear();
         self.clips = ClipLatch::default();
         self.generation = self.generation.wrapping_add(1);
+        self.unopened = None;
 
         let entry = self
             .current_card_index
@@ -564,16 +570,18 @@ impl App {
                     self.model = Some(model);
                     self.clamp_cursors();
                 }
-                Err(e) => {
-                    self.set_status(format!("ALSA enumerate error: {e}"));
-                    self.clamp_cursors();
-                }
+                Err(e) => self.cannot_open(entry, OpenError::other(format!("control list: {e}"))),
             },
-            Err(e) => {
-                self.set_status(format!("ALSA open error: {e}"));
-                self.clamp_cursors();
-            }
+            Err(error) => self.cannot_open(entry, error),
         }
+    }
+
+    /// The card is there but its controls are not: say so in words.
+    fn cannot_open(&mut self, card: CardEntry, error: OpenError) {
+        let u = Unopened { card, error };
+        self.set_status(u.sentence());
+        self.unopened = Some(u);
+        self.clamp_cursors();
     }
 
     fn refresh_all(&mut self) {
@@ -1604,6 +1612,14 @@ impl App {
                 },
             );
             fit_header(segs, pw, area.width as usize)
+        } else if let Some(u) = &self.unopened {
+            Line::from(Span::styled(
+                format!(
+                    " ✕ {} found, controls cannot be opened · r rescan",
+                    u.card.name
+                ),
+                Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+            ))
         } else if let Some(req) = self.card_override {
             Line::from(Span::styled(
                 format!(" ✕ Focusrite card {req} not connected · r rescan"),
@@ -1635,8 +1651,17 @@ impl App {
 
     fn render_overview(&self, f: &mut Frame, area: Rect) {
         let Some(ref m) = self.model else {
-            let p = Paragraph::new("Connect a Focusrite Scarlett interface and press 'r'.")
-                .block(Block::default().borders(Borders::ALL));
+            let p = match &self.unopened {
+                Some(u) => Paragraph::new(unopened_help(u))
+                    .wrap(ratatui::widgets::Wrap { trim: false })
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .title(" Controls Cannot Be Opened "),
+                    ),
+                None => Paragraph::new("Connect a Focusrite Scarlett interface and press 'r'.")
+                    .block(Block::default().borders(Borders::ALL)),
+            };
             f.render_widget(p, area);
             return;
         };
@@ -2967,6 +2992,23 @@ fn scale_row(width: usize) -> Line<'static> {
 const MIN_WIDTH: u16 = 80;
 const MIN_HEIGHT: u16 = 24;
 
+/// The Overview body when the card is found but its controls do not open:
+/// the sentence, then what to try for that reason.
+fn unopened_help(u: &Unopened) -> String {
+    let hint = match u.error.kind {
+        ControlError::DeviceMissing => {
+            "- Inside a sandbox (a coding agent's, a container, a Flatpak), run \
+             scarlett-tui outside it, or give the sandbox /dev/snd."
+        }
+        ControlError::PermissionDenied => {
+            "- Check that your user may use audio devices (a local login session, \
+             or the audio group), and that no sandbox blocks /dev/snd."
+        }
+        ControlError::Other => "- The event log has ALSA's own error.",
+    };
+    format!("{}\n{hint}\nPress 'r' to rescan.", u.sentence())
+}
+
 fn render_too_small(f: &mut Frame, area: Rect) {
     let lines = vec![
         Line::from(Span::styled(
@@ -4136,6 +4178,37 @@ mod tests {
             .map(|y| row_text(buf, y))
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// A card found but not opened (a sandbox hiding /dev/snd, issue #56):
+    /// the header names it with `✕` and words, and Overview says why and
+    /// what to try, instead of "connect a Scarlett".
+    #[test]
+    fn a_card_that_cannot_be_opened_is_named_with_the_reason() {
+        let mut app = App::for_test(None);
+        let card = model_4i4().card;
+        app.unopened = Some(Unopened {
+            card: card.clone(),
+            error: OpenError {
+                kind: ControlError::DeviceMissing,
+                detail: String::new(),
+            },
+        });
+        let buf = render_to_buffer(&app, 95, 30);
+        let header = row_text(&buf, 0);
+        assert!(
+            header.contains(&format!("✕ {} found, controls cannot be opened", card.name)),
+            "{header:?}"
+        );
+        let words = screen_text(&buf)
+            .split(|c: char| c.is_whitespace() || c == '│')
+            .filter(|w| !w.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let sentence = app.unopened.as_ref().unwrap().sentence();
+        assert!(words.contains(&sentence), "{words}");
+        assert!(words.contains("give the sandbox /dev/snd"), "{words}");
+        assert!(!words.contains("Connect a Focusrite"), "{words}");
     }
 
     #[test]

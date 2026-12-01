@@ -26,6 +26,16 @@
     "displayName": "Scarlett TUI",
     "description": "Quick controls and live meters for Focusrite Scarlett, Clarett and Vocaster interfaces",
     "category": "Audio",
+    "aliases": [
+      "focusrite",
+      "scarlett",
+      "clarett",
+      "vocaster",
+      "audio interface",
+      "mixer",
+      "routing",
+      "direct monitor"
+    ],
     "allowMultiple": false,
     "defaultSection": "right"
   }
