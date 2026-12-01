@@ -2199,6 +2199,11 @@ impl App {
             )));
         }
 
+        // A mix that feeds no output: its header letter is already secondary.
+        let unheard: Vec<bool> = shown_mixes
+            .iter()
+            .map(|&mix| mix_output(m, mix).is_none())
+            .collect();
         let rows: Vec<Row> = shown_inputs
             .iter()
             .enumerate()
@@ -2226,6 +2231,9 @@ impl App {
                         .get(&(mix, in_idx))
                         .and_then(|cid| m.controls.get(cid));
                     let (txt, mut style) = matrix_cell(ctrl);
+                    if (off || unheard[local_c]) && !selected {
+                        style = inert_cell_style(&txt, style);
+                    }
                     if selected {
                         style = style.add_modifier(Modifier::REVERSED | Modifier::BOLD);
                     }
@@ -3070,6 +3078,17 @@ fn matrix_cell(ctrl: Option<&AlsaControl>) -> (String, Style) {
             Some(db) => (format!("{db:5.1}").replace('-', "−"), Style::default()),
             None => (format!("{v:5}"), Style::default()),
         },
+    }
+}
+
+/// A level cell that sends nothing anywhere (an `off` input row, or a mix
+/// that feeds no output) is secondary text, so a disconnected input never
+/// looks live at unity (issue #46). The `·` of −∞ stays decoration and an
+/// unknown `?` stays Caution: neither is a level.
+fn inert_cell_style(txt: &str, style: Style) -> Style {
+    match txt.trim() {
+        "" | "·" | "?" => style,
+        _ => secondary(),
     }
 }
 
@@ -4055,6 +4074,61 @@ mod tests {
         let buf = render_to_buffer(&app, 95, 30);
         let all: String = (0..30).map(|y| row_text(&buf, y)).collect();
         assert!(all.contains("◂ "), "left overflow count shown");
+    }
+
+    /// An `off` row's levels and an unheard mix's levels are secondary text
+    /// (`Reset` + DIM, never DarkGray); a live cell stays bold. The demo's
+    /// `off` rows hold only −∞, so this sets two levels the screenshot lacks.
+    #[test]
+    fn matrix_dims_cells_that_send_nothing() {
+        let mut model = crate::model::fixtures::model_demo();
+        let unity = |c: &mut AlsaControl| c.values = vec![c.db_to_raw(0.0).unwrap()];
+        // Mix A In 07 (In 07 is off) and Mix E In 01 (Mix E feeds no output).
+        for name in [
+            "Mix A Input 07 Playback Volume",
+            "Mix E Input 01 Playback Volume",
+        ] {
+            let c = model
+                .controls
+                .values_mut()
+                .find(|c| c.name == name)
+                .unwrap();
+            unity(c);
+        }
+        let mut app = App::for_test(Some(model));
+        app.tab = Tab::Matrix;
+        app.matrix_row = 3; // keep the cursor off the cells under test
+        let buf = render_to_buffer(&app, 95, 30);
+        let style_at = |y: u16, nth: usize| {
+            let row = row_text(&buf, y);
+            let (i, _) = row
+                .match_indices("0.0")
+                .nth(nth)
+                .unwrap_or_else(|| panic!("no 0.0 #{nth} in {row:?}"));
+            let x = row[..i].chars().count() as u16;
+            (buf[(x, y)].fg, buf[(x, y)].modifier)
+        };
+        let row_of = |label: &str| {
+            (0..30)
+                .find(|&y| row_text(&buf, y).contains(label))
+                .unwrap()
+        };
+        let (in01, in07) = (row_of(" In 01 "), row_of(" In 07 "));
+        // In 01: Mix A (live), Mix B (live), then Mix E (unheard).
+        let (fg, m) = style_at(in01, 0);
+        assert!(
+            m.contains(Modifier::BOLD) && !m.contains(Modifier::DIM),
+            "{fg:?} {m:?}"
+        );
+        let (fg, m) = style_at(in01, 2);
+        assert_eq!(fg, Color::Reset);
+        assert!(
+            m.contains(Modifier::DIM) && !m.contains(Modifier::BOLD),
+            "{m:?}"
+        );
+        let (fg, m) = style_at(in07, 0);
+        assert_eq!(fg, Color::Reset, "never DarkGray");
+        assert!(m.contains(Modifier::DIM), "{m:?}");
     }
 
     fn screen_text(buf: &Buffer) -> String {
