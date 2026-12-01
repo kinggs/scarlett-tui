@@ -160,9 +160,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   replacement bar ⚠ (not tested). A missing binary is looked for on `PATH`
   every 10 s and when the panel opens, without starting it. The cursor row
   scrolls into view on tall devices ⚠ (not seen).
-- **Bar panel: no Ask agent while scarlett-tui is not installed** (Kenny's
-  ruling, 1 December 2026): the button is hidden and `A` does nothing,
-  because the agent's first step runs `scarlett-tui --agent-brief`.
+- **Bar panel: no Ask agent and no TUI button while scarlett-tui is not
+  installed** (Kenny's rulings, 1 December 2026): both are hidden and `A`
+  and `T` do nothing. The agent's first step runs `scarlett-tui
+  --agent-brief`, and the TUI button started a terminal that could not run
+  it.
 - **`make reload` and `make install-plugin`** restart the shell when the
   panel's QML, manifest or plugin link changed, and otherwise only reload
   the plugins (which restarts the daemon on the new binary). A plugin reload

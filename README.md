@@ -326,7 +326,7 @@ When a piece is missing, the panel says so instead of showing controls:
 
 | What is missing | Bar icon | The panel says |
 |---|---|---|
-| `scarlett-tui` not on `PATH` | Slashed glyph, faint ring, `?` | "Install scarlett-tui" and where to get it. It looks again every 10 seconds and whenever you open the panel, so installing the binary is enough. The **Ask agent** button is hidden until then, because the agent's first step runs `scarlett-tui`. |
+| `scarlett-tui` not on `PATH` | Slashed glyph, faint ring, `?` | "Install scarlett-tui" and where to get it. It looks again every 10 seconds and whenever you open the panel, so installing the binary is enough. The **Ask agent** and **TUI** buttons are hidden until then, because the agent's first step runs `scarlett-tui`. |
 | The binary is older than the panel | Dimmed glyph, `!` | "Update scarlett-tui", the protocol it needs and the one the binary speaks ([docs/JSON.md](docs/JSON.md#version-and-protocol)). No controls until it is updated. |
 | The daemon is starting | Slashed glyph, faint ring | "Starting", until its first answer. |
 | The daemon stopped | Slashed glyph, faint ring | "Backend unavailable · restarting"; it starts again after 1, 2, 4, 8, then 16 seconds. |

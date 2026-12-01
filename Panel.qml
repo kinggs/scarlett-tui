@@ -265,7 +265,8 @@ Panel {
     ["Enter", "open an output's sources · set"],
     ["m", "mute the output under the cursor"],
     ["C", "clear clip latches"],
-    root.agentOffered ? ["r / T / A", "refresh / TUI / ask agent"] : ["r / T", "refresh / open the TUI"],
+    !root.tuiOffered ? ["r", "look for scarlett-tui again"]
+      : root.agentOffered ? ["r / T / A", "refresh / TUI / ask agent"] : ["r / T", "refresh / open the TUI"],
     ["Esc", "collapse, then close"]
   ]
 
@@ -498,7 +499,13 @@ Panel {
       setControl(out.mute_numid, out.muted ? 0 : 1)
   }
 
+  // Not offered while scarlett-tui is not installed: the button would start
+  // a terminal that cannot run it (Kenny, 1 December 2026, seen in the live
+  // panel). The one-click install (issue #52) puts "Install TUI" here.
+  readonly property bool tuiOffered: barState !== "missing"
+
   function openTui() {
+    if (!root.tuiOffered) return
     Quickshell.execDetached([
       "omarchy-launch-or-focus-tui",
       "--app-id=TUI.float",
@@ -738,6 +745,7 @@ Panel {
 
             Button {
               id: tuiBtn
+              visible: root.tuiOffered
               text: "TUI"
               bordered: true
               foreground: root.fg
