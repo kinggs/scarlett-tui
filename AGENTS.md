@@ -27,7 +27,7 @@ event-driven `--daemon` JSON-lines interface.
 
 | Path | What it holds |
 |---|---|
-| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`); tests that every `scarlett-tui` command in the brief parses |
+| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--report [--keep-name]`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`); tests that every `scarlett-tui` command in the brief parses |
 | `docs/AGENT-BRIEF.md` | What `--agent-brief` prints, embedded with `include_str!`: the safety rule, the read-only commands, whose problem it is, how to report and contribute. Written for an agent helping a user, not for contributors (that is this file) |
 | `tests/agent_brief.rs` | Runs the real binary as `--agent-brief` (no device) and checks exit 0 and the brief on stdout |
 | `src/alsa_ctl.rs` | Safe `libasound` (`snd_ctl_*`) FFI, `/proc/asound` Focusrite discovery (`1235:*`), `/proc/asound/cardN/stream0` rate reader, USB PID generation table |
@@ -38,12 +38,10 @@ event-driven `--daemon` JSON-lines interface.
 | `src/report.rs` | `--report [--keep-name]`: the plain-text bug report, `alsactl store` under a timeout, and the `Name` blanking |
 | `src/ui.rs` | 5-tab Ratatui TUI using standard ANSI terminal colours |
 | `src/keys.rs` | The keymap: one `KEYMAP` table of scope, key and action drives the event loop, the footer hints and the `?` overlay, so they cannot drift |
-| `src/alsa_state.rs` | Test-only `alsactl store` reader and the `FIXTURES` table that builds every supported model, its `--json` snapshot and each TUI tab offline |
-| `tests/fixtures/alsa-state/` | Verbatim state dumps of real devices from `alsa-scarlett-gui`; data, see its README before adding one |
+| `src/alsa_state.rs` | Test-only `alsactl store` parser (state file → `Vec<AlsaControl>`) and the `FIXTURES` expectation table that builds every supported model, its `--json` snapshot and every TUI tab offline |
+| `tests/fixtures/alsa-state/` | 20 verbatim `alsactl store` dumps of real devices from `alsa-scarlett-gui` `demo/`. Data, never edited: its README records the upstream commit, their status and what each multi-block file holds; read it before adding one |
 | `tests/daemon_stdio.rs` | Spawns the real binary as `--daemon --card 999` (no device needed) and checks the disconnected snapshot, a `refresh` split across pipe writes, a stale `set` rejected with an `error`, and exit 0 on stdin EOF; that its event log records those, that `--json` and `SCARLETT_TUI_LOG=off` write none, and `--report` without a card |
 | `src/screenshot_svg.rs` | Test-only SVG painter for the README screenshots; the only file with RGB colours |
-| `src/alsa_state.rs` | Test-only `alsactl store` parser (state file → `Vec<AlsaControl>`) and the `FIXTURES` expectation table that builds every model, its `--json` snapshot and every TUI tab offline |
-| `tests/fixtures/alsa-state/` | 20 verbatim `alsactl store` dumps of real devices from `alsa-scarlett-gui` `demo/`; its README records the upstream commit, their status and what each multi-block file holds. Never edit them |
 | `manifest.json` | Omarchy plugin manifest (`id: io.github.kinggs.scarlett-tui`) at repo root for marketplace compatibility |
 | `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons` |
 | `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent (`omarchy-default-agent`) in a terminal with a fixed prompt and no permission flag; `--agent` for the panel's probe, `--print [AGENT]` for a dry run |
