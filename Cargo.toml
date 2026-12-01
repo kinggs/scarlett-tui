@@ -3,12 +3,26 @@ name = "scarlett-tui"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88.0"
-description = "Terminal mixer, routing matrix and live hardware meters for Focusrite Scarlett interfaces on Linux, with an optional Omarchy bar panel"
+description = "Terminal mixer, routing matrix and live meters for Focusrite Scarlett, Clarett and Vocaster USB audio interfaces on Linux, with a JSON interface for bars and scripts"
 license = "MIT"
 repository = "https://github.com/kinggs/scarlett-tui"
 readme = "README.md"
 keywords = ["alsa", "audio", "focusrite", "scarlett", "tui"]
 categories = ["command-line-utilities", "multimedia::audio"]
+# The published crate carries the source and the files it embeds, nothing
+# else: no state-file fixtures, panel, screenshots or CI. Its tests do not
+# build from the tarball; build them from a git checkout or tag.
+include = [
+    "/src/**/*.rs",
+    "/docs/AGENT-BRIEF.md",
+    "/docs/JSON.md",
+    "/Cargo.toml",
+    "/Cargo.lock",
+    "/README.md",
+    "/LICENSE",
+    "/CREDITS.md",
+    "/CHANGELOG.md",
+]
 
 [dependencies]
 crossterm = "0.29"
