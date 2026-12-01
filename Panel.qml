@@ -561,13 +561,18 @@ Panel {
 
   function openTui() {
     if (!root.tuiOffered) return
+    // The same launcher as the desktop entry (Makefile, issue #60): the
+    // window keeps the class TUI.float so Omarchy floats it, and is found
+    // again by a title of its own, so this never focuses another program's
+    // floating terminal. Fixed strings only.
     Quickshell.execDetached([
-      "omarchy-launch-or-focus-tui",
-      "--app-id=TUI.float",
-      "scarlett-tui"
+      "omarchy-launch-or-focus",
+      root.launchId,
+      "uwsm-app -- xdg-terminal-exec --app-id=TUI.float --title=" + root.launchId + " -e scarlett-tui"
     ])
     root.close()
   }
+  readonly property string launchId: "io.github.kinggs.scarlett-tui"
 
   // "Ask agent": scripts/ask-agent.sh in this plugin's folder (the repository)
   // starts the default coding agent with one fixed prompt and no permission
