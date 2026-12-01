@@ -49,7 +49,7 @@ event-driven `--daemon` JSON-lines interface.
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
 | `docs/JSON.md` | The JSON interface: every field of `--json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
-| `Makefile` | `build`, `test`, `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-plugin`, `screenshots`, `install`, `install-plugin`, `uninstall`, `clean` |
+| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-plugin`, `screenshots`, `install`, `install-plugin`, `uninstall`, `clean` |
 
 ## Invariants — do not break these
 
@@ -106,6 +106,7 @@ folder):
 | Command | What it does |
 |---|---|
 | `mise install` | Install the pinned Rust toolchain once |
+| `make check` | Everything `make test` and `make lint` run, each step once; prints one pass line, or the failing step's output and exits non-zero |
 | `make test` | Check toolchain pin, check plugin & QML safety, run `cargo test --locked` |
 | `make lint` | Check toolchain pin, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |
@@ -133,7 +134,8 @@ folder):
    `src/daemon.rs` for any parsing, routing, or model change. A model change
    must keep every row of `FIXTURES` in `src/alsa_state.rs` passing; change a
    row only when the state file or the kernel's port table says it is wrong.
-3. Run `make test` and `make lint` before pushing.
+3. Run `make check` before pushing. It is the one command: it runs what
+   `make test` and `make lint` run (CI runs those two separately).
 4. If the TUI changed visibly, run `make screenshots` and commit `design/`.
 5. Fill in `.github/PULL_REQUEST_TEMPLATE.md`, noting which hardware model (if
    any) you verified on and marking anything untested with `⚠`.

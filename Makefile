@@ -6,7 +6,7 @@ APPDIR      := $(PREFIX)/share/applications
 PLUGIN_ID   := io.github.kinggs.scarlett-tui
 PLUGIN_DIR  := $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/omarchy/plugins/$(PLUGIN_ID)
 
-.PHONY: all build test lint fmt-check clippy check-toolchain check-plugin screenshots install install-plugin uninstall clean
+.PHONY: all build test cargo-test lint check fmt-check clippy check-toolchain check-plugin screenshots install install-plugin uninstall clean
 
 all: build
 
@@ -27,7 +27,9 @@ check-toolchain:
 build: check-toolchain
 	cargo build --release --locked
 
-test: check-toolchain check-plugin
+test: check-toolchain check-plugin cargo-test
+
+cargo-test:
 	cargo test --locked
 
 fmt-check:
@@ -40,6 +42,23 @@ lint: check-toolchain fmt-check clippy check-plugin
 
 check-plugin:
 	@bash scripts/check-plugin.sh
+
+# The one command to run before pushing: every step of `make test` and
+# `make lint`, each shared step once. Quiet on success; on failure it prints
+# the failing step's output (kept in target/make-check.log) and exits 1.
+CHECK_STEPS := check-toolchain fmt-check clippy check-plugin cargo-test
+CHECK_LOG   := target/make-check.log
+
+check:
+	@mkdir -p target; \
+	for step in $(CHECK_STEPS); do \
+	  if ! $(MAKE) --no-print-directory $$step >"$(CHECK_LOG)" 2>&1; then \
+	    cat "$(CHECK_LOG)" >&2; \
+	    echo "make check: FAILED at $$step (log: $(CHECK_LOG))" >&2; \
+	    exit 1; \
+	  fi; \
+	done; \
+	echo "make check: ok ($(CHECK_STEPS))"
 
 # Regenerate the README screenshots from the demo fixture (no hardware, no
 # device writes). `make test` fails when design/tui-*.svg are out of date.
