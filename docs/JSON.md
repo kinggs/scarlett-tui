@@ -7,17 +7,30 @@ interface only, no Omarchy. Any bar, script or agent can read it.
 | Mode | Writes | Exit codes |
 |---|---|---|
 | `--list --json` | One array of cards | 0, also when none are found (`[]`) |
-| `--json [--card N]` | One `state` document | 0: snapshot printed (also when the mixer is unavailable). 1: no Focusrite card found or readable; prints a disconnected `state` |
-| `--meters [SECS] [--card N]` | One `meters_peak` document | 0: report printed (also when the device has no `Level Meter`; `channels` is then empty). 1: no card found or readable (disconnected `meters_peak`), or a meter read failed (`error`). 2: `SECS` negative, not finite or over 3600 |
+| `--json [--card N]` | One `state` document | 0: snapshot printed (also when the mixer is unavailable). 1: no Focusrite card found; prints a disconnected `state`. 3: a card found whose control device cannot be opened; the disconnected `state` names it and says why (`control_error`) |
+| `--meters [SECS] [--card N]` | One `meters_peak` document | 0: report printed (also when the device has no `Level Meter`; `channels` is then empty). 1: no card found (disconnected `meters_peak`), or a meter read failed (`error`). 2: `SECS` negative, not finite or over 3600. 3: as for `--json` |
 | `--daemon [--card N]` | JSON lines: `state`, `meters`, `clip`, `error` | 0 when stdin reaches EOF or stdout closes |
 
 `--report [--card N] [--keep-name]` is not JSON: it prints one plain-text
 bug report (the version, the kernel, the card, the `--json` snapshot, an
 `alsactl store` dump and the last log lines; see the
 [README](../README.md#event-log-and-bug-reports)). Its exit codes follow
-`--json`: 0 when a card was read, 1 when none was found or readable. The
+`--json`: 0 when a card was read, 1 when none was found, 3 when one was
+found but its control device cannot be opened. The
 report still prints and says so. A missing or failing `alsactl` is noted in
 the report and does not change the exit code.
+
+**Found but cannot be opened.** A card can be in `/proc/asound` while its
+control device, `/dev/snd/controlCN`, cannot be opened: a sandbox that hides
+`/dev/snd` (`device_missing`), a user without access to it
+(`permission_denied`), or anything else (`other`, ALSA's own error is in
+the log). `--list --json` then says `control_open: false`, and `--json`,
+`--meters`, `--report` and the daemon's `state` say `connected: false` with
+the `card`, a `control_error` and a `control_error_message` sentence.
+`connected` stays false because nothing on the card can be read or set;
+a reader that knows only `connected` sees a disconnected card, as before.
+Never read `connected: false` as "no interface" without checking
+`control_error` or the exit code.
 
 Every mode exits 2 with a message on stderr for an unknown argument or a
 `--card` that is not a number. `--keep-name` without `--report` is such an
@@ -41,7 +54,7 @@ them; read them from the latest `state`.
 
 Every `state`, connected or not, carries `version` (the binary's version,
 as `scarlett-tui --version` prints it) and `protocol`, an integer for this
-JSON interface. The current protocol is **1**.
+JSON interface. The current protocol is **2**.
 
 `protocol` goes up by one with every change a reader could notice: a field,
 message or stdin command added, removed or renamed, or a field's type or
@@ -49,10 +62,17 @@ meaning changed. Fixes that leave every field's type and meaning alone do
 not bump it. Every change before the first release is protocol 1. A reader
 needs only one check: refuse a `protocol` lower than the lowest that has
 what it uses, or a `state` without `protocol` (a binary from before it
-existed). The bar panel does this and asks for an update instead of
+existed). A new optional field that a reader shows when present and does
+without when absent is not something it needs, so it does not raise the
+reader's minimum. The bar panel does this and asks for an update instead of
 showing controls. A change that removes, renames or re-types a field is
 also breaking for older readers, so it also bumps the minor version while
 the project is 0.x, and the changelog names it.
+
+| Protocol | Added |
+|---|---|
+| 1 | Everything before the first release |
+| 2 | `control_open` in `--list --json`; `card`, `control_error` and `control_error_message` in the disconnected `state` and `meters_peak`; exit code 3 (issue #56) |
 
 ## `--list --json`: the cards
 
@@ -68,6 +88,9 @@ block. The flags work in either order; `--list` alone prints text, and
 [].name         string   optional  e.g. "Scarlett 4i4 USB"
 [].usb_id       string   optional  "1235:PPPP"
 [].generation   string   optional  e.g. "Gen 3", "Gen 4 (FCP)", "Clarett+", "Vocaster"
+[].control_open  boolean  optional  Its control device opened (it is closed again at once); false: see "Found but cannot be opened"
+[].control_error  string  optional  Only when control_open is false: "device_missing", "permission_denied" or "other"
+[].control_error_message  string  optional  Only when control_open is false: one plain sentence naming the card and the reason
 ```
 
 ## `state`: the snapshot
@@ -195,8 +218,8 @@ the row keeps its name. On the largest interface (Scarlett 18i20 4th Gen,
 
 ### Disconnected
 
-Written by `--json` (exit 1) and by `--daemon` while no card can be read
-(every 2 s while it scans).
+Written by `--json` (exit 1, or 3 with `control_error`) and by `--daemon`
+while no card can be read (every 2 s while it scans).
 
 <!-- shape: state-disconnected -->
 ```text
@@ -220,6 +243,14 @@ matrix.inputs        array    required  []
 pw_scarlett_links    integer  required  0
 pipewire_available   boolean  required  false
 meter_labels         array    required  []
+card                 object   optional  Only with control_error: the card found, as in the connected form
+card.index           integer  optional
+card.alsa_id         string   optional
+card.name            string   optional
+card.usb_id          string   optional
+card.generation      string   optional
+control_error        string   optional  The card is found but its control device cannot be opened: "device_missing", "permission_denied" or "other"; absent when no card is found
+control_error_message  string  optional  With control_error: one plain sentence, e.g. "Scarlett 4i4 USB found, but its controls cannot be opened: /dev/snd/controlC3 is not available here (a sandbox may hide /dev/snd)."
 ```
 
 ## `meters_peak`: `--meters [SECS]`
@@ -233,14 +264,16 @@ outputs at full scale, every other meter from −1 dBFS
 <!-- shape: meters_peak -->
 ```text
 type                  string        required  Always "meters_peak"
-connected             boolean       required  false when no card could be read (exit 1)
+connected             boolean       required  false when no card could be read (exit 1, or 3 with control_error)
 mixer_available       boolean       required
-card                  object        optional  Same fields as the state card; absent when disconnected
+card                  object        optional  Same fields as the state card; absent when no card is found
 card.index            integer       optional
 card.alsa_id          string        optional
 card.name             string        optional
 card.usb_id           string        optional
 card.generation       string        optional
+control_error         string        optional  As in the disconnected state
+control_error_message  string       optional  As in the disconnected state
 seconds               number        required  Time from the first frame to the last, to 0.01 s; 0 for one read
 samples               integer       required  Frames read; 0 when there is no card or no meter
 meter_max             integer|null  required  Full scale of the meter (4095 or 65535); null without a meter

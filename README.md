@@ -184,6 +184,13 @@ prompt directly; any other agent opens with the prompt on the clipboard to
 paste. ⚠ Not yet started for real from the button for any agent; the commands
 are checked by a dry run only.
 
+Some agents' sandboxes hide the sound devices. Codex's does: there the
+agent must ask you to run its reads outside the sandbox, and it can ask
+only when Codex trusts the folder it started in (or `approval_policy =
+"on-request"` is set in `~/.codex/config.toml`). Without that it can only
+tell you which keys to press. What is known for each agent is in
+[docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md).
+
 ## What it is not
 
 - **Not affiliated with or endorsed by Focusrite Audio Engineering Ltd.**
@@ -355,6 +362,13 @@ Uninstalling changes no setting on the interface.
   A Scarlett Gen 1 uses a different driver and is not supported. On a kernel
   older than 6.7, the `scarlett2` driver needs the `snd_usb_audio` option
   under [Requirements](#requirements).
+- **"Scarlett found, but its controls cannot be opened".** The card is in
+  `/proc/asound`, but its control device in `/dev/snd` does not open. Inside
+  a sandbox (a coding agent's, a container, a Flatpak) `/dev/snd` is often
+  hidden: run `scarlett-tui` outside it. "Permission denied" outside a
+  sandbox means your user may not use audio devices; a local login session
+  or the `audio` group gives that. `--json` exits 3 and says which in
+  `control_error`.
 - **"Mixer unavailable" on a Scarlett 16i16, 18i16 or 18i20 4th Gen.** These
   use the FCP driver, whose mixer controls appear only while Geoffrey
   Bennett's [`fcp-server`](https://github.com/geoffreybennett/fcp-support)

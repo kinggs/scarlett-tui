@@ -54,6 +54,7 @@ event-driven `--daemon` JSON-lines interface.
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
 | `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
 | `docs/RELEASING.md` | Release decisions, not yet built: the `stable` branch plugin users follow, the release contract, versioning |
+| `docs/AGENT-SANDBOXES.md` | Per coding agent: whether its default sandbox sees `/dev/snd` and PipeWire, whether it can ask to leave the sandbox, and the setting that lets it; each answer marked verified or ⚠ guess |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
 | `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here |
 | `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean` |
@@ -79,10 +80,14 @@ event-driven `--daemon` JSON-lines interface.
     `Style.duration(<ms>)` (enforced by `scripts/check-plugin.sh`).
   - Never call `sudo` or `pkexec` from the plugin or binary.
   - `scripts/ask-agent.sh` starts the agent with the person's own permission
-    settings: no permission-bypass flag, and never `omarchy-agent` or
+    settings: no permission flag, and never `omarchy-agent` or
     `omarchy-agent-prompt`, which always add one (Kenny's ruling, issue #40;
     enforced by `scripts/check-plugin.sh`). The prompt stays a fixed string;
     nothing read from the device goes into it.
+    An ask-first flag was considered for issue #56 and was not shown to help
+    without widening what runs unasked
+    ([docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md)); adding one would
+    need a new ruling from Kenny.
   - Keep `manifest.json` and `Panel.qml` at the repository root, and no
     symlinks anywhere in the repository. `omarchy plugin add <git URL>` and
     the Omarchy plugin marketplace (`omacom/omarchy-plugin-marketplace`,
@@ -177,9 +182,16 @@ Run `make reload` after any change; nothing reloads by itself.
 ## Running inside an agent sandbox
 
 - Run `scarlett-tui --list`, `--json`, `--daemon`, `--meters` and
-  `amixer -c N` inside the sandbox: they need only `/dev/snd` and
-  `/proc/asound`. ⚠ Observed working in standard agent terminal sandboxes on
-  one machine.
+  `amixer -c N` inside the sandbox where it exposes `/dev/snd`; they need
+  `/dev/snd` and `/proc/asound`. Where `/dev/snd` is hidden, `--list --json`
+  still finds the card (`control_open: false`) and `--json` exits 3 with
+  `control_error: "device_missing"`: run them outside. Which agents expose
+  it: [docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md).
+- Correction (1 December 2026, issue #56): this rule first said they work
+  inside agent sandboxes ("⚠ Observed working in standard agent terminal
+  sandboxes on one machine"). That held for Claude Code and Antigravity on
+  one machine; Codex's `workspace-write` sandbox there hid `/dev/snd` while
+  `/proc/asound` stayed visible.
 - `scarlett-tui --report` needs the same, plus read access to the log folder
   (`~/.local/state/scarlett-tui/`). Its `alsactl store` step is a subprocess
   on the control interface; where the sandbox blocks it, the report says so
