@@ -117,6 +117,42 @@ for forbidden in ("sudo", "pkexec"):
 print(f"plugin check ok ({text_blocks} Text elements verified PlainText, motion, Color qualification & privilege checks clean)")
 PY
 
+# The panel's "Ask agent" launcher starts the agent with the person's own
+# permission settings (issue #40). Fail on any permission-bypass flag, on a
+# call to Omarchy's own agent launchers (they always add one), and on sudo.
+python3 - <<'PY'
+import re, subprocess, sys
+from pathlib import Path
+
+path = "scripts/ask-agent.sh"
+src = Path(path).read_text(encoding="utf-8")
+code = "\n".join("" if l.lstrip().startswith("#") else l for l in src.splitlines())
+
+FLAGS = ["--dangerously-skip-permissions", "--allow-all", "--yolo", "--permission-mode",
+         "--approve-for-me", "--auto", "--auto-approve", "--trust-all-tools",
+         "--dangerously-allow-all", "--approval-mode", "--trust"]
+def bad(text):
+    hits = [f for f in FLAGS if re.search(r"(?<![\w-])" + re.escape(f) + r"(?![\w-])", text)]
+    hits += re.findall(r"(?<![\w-])omarchy-agent(?:-prompt)?(?![\w-])", text)
+    hits += re.findall(r"(?<![\w-])(?:sudo|pkexec)(?![\w-])", text)
+    return hits
+
+if bad(code):
+    sys.exit(f"{path}: must not use {sorted(set(bad(code)))}")
+
+# What it would really run, for each prompt row and the clipboard fallback.
+for agent in ("claude", "codex", "agy", "opencode", "copilot"):
+    out = subprocess.run(["bash", path, "--print", agent], capture_output=True, text=True, check=True).stdout
+    if bad(out) or "--agent-brief" not in out:
+        sys.exit(f"{path} --print {agent}: unexpected command:\n{out}")
+print("ask-agent check ok (no permission flag, no omarchy-agent, no sudo)")
+PY
+
+if command -v shellcheck >/dev/null 2>&1 && shellcheck --version >/dev/null 2>&1; then
+  shellcheck scripts/*.sh
+  echo "shellcheck ok"
+fi
+
 QMLLINT=""
 if command -v qmllint >/dev/null 2>&1; then
   QMLLINT="$(command -v qmllint)"
