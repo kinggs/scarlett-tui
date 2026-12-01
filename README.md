@@ -270,6 +270,10 @@ for `omarchy-launch-or-focus-tui`, validates `manifest.json` and `Panel.qml`,
 links the repository into `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`,
 and enables the bar widget on the right section of the Omarchy bar.
 
+After a `git pull` or an edit, run `make reload`: it rebuilds, installs the
+binary and reloads the panel. The shell does not notice changes in a linked
+plugin by itself. `make watch` does the same on every save.
+
 <p align="center">
   <img src="design/panel.png" alt="The bar panel, 400 px wide: model name and Locked · 48 kHz · Gen 3; INPUTS with Line, Air and Pad chips and a meter per input; 48V off and Remember 48V; OUTPUTS with each line's source, meter, level and MUTE button; the key line at the foot" width="335">
 </p>
