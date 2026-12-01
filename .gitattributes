@@ -1,2 +1,5 @@
 # The README screenshots are compared byte for byte by `make test`.
 design/*.svg text eol=lf
+
+# Vendored `alsactl store` dumps stay byte-for-byte as upstream wrote them.
+tests/fixtures/alsa-state/*.state -text
