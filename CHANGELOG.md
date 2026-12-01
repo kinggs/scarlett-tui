@@ -10,6 +10,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [0.1.0] - 2026-12-03
 
 ### Added
+- Published releases are immutable (a GitHub setting, on since
+  `v0.1.0-rc.2`): a release's files cannot be replaced and its version is
+  never reused. `docs/RELEASING.md` says how a fault is fixed forward.
 - Standalone 5-tab Rust + Ratatui TUI (`scarlett-tui`):
   - Live 12-bit hardware `Level Meter` view with peak hold and dBFS readouts
     mapped in `scarlett2_ports` destination order.

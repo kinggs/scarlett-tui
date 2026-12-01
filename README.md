@@ -331,7 +331,7 @@ When a piece is missing, the panel says so instead of showing controls:
 |---|---|---|
 | `scarlett-tui` not on `PATH` | Slashed glyph, faint ring, `?` | "scarlett-tui is not installed", an **Install TUI** button where **TUI** usually is (or `I`), and **Open install page** for doing it by hand. It looks again every 3 seconds and whenever you open the panel, so installing the binary either way is enough. The **Ask agent** and **TUI** buttons are hidden until then, because the agent's first step runs `scarlett-tui`. |
 | The binary is older than the panel | Dimmed glyph, `!` | "Update scarlett-tui", the protocol it needs and the one the binary speaks ([docs/JSON.md](docs/JSON.md#version-and-protocol)), and **Update TUI** (or `I`) beside **Open install page**. No controls until it is updated. |
-| Installing | The same | **Installing…** (greyed) and the step it is on: "Downloading…", "Checking the SHA-256…", "Checking that it starts…", then "Installed…". If it stops, "Install failed:" and the reason in one sentence, and the by-hand route. |
+| Installing | The same | **Installing…** (greyed) and the step it is on: "Downloading…", "Checking the SHA-256…", "Checking that it starts…", then "Installed…". If it stops, "Could not install:" and the reason in one sentence. |
 | The daemon is starting | Slashed glyph, faint ring | "Starting", until its first answer. |
 | The daemon stopped | Slashed glyph, faint ring | "Backend unavailable · restarting"; it starts again after 1, 2, 4, 8, then 16 seconds. |
 | The daemon stopped six times in a row | Slashed glyph, faint ring, `!` | "Backend stopped", a line pointing to `scarlett-tui --report`, and **Start again** (or `r`). |
