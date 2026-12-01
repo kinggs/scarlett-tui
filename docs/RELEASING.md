@@ -350,6 +350,11 @@ SHA256SUMS in release v<version> (is v<version> published yet?)". Between
 the merge of this button into `main` and the `v0.1.0` release, that is what
 a panel following `main` shows. `stable` moves only at a release, so once it
 is the default branch a panel never asks for a release that does not exist.
+The "update available" state (docs/DESIGN.md) has the same window: once
+`main`'s `manifest.json` names a version above the installed binary's, a
+panel following `main` offers **Update TUI** before that release is
+published, and the click fails with that sentence. ⚠ Read from the code,
+not seen.
 
 **Trust.** The hash comes from the release itself, fetched over HTTPS from
 `github.com/kinggs/scarlett-tui` only (`--proto =https`, also on

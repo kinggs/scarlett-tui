@@ -330,7 +330,8 @@ When a piece is missing, the panel says so instead of showing controls:
 | What is missing | Bar icon | The panel says |
 |---|---|---|
 | `scarlett-tui` not on `PATH` | Slashed glyph, faint ring, `?` | "scarlett-tui is not installed", an **Install TUI** button where **TUI** usually is (or `I`), and **Open install page** for doing it by hand. It looks again every 3 seconds and whenever you open the panel, so installing the binary either way is enough. The **Ask agent** and **TUI** buttons are hidden until then, because the agent's first step runs `scarlett-tui`. |
-| The binary is older than the panel | Dimmed glyph, `!` | "Update scarlett-tui", the protocol it needs and the one the binary speaks ([docs/JSON.md](docs/JSON.md#version-and-protocol)), and **Update TUI** (or `I`) beside **Open install page**. No controls until it is updated. |
+| The binary is too old for the panel | Dimmed glyph, `!` | "Update scarlett-tui", the protocol it needs and the one the binary speaks ([docs/JSON.md](docs/JSON.md#version-and-protocol)), and **Update TUI** (or `I`) beside **Open install page**. No controls until it is updated. |
+| A newer version of the binary goes with the panel | The usual glyph, plus a small `↑` | Everything works as usual, plus one line, "scarlett-tui 0.1.0 is installed; this panel is 0.1.1. Click Update TUI (or press I) to get the fixes.", and **Update TUI**. Only the two version numbers on this machine are compared; nothing asks GitHub until you click. A binary as new as the panel or newer offers nothing. |
 | Installing | The same | **Installing…** (greyed) and the step it is on: "Downloading…", "Checking the SHA-256…", "Checking that it starts…", then "Installed…". If it stops, "Could not install:" and the reason in one sentence. |
 | The daemon is starting | Slashed glyph, faint ring | "Starting", until its first answer. |
 | The daemon stopped | Slashed glyph, faint ring | "Backend unavailable · restarting"; it starts again after 1, 2, 4, 8, then 16 seconds. |
@@ -341,8 +342,10 @@ When a piece is missing, the panel says so instead of showing controls:
 
 One daemon serves the bar on every monitor. The "Install" state, the
 restart timing and the stop after six failures were seen in a running shell
-on one two-monitor machine; the "Update" state is checked by `make check`
-only ⚠. The install script was run in that shell against the release
+on one two-monitor machine; the "too old" state is checked by `make check`
+only ⚠. The "newer version" state's `↑` was seen on the bar there, with
+the panel's version raised by hand; its panel line and tooltip were not
+looked at and **Update TUI** was not clicked ⚠ (1 December 2026). The install script was run in that shell against the release
 candidate `v0.1.0-rc.1`, and the panel started the downloaded binary a
 second later; the **Install TUI** button itself was not clicked there, and
 its progress and failure lines were not seen ⚠ (1 December 2026).
@@ -425,9 +428,15 @@ and **Update TUI** in the panel when it asks, or `git pull` with
 ([Install the binary](#install-the-binary)). The panel follows the default
 branch: `main` today, and the `stable` branch, which moves only at a
 release, once there is one ([docs/RELEASING.md](docs/RELEASING.md)). So the
-panel can be newer than the binary. When it needs a newer protocol than the
-binary speaks, it shows "Update scarlett-tui" (above) until you update.
-**Update TUI** restarts the daemon on the new binary. A running panel
+panel can be newer than the binary. Update the plugin to get program fixes;
+the panel then offers **Update TUI**, with a small `↑` on its bar icon,
+whenever the binary's version is older than its own. When it needs a newer
+protocol than the binary speaks, it shows "Update scarlett-tui" (above)
+instead, without controls, until you update. **Update TUI** restarts the
+daemon on the new binary, and the `↑` goes. A `scarlett-tui` installed by a
+package manager is updated by that package manager: the panel's install
+puts its copy in `~/.local/bin` and says when another one comes first on
+`PATH`, and it never replaces a newer binary. A running panel
 otherwise keeps the daemon it started, so after installing a new binary by
 hand run `omarchy-shell shell rescanPlugins` (or restart the shell with
 `omarchy-restart-shell`) to start the new one. After a panel update,
@@ -450,8 +459,8 @@ footer.
 | `r` | Refresh from the interface |
 | `T` | Open the full TUI in Omarchy's floating terminal |
 | `A` | Ask your default agent ([Ask an agent](#ask-an-agent)); only while one is set |
-| `I` | **Install TUI** or **Update TUI**; only while `scarlett-tui` is missing or too old |
-| `O` | Open the README's install section; only while `scarlett-tui` is missing or too old |
+| `I` | **Install TUI** or **Update TUI**; only while `scarlett-tui` is missing, too old, or older than the panel |
+| `O` | Open the README's install section; only while `scarlett-tui` is missing or too old, or after a failed update |
 | `Tab` / `Shift+Tab` | Move to the next or previous panel on the bar |
 | `?` | Show or hide the key list |
 | `Esc` | Close an open output's sources, then close the panel |
