@@ -98,6 +98,7 @@ a glyph, a word, a modifier or a badge.
 | Unknown value | `?` in Yellow `BOLD` | `—` in the control (`48V —`, `MUTE —`, `INST —`) and a "could not be read" tooltip | Control exists, value unreadable. |
 | Mixer unavailable | Yellow `▲` header; body shows fix steps | Icon dim + `!` badge; panel shows fix steps | Device present, no controls. |
 | Disconnected | Red `✕` header; centred empty state | Slashed glyph `󰓄`, opacity 0.45 | Distinct from backend down (panel only). |
+| Found, cannot open | Red `✕` header naming the card and "controls cannot be opened"; Overview gives the reason in one sentence and what to try | Slashed glyph, opacity 0.45, `!` badge; "FOUND · CONTROLS CANNOT BE OPENED" and the daemon's sentence | The card is in `/proc/asound` but its control device does not open, often a sandbox hiding `/dev/snd` (`control_error`, [JSON.md](JSON.md#--list---json-the-cards)). Never shown as "not connected". |
 | Backend down (panel only) | — | Slashed glyph, faint outline; "BACKEND UNAVAILABLE · RESTARTING" | The daemon exited; the panel restarts it every 3 s. |
 | Binary not installed (panel only) | — | Slashed glyph, faint outline, `?` badge; "SCARLETT-TUI NOT FOUND" and one line on how to install it | The daemon could not start and `scarlett-tui` is not on `PATH`. Rechecked every 10 s. |
 | Binary too old (panel only) | — | Dim glyph and `!` badge; "SCARLETT-TUI TOO OLD · UPDATE IT" and one line naming the fix; no controls | The `state` `protocol` is below the panel's `requiredProtocol`, or absent ([JSON.md](JSON.md#version-and-protocol)). |

@@ -17,6 +17,8 @@ Panel {
   // they can drift. Below requiredProtocol, or with no protocol at all, the
   // panel shows how to update instead of controls. A src/daemon.rs test fails
   // if this is above what the binary on the same branch speaks.
+  // Protocol 2 added control_error (issue #56); the panel shows it when
+  // present and does without it, so it needs no more than 1.
   readonly property int requiredProtocol: 1
   readonly property string repoUrl: "https://github.com/kinggs/scarlett-tui"
   // How to get the binary: the one place to change once a release binary
@@ -31,6 +33,10 @@ Panel {
   property bool binaryMissing: false
   property bool connected: false
   property bool mixerAvailable: false
+  // A card found whose control device cannot be opened (docs/JSON.md "Found
+  // but cannot be opened"): the reason and the daemon's one-sentence message.
+  property string controlError: ""
+  property string controlErrorMessage: ""
   property int stateGeneration: 0
   property string lastError: ""
   property var card: ({})
@@ -80,12 +86,14 @@ Panel {
         : "the installed scarlett-tui is older than the protocol check"
       return "Update scarlett-tui: this panel needs JSON protocol " + requiredProtocol + ", and " + have + ". " + installRoute
     }
+    if (daemonOnline && controlError !== "")
+      return controlErrorMessage !== "" ? controlErrorMessage : "Scarlett found, but its controls cannot be opened."
     return ""
   }
 
   readonly property string titleText: {
     if (!daemonOnline) return "Scarlett"
-    if (!connected) return "Scarlett"
+    if (!connected && controlError === "") return "Scarlett"
     var name = String(card.name || "Focusrite Scarlett")
     return name.replace(/^Focusrite\s+/i, "")
   }
@@ -93,7 +101,7 @@ Panel {
   readonly property string subtitleText: {
     if (!daemonOnline) return binaryMissing ? "SCARLETT-TUI NOT FOUND" : "BACKEND UNAVAILABLE · RESTARTING"
     if (daemonOutdated) return "SCARLETT-TUI TOO OLD · UPDATE IT"
-    if (!connected) return "NOT CONNECTED"
+    if (!connected) return controlError !== "" ? "FOUND · CONTROLS CANNOT BE OPENED" : "NOT CONNECTED"
     if (!mixerAvailable) return "MIXER UNAVAILABLE · CHECK DRIVER / FCP-SERVER"
     // Status pills: sync · rate · generation. Firmware lives in the tooltip.
     var parts = [locked ? "● Locked" : "▲ " + String(syncStatus || "Unlocked")]
@@ -110,7 +118,7 @@ Panel {
   // Bar button state (docs/DESIGN.md states table, bar-states board).
   readonly property string barState: !daemonOnline ? (binaryMissing ? "missing" : "backend")
     : daemonOutdated ? "outdated"
-    : !connected ? "disconnected"
+    : !connected ? (controlError !== "" ? "unopened" : "disconnected")
     : !mixerAvailable ? "nomixer"
     : "ok"
 
@@ -139,6 +147,7 @@ Panel {
     if (barState === "missing") return "scarlett-tui not found on PATH\nOpen the panel for how to install it"
     if (barState === "outdated") return "scarlett-tui is too old for this panel\nOpen the panel for how to update it"
     if (barState === "disconnected") return "No Scarlett connected\nPlug in to restore · " + mouse
+    if (barState === "unopened") return backendHint + "\n" + mouse
     if (barState === "nomixer") return "Scarlett found, no mixer controls\nCheck fcp-server or kernel ≥ 6.7"
     var lines = []
     if (clipAny) lines.push("Clipped: " + clippedText + " · open panel to clear")
@@ -557,6 +566,8 @@ Panel {
       daemonVersion = String(msg.version || "")
       daemonOutdated = daemonProtocol < requiredProtocol
       connected = !!msg.connected
+      controlError = connected ? "" : String(msg.control_error || "")
+      controlErrorMessage = controlError !== "" ? String(msg.control_error_message || "") : ""
       mixerAvailable = msg.mixer_available !== false && connected && !daemonOutdated
       stateGeneration = Number(msg.generation || 0)
       card = msg.card || {}
@@ -629,6 +640,8 @@ Panel {
     daemonOnline = false
     daemonOutdated = false
     connected = false
+    controlError = ""
+    controlErrorMessage = ""
     mixerAvailable = false
     stateGeneration = 0
     meterDbfs = []
@@ -708,10 +721,11 @@ Panel {
     border.width: 1
   }
 
-  // Mixer unavailable or binary too old: a caution "!" beside the dimmed glyph;
-  // binary not installed: a "?" (the tooltip and the panel say which).
+  // Mixer unavailable, binary too old, or card found but not opened: a caution
+  // "!" beside the dimmed glyph; binary not installed: a "?" (the tooltip and
+  // the panel say which).
   Text {
-    visible: root.barState === "nomixer" || root.barState === "outdated" || root.barState === "missing"
+    visible: root.barState === "nomixer" || root.barState === "outdated" || root.barState === "missing" || root.barState === "unopened"
     textFormat: Text.PlainText
     text: root.barState === "missing" ? "?" : "!"
     color: root.cautionColor
@@ -861,7 +875,7 @@ Panel {
             }
           }
 
-          // ---------- Install or update hint (missing or too-old binary) ----------
+          // ---------- Install or update hint, or why the card cannot be opened ----------
           Text {
             visible: root.backendHint !== ""
             width: parent.width

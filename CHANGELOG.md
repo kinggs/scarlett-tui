@@ -103,6 +103,18 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   bounded by a 1 s timeout, and silent when `pw-dump` is missing or fails
   (Kenny's rulings, 1 December 2026; issue #38). A channel-map mismatch
   warning was investigated and not built: see `docs/DESIGN.md`.
+- **Found but cannot be opened** (JSON protocol 2, issue #56): a card in
+  `/proc/asound` whose control device does not open, as in a sandbox that
+  hides `/dev/snd`, is no longer reported like no card at all. `--json`,
+  `--meters`, `--report` and the daemon's `state` keep `connected: false`
+  and add the `card`, `control_error` (`device_missing`,
+  `permission_denied` or `other`) and `control_error_message`; `--json`,
+  `--meters` and `--report` exit 3. `--list --json` adds `control_open` per
+  card, and `--list` notes it on the card's line. The TUI header and
+  Overview, and the bar panel, say it in one sentence; the event log
+  records the failed open with the reason once, then counts repeats.
+  ⚠ The panel wording is checked by `make check` only, not seen in a
+  running shell.
 
 ### Changed
 - **Clip latch on outputs:** Analogue, S/PDIF and ADAT output meters latch
