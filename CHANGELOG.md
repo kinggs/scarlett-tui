@@ -23,6 +23,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
     software loopbacks, with disconnect support.
 - Event-driven `--json` and `--daemon` JSON-lines modes backed by `libasound`
   `snd_ctl_*` FFI and `poll()`.
+- `--meters [SECS]`: one command that reads the meters once, or at 20 Hz
+  for `SECS` seconds (up to 3600), prints one JSON document of each
+  channel's peak raw value, peak dBFS and clip latch, and exits. Control
+  interface only; honours `--card N`.
 - Root-level Omarchy bar plugin (`io.github.kinggs.scarlett-tui`, `manifest.json`
   and `Panel.qml`) inspired by `omarchy.audio`, with live meters while open,
   quick input/48V/routing controls, and floating `TUI.float` launcher (`T` /

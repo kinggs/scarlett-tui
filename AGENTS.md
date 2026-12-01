@@ -27,11 +27,11 @@ event-driven `--daemon` JSON-lines interface.
 
 | Path | What it holds |
 |---|---|
-| `src/main.rs` | CLI parsing (`tui`, `--list`, `--json`, `--daemon`, `--card N`) |
+| `src/main.rs` | CLI parsing (`tui`, `--list`, `--json`, `--daemon`, `--meters [SECS]`, `--card N`, `--no-color`, `--ascii`) |
 | `src/alsa_ctl.rs` | Safe `libasound` (`snd_ctl_*`) FFI, `/proc/asound` Focusrite discovery (`1235:*`), `/proc/asound/cardN/stream0` rate reader, USB PID generation table |
 | `src/model.rs` | Dynamic model builder (inputs, outputs, routes, `Mix A..Z` matrix, `scarlett2_ports` level-meter order, dB conversions) |
 | `src/pipewire.rs` | Read-only `pw-link -l -I` parser and `pw-link -d` disconnect helper |
-| `src/daemon.rs` | Event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
+| `src/daemon.rs` | `--json` snapshot, `--meters` peak report, and the event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
 | `src/ui.rs` | 5-tab Ratatui TUI using standard ANSI terminal colours |
 | `src/screenshot_svg.rs` | Test-only SVG painter for the README screenshots; the only file with RGB colours |
 | `src/alsa_state.rs` | Test-only `alsactl store` parser (state file → `Vec<AlsaControl>`) and the `FIXTURES` expectation table that builds every model, its `--json` snapshot and every TUI tab offline |

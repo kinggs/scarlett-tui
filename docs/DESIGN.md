@@ -143,7 +143,7 @@ The zone colours are the same on every meter. The clip latch is not:
 - The peak-hold tick `│` holds for 1.5 s, then falls.
 - A clip latches until cleared (`C` in the TUI, click in the panel).
 - One rule decides a clip: `meter_clips` in `src/model.rs`, applied by
-  `ClipLatch`. The TUI and the daemon use it; the panel draws the
+  `ClipLatch`. The TUI, the daemon and `--meters` use it; the panel draws the
   daemon's `clip` flags and computes none itself.
 - **Why outputs differ.** Until 1 December 2026 every meter latched at
   −1 dBFS. That broke on outputs: mastered music peaks at −0.3 to −0.1 dBFS,

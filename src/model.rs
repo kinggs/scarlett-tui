@@ -732,7 +732,7 @@ pub fn meter_clips(raw: i64, max: i64, group: RouteGroup) -> bool {
 }
 
 /// Per-channel clip latch: set when a channel clips (`meter_clips`), held until
-/// cleared. The TUI and the daemon both use it, so the panel and the
+/// cleared. The TUI, the daemon and `--meters` all use it, so the panel and the
 /// TUI agree on what clipped.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ClipLatch {

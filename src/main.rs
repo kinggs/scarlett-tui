@@ -21,9 +21,30 @@ fn print_help() {
            scarlett-tui --ascii              TUI with ASCII glyphs and borders\n  \
            scarlett-tui --json [--card N]    Print current hardware state as JSON and exit\n  \
            scarlett-tui --daemon [--card N]  Run JSON-lines daemon (for bars and scripts)\n  \
+           scarlett-tui --meters [SECS] [--card N]\n  \
+                                             Print meter peaks as JSON and exit: one read,\n  \
+                                             or 20 Hz for SECS seconds (0.5, 5; max 3600)\n  \
            scarlett-tui --list               List detected Focusrite USB cards\n  \
            scarlett-tui --help               Show this help"
     );
+}
+
+/// Longest `--meters` run, in seconds.
+const METERS_MAX_SECS: f64 = 3600.0;
+
+/// The optional seconds after `--meters`. `Ok(None)`: the next argument is not
+/// a number, so it belongs to the next flag and `--meters` reads once.
+fn parse_meters_secs(next: Option<&str>) -> Result<Option<f64>, String> {
+    let Some(secs) = next.and_then(|s| s.parse::<f64>().ok()) else {
+        return Ok(None);
+    };
+    if !secs.is_finite() || !(0.0..=METERS_MAX_SECS).contains(&secs) {
+        return Err(format!(
+            "--meters takes seconds from 0 to {METERS_MAX_SECS} (got {})",
+            next.unwrap_or_default()
+        ));
+    }
+    Ok(Some(secs))
 }
 
 fn main() {
@@ -32,6 +53,7 @@ fn main() {
     let mut card_override: Option<u32> = None;
     let mut no_color = false;
     let mut ascii = false;
+    let mut meters_secs = 0.0;
 
     let mut i = 0;
     while i < args.len() {
@@ -43,6 +65,20 @@ fn main() {
             "--json" => mode = "json",
             "--daemon" => mode = "daemon",
             "--list" => mode = "list",
+            "--meters" => {
+                mode = "meters";
+                match parse_meters_secs(args.get(i + 1).map(String::as_str)) {
+                    Ok(Some(secs)) => {
+                        meters_secs = secs;
+                        i += 1;
+                    }
+                    Ok(None) => {}
+                    Err(msg) => {
+                        eprintln!("{msg}");
+                        process::exit(2);
+                    }
+                }
+            }
             "--no-color" => no_color = true,
             "--ascii" => ascii = true,
             "--card" => {
@@ -80,6 +116,7 @@ fn main() {
         }
         "json" => process::exit(daemon::run_once_json(card_override)),
         "daemon" => process::exit(daemon::run_daemon(card_override)),
+        "meters" => process::exit(daemon::run_meters(card_override, meters_secs)),
         _ => {
             let opts = ui::RenderOpts::from_env(
                 no_color,
@@ -91,6 +128,28 @@ fn main() {
                 eprintln!("scarlett-tui error: {e}");
                 process::exit(1);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_meters_secs;
+
+    #[test]
+    fn meters_takes_optional_seconds() {
+        assert_eq!(parse_meters_secs(None), Ok(None));
+        assert_eq!(parse_meters_secs(Some("--card")), Ok(None), "next flag");
+        assert_eq!(parse_meters_secs(Some("5")), Ok(Some(5.0)));
+        assert_eq!(parse_meters_secs(Some("0.5")), Ok(Some(0.5)));
+        assert_eq!(parse_meters_secs(Some("0")), Ok(Some(0.0)));
+        assert_eq!(parse_meters_secs(Some("3600")), Ok(Some(3600.0)));
+    }
+
+    #[test]
+    fn meters_rejects_negative_non_finite_and_absurd_seconds() {
+        for bad in ["-1", "-0.5", "3600.5", "1e9", "inf", "NaN"] {
+            assert!(parse_meters_secs(Some(bad)).is_err(), "{bad}");
         }
     }
 }
