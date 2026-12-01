@@ -128,10 +128,10 @@ path = "scripts/ask-agent.sh"
 src = Path(path).read_text(encoding="utf-8")
 code = "\n".join("" if l.lstrip().startswith("#") else l for l in src.splitlines())
 
-# Flags that let an agent act without asking (issue #56: "no flag that lets
-# the agent act without asking"). Omarchy's launcher's, plus the other
-# spellings in the installed agents' --help (codex 0.172, claude 2.1,
-# agy 1.5, copilot 1.0; read 1 December 2026).
+# Permission flags (Kenny's ruling, issue #40: no permission flag at all).
+# Omarchy's launcher's, plus the other approval and sandbox flags in the
+# installed agents' --help (codex 0.172, claude 2.1, agy 1.5, copilot 1.0;
+# read 1 December 2026, issue #56).
 FLAGS = ["--dangerously-skip-permissions", "--allow-all", "--yolo", "--permission-mode",
          "--approve-for-me", "--auto", "--auto-approve", "--trust-all-tools",
          "--dangerously-allow-all", "--approval-mode", "--trust",
@@ -140,9 +140,9 @@ FLAGS = ["--dangerously-skip-permissions", "--allow-all", "--yolo", "--permissio
          "--allow-all-urls", "--allow-tool", "--assisted-approval", "--trust-folder",
          "--force", "danger-full-access", "--ask-for-approval", "-a", "--sandbox", "-s",
          "--mode", "--settings", "-c", "--config"]
-# Ask-first flags that are allowed, each with where its meaning was
-# verified. Empty: none has yet been shown to only let the agent ask
-# (docs/AGENT-SANDBOXES.md). An entry here is removed from FLAGS above.
+# Exceptions to FLAGS: empty; adding to it needs a ruling from Kenny. An
+# ask-first flag was considered for issue #56 and not shown to help without
+# widening what runs unasked (docs/AGENT-SANDBOXES.md).
 ALLOWED = []
 FLAGS = [f for f in FLAGS if f not in ALLOWED]
 def bad(text):

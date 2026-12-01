@@ -47,8 +47,9 @@ To let Codex ask, the person does one of these:
   docs say an explicit `on-request` overrides the policy derived from the
   folder. ⚠ Not tested here.
 
-The launcher passes no flag for this. `--ask-for-approval on-request` is
-the candidate, but it is not verified to override the untrusted-folder
-policy, and `on-request` also lets the person's saved execution-policy
+The launcher passes no flag for this: Kenny's ruling on issue #40 is no
+permission flag, and adding one would need a new ruling. The flag
+considered, `--ask-for-approval on-request`, was not shown to help: it is
+not verified to override the untrusted-folder policy, and `on-request` also lets the person's saved execution-policy
 rules run matching commands outside the sandbox without a prompt, which
 the observed policy rejected. So it could widen what runs unasked.

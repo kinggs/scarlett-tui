@@ -8,9 +8,9 @@
 # acts under the person's own settings (issue #40, Kenny's ruling). That is
 # why this does not use Omarchy's own agent launchers: they always add an
 # unattended "do not stop to ask" flag. scripts/check-plugin.sh fails if a
-# permission flag or a call to those launchers appears here. Kenny refined
-# the ruling on issue #56: a flag that only lets the agent ask is allowed;
-# none is passed yet (docs/AGENT-SANDBOXES.md says why for Codex).
+# permission flag or a call to those launchers appears here. An ask-first
+# flag was considered for issue #56 and not added; it would need a new
+# ruling from Kenny (docs/AGENT-SANDBOXES.md).
 #
 # Usage:
 #   ask-agent.sh            start the default agent

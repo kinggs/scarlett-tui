@@ -120,8 +120,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   both, and in a folder it does not trust it cannot ask; the fix is the
   person's Codex setting, not a launcher flag. The **Ask agent** guard in
   `scripts/check-plugin.sh` now also refuses Codex's, Claude Code's,
-  Antigravity's and Copilot's other auto-approve and sandbox-widening flags,
-  with an empty allow-list for ask-first flags (issue #56).
+  Antigravity's and Copilot's other approval and sandbox flags, with an
+  allow-list that is empty; adding to it needs a ruling from Kenny
+  (issue #56).
 
 ### Changed
 - **Clip latch on outputs:** Analogue, S/PDIF and ADAT output meters latch
