@@ -137,6 +137,9 @@ The terminal UI, on any Linux:
   `--meters [SECS]` prints each meter's peak over one read or `SECS` seconds,
   with the same clip latch as the TUI, and exits. Every field, command and
   exit code is in [docs/JSON.md](docs/JSON.md).
+- **A bug report in one command:** `--report` prints a plain-text bundle for
+  an issue, and a small event log keeps what happened
+  ([Event log and bug reports](#event-log-and-bug-reports)).
 
 On Omarchy only:
 
@@ -271,7 +274,9 @@ rm -f ~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui \
 ```
 
 Hardware settings live on the Scarlett itself (and ALSA's `alsa-restore.service`
-if enabled); uninstalling removes no system configs or saved audio state.
+if enabled); uninstalling removes no system configs or saved audio state. The
+event log stays in `~/.local/state/scarlett-tui/`; delete that folder to
+remove it.
 
 ## Keybindings
 
@@ -306,10 +311,34 @@ scarlett-tui --list [--json]      # List detected Focusrite USB cards (a JSON ar
 scarlett-tui --json [--card N]    # Print current state snapshot as JSON
 scarlett-tui --daemon [--card N]  # Event-driven JSON-lines daemon (used by Panel.qml)
 scarlett-tui --meters [SECS] [--card N]  # Meter peaks as JSON: one read, or 20 Hz for SECS (max 3600)
+scarlett-tui --report [--card N] [--keep-name]  # Plain-text bug report on stdout
 ```
 
 The JSON fields, daemon commands and exit codes are in
 [docs/JSON.md](docs/JSON.md).
+
+### Event log and bug reports
+
+The TUI and the daemon keep a small event log at
+`~/.local/state/scarlett-tui/scarlett-tui.log` (or under `$XDG_STATE_HOME`).
+It records events, never meter data: card connects and disconnects, failed
+writes and readbacks, rebuilds, `pw-link` errors, daemon starts and stops,
+clip latches. It is about 256 KB with one rotated copy (`.1`), and stays on
+your machine unless you attach it. `SCARLETT_TUI_LOG=off` turns it off;
+`SCARLETT_TUI_LOG=debug` also records every write. One-shot commands such as
+`--json` log only at `debug`.
+
+For a bug report, run:
+
+```sh
+scarlett-tui --report > scarlett-report.txt
+```
+
+The file holds the version, the kernel release, the card, the `--json`
+snapshot, an `alsactl store` dump of every control and the last 200 log
+lines. The device name of the large Gen 4 interfaces is blanked (zeros),
+because it may hold part of the serial number; `--keep-name` keeps it.
+Review the file before you post it.
 
 ## Build, test, and lint
 

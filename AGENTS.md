@@ -32,11 +32,13 @@ event-driven `--daemon` JSON-lines interface.
 | `src/model.rs` | Dynamic model builder (inputs, outputs, routes, `Mix A..Z` matrix, `scarlett2_ports` level-meter order, dB conversions) |
 | `src/pipewire.rs` | Read-only `pw-link -l -I` parser and `pw-link -d` disconnect helper |
 | `src/daemon.rs` | `--json` snapshot, `--list --json` card list, `--meters` peak report, and the event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
+| `src/log.rs` | Event log (`~/.local/state/scarlett-tui/scarlett-tui.log`, `SCARLETT_TUI_LOG=off\|info\|debug`): size cap with one rotated copy, repeat counting, std-only UTC timestamps, the privacy scan test |
+| `src/report.rs` | `--report [--keep-name]`: the plain-text bug report, `alsactl store` under a timeout, and the `Name` blanking |
 | `src/ui.rs` | 5-tab Ratatui TUI using standard ANSI terminal colours |
 | `src/keys.rs` | The keymap: one `KEYMAP` table of scope, key and action drives the event loop, the footer hints and the `?` overlay, so they cannot drift |
 | `src/alsa_state.rs` | Test-only `alsactl store` reader and the `FIXTURES` table that builds every supported model, its `--json` snapshot and each TUI tab offline |
 | `tests/fixtures/alsa-state/` | Verbatim state dumps of real devices from `alsa-scarlett-gui`; data, see its README before adding one |
-| `tests/daemon_stdio.rs` | Spawns the real binary as `--daemon --card 999` (no device needed) and checks the disconnected snapshot, a `refresh` split across pipe writes, a stale `set` rejected with an `error`, and exit 0 on stdin EOF |
+| `tests/daemon_stdio.rs` | Spawns the real binary as `--daemon --card 999` (no device needed) and checks the disconnected snapshot, a `refresh` split across pipe writes, a stale `set` rejected with an `error`, and exit 0 on stdin EOF; that its event log records those, that `--json` and `SCARLETT_TUI_LOG=off` write none, and `--report` without a card |
 | `src/screenshot_svg.rs` | Test-only SVG painter for the README screenshots; the only file with RGB colours |
 | `src/alsa_state.rs` | Test-only `alsactl store` parser (state file → `Vec<AlsaControl>`) and the `FIXTURES` expectation table that builds every model, its `--json` snapshot and every TUI tab offline |
 | `tests/fixtures/alsa-state/` | 20 verbatim `alsactl store` dumps of real devices from `alsa-scarlett-gui` `demo/`; its README records the upstream commit, their status and what each multi-block file holds. Never edit them |
@@ -95,6 +97,11 @@ event-driven `--daemon` JSON-lines interface.
   invented features.
 - **Privacy & cleanliness:** Never commit device serial numbers, `/home/<user>`
   paths, or machine hostnames in source, fixtures, or documentation.
+- **The event log holds events, not data.** Never log meter data or anything
+  at a steady rate, paths, serial numbers, hostnames, usernames, BYTES control
+  values (the Gen 4 `Name`), or PipeWire application names at `info`. Log the
+  card index and model name. Logging must never fail the program or write to
+  stdout; one-shot commands log only at `debug`.
 - **Facts vs. unverified claims:** Mark anything not verified on real hardware
   with `⚠`.
 

@@ -10,8 +10,17 @@ interface only, no Omarchy. Any bar, script or agent can read it.
 | `--meters [SECS] [--card N]` | One `meters_peak` document | 0: report printed (also when the device has no `Level Meter`; `channels` is then empty). 1: no card found or readable (disconnected `meters_peak`), or a meter read failed (`error`). 2: `SECS` negative, not finite or over 3600 |
 | `--daemon [--card N]` | JSON lines: `state`, `meters`, `clip`, `error` | 0 when stdin reaches EOF or stdout closes |
 
+`--report [--card N] [--keep-name]` is not JSON: it prints one plain-text
+bug report (the version, the kernel, the card, the `--json` snapshot, an
+`alsactl store` dump and the last log lines; see the
+[README](../README.md#event-log-and-bug-reports)). Its exit codes follow
+`--json`: 0 when a card was read, 1 when none was found or readable. The
+report still prints and says so. A missing or failing `alsactl` is noted in
+the report and does not change the exit code.
+
 Every mode exits 2 with a message on stderr for an unknown argument or a
-`--card` that is not a number. Each document is one line of compact JSON;
+`--card` that is not a number. `--keep-name` without `--report` is such an
+argument. Each document is one line of compact JSON;
 pipe it through `jq` to read it.
 
 **How to read the field lists.** Each line is `path type required|optional
