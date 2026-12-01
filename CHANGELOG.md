@@ -51,8 +51,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   ask before each write, never enable 48V, raise a level or unmute by
   itself; whose problem it is; how to report a bug and contribute a fix. The
   `?` overlay names it in its About block. Plain Linux, no device needed.
-  Its TUI section (tabs, every key, the keys only the person presses, and
-  common tasks) is built at run time from the keymap and the tab titles,
+  Its TUI section (each tab's keys that change something, the keys only
+  the person presses, and common tasks) is built at run time from the
+  keymap and the tab titles,
   so it names what is on screen. One yes covers one stated action with all
   its writes; the agent names the keys that undo it, prefers a mute to an
   unroute, and may undo its own change (issue #46).
