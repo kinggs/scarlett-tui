@@ -1,9 +1,18 @@
 # Releasing
 
-**Status: decided (Kenny, 1 December 2026), not yet built.** No release has
-been cut. This file records decisions only; the release workflow and the
-`stable` branch do not exist yet; building them, and the first release, is
-[issue #50](https://github.com/kinggs/scarlett-tui/issues/50).
+**Status: built, not yet run (1 December 2026).** No release has been cut.
+A `v*` tag pushed by the maintainer runs
+[`.github/workflows/release.yml`](../.github/workflows/release.yml), which
+checks the tag, builds, checks and attests every file, makes a GitHub
+release and, for a full release, fast-forwards `stable`. The `stable`
+branch does not exist yet; the first full release creates it. The first
+release is [issue #50](https://github.com/kinggs/scarlett-tui/issues/50).
+⚠ Nothing in the workflow has run on GitHub yet. Its refusals, the archive,
+the checksums and the glibc check have run locally (`make check-release`);
+the builds in the container, the attestation, `gh release create` and the
+move of `stable` are proven only by the first dry run and the first tag.
+
+Only the maintainer pushes a release tag.
 
 ## The `stable` branch
 
@@ -26,8 +35,9 @@ while the binary changes only at a release.
 
 **Consequences.**
 
-- Pull requests still target `main`. A CI check that refuses pull requests
-  into `stable` is to be built with the release workflow.
+- Pull requests still target `main`. The CI job "Pull request targets
+  main, not stable" (`.github/workflows/ci.yml`) fails any pull request
+  into `stable`.
 - A fresh clone lands on `stable`; contributors switch to `main`.
 - `stable` only ever fast-forwards, because `omarchy plugin update` refuses
   anything else. Never rebase, reset or force-push it.
@@ -56,21 +66,235 @@ Considered and not chosen:
 - A separate plugin repository: splits one interface that changes together
   across two trackers and two CIs.
 
-## The release contract to build
+## The release contract
 
-To build after Thursday 3 December 2026, when the hold on publishing ends.
 The interface is adopted from the sister project pocket-instruments'
-process, not its recipes:
+process, not its recipes (Kenny's ruling, 1 December 2026):
 
 - A `v*` tag, pushed only by the maintainer, starts the release.
 - The workflow refuses a tag that does not match `Cargo.toml` and
-  `manifest.json` (`make check-versions` already compares those two), or a
-  `CHANGELOG.md` with no section for it.
+  `manifest.json`, or a `CHANGELOG.md` with no section for it.
 - On pull requests that touch release files, a dry run does everything
   except publish.
 - The Linux binaries are built in an old-glibc image in CI and checked for
   the glibc version they ask for.
 - Every file gets a checksum and a build attestation.
+
+### What a release holds
+
+| File | Made by | Checked by |
+|---|---|---|
+| `scarlett-tui-x86_64-unknown-linux-gnu-<tag>.tar.gz` | the `build` job on `ubuntu-24.04`, in an `ubuntu:22.04` container pinned by digest | `cargo test --locked` in the same container; `release.sh glibc`: asks for nothing past `GLIBC_2.35`, links only glibc, `libgcc_s` and `libasound.so.2`; the binary from the archive prints `scarlett-tui <version>` and runs `--list` and `--agent-brief` with exit 0 |
+| `scarlett-tui-aarch64-unknown-linux-gnu-<tag>.tar.gz` | the same job and image on `ubuntu-24.04-arm` | the same checks, on arm64 |
+| `SHA256SUMS` | `release.sh files`, over exactly the two archives | `sha256sum -c` as written |
+
+Each archive holds one folder of its own name, with `scarlett-tui`,
+`LICENSE`, `README.md`, `CREDITS.md`, `CHANGELOG.md` and
+`THIRD-PARTY-LICENSES.txt` (the licence texts of the Rust crates linked into
+the binary, written by `cargo-about` 0.9.3 from `Cargo.lock`;
+`scripts/about.toml` and `scripts/about.hbs`). For a release, `<tag>` is
+`v<version>`, which is `cargo binstall`'s default
+(`{ name }-{ target }-v{ version }{ archive-suffix }`, binary at
+`{ name }-{ target }-v{ version }/{ bin }`), so `Cargo.toml` needs no
+`[package.metadata.binstall]`. ⚠ Not tried with `cargo binstall` until the
+crate is on crates.io. The archives are byte-for-byte reproducible from the
+same commit and binary (fixed order, owner, times and gzip header).
+
+Every file, `SHA256SUMS` included, has a build attestation
+(`actions/attest`, which `actions/attest-build-provenance` v4 now wraps).
+
+### What the workflow refuses
+
+All in [`scripts/release.sh`](../scripts/release.sh). Each refusal is planted
+one at a time and shown refused by
+[`scripts/release-test.sh`](../scripts/release-test.sh), which
+`make check-release` runs (part of `make check` and `make test`, so of CI),
+and every dry run runs again with that run's own x86_64 binary.
+
+Before anything is built:
+
+- a tag that is not `v<version>` or `v<version>-<pre>` (a SemVer
+  pre-release: dot-separated letters, digits and hyphens), where
+  `<version>` is the one `Cargo.toml`, `Cargo.lock` and `manifest.json`
+  all carry, as `MAJOR.MINOR.PATCH`;
+- a release tag `v<version>` with no `## [<version>]` section in
+  `CHANGELOG.md`, or an empty one;
+- a pre-release tag with neither `## [<version>-<pre>]` nor
+  `## [<version>]`: a release candidate's notes are the release's own;
+- a tag whose commit is not on `main`.
+
+After the build:
+
+- a binary that asks glibc for a version newer than the floor, links
+  `libasound` other than dynamically, or links anything beyond glibc,
+  `libgcc_s` and `libasound`;
+- any set of files but the two archives;
+- moving `stable` other than by fast-forward.
+
+The maintainer-only rule is not checked by the workflow: anyone who can push
+a tag to this repository can start a release. See "Repository settings"
+below.
+
+### Dry runs
+
+A pull request that touches `release.yml`, `scripts/release*.sh`,
+`scripts/about.*`, `Cargo.toml`, `Cargo.lock` or `rust-toolchain.toml`,
+or a run by hand (Actions, Release, "Run workflow"), is a dry run. It uses
+the tag `v<version>-dry-run`, takes its notes from Unreleased if it has a
+line and otherwise from the newest released section, builds and checks
+both archives, writes `SHA256SUMS` and the notes, runs every refusal, and
+reports whether `stable` could fast-forward to the commit. It does not
+attest, publish, tag or move `stable`. `CHANGELOG.md` is not in the list,
+because nearly every pull request touches it; after the changelog fold,
+run the dry run by hand.
+
+### Why it is built this way
+
+- **Native runners, one old image.** Each architecture builds on its own
+  GitHub runner (`ubuntu-24.04` and `ubuntu-24.04-arm`) inside the same
+  `ubuntu:22.04` image. No cross-compiler, no foreign-architecture ALSA
+  headers, no `cross` or zig: the image's own `libasound2-dev` serves each
+  architecture, and the binary links `libasound` dynamically, as
+  `AGENTS.md` requires. A container, not the `ubuntu-22.04` runner image,
+  so the build environment is pinned by digest and outlives GitHub's
+  retirement of that runner.
+- **The glibc floor is 2.35** (Ubuntu 22.04; Debian 12 has 2.36, Fedora 36
+  has 2.35). The terminal UI already needs kernel 6.7 or newer, so nothing
+  older is lost in practice. A local build on a current Arch asks for
+  `GLIBC_2.39`, which the check refuses. ⚠ What the container build asks
+  for is measured by the first dry run (it is printed in the run's
+  summary). Ubuntu 22.04's standard support ends in April 2027; moving to
+  `debian:12` then raises the floor to 2.36.
+- **cargo-about** writes the licence file. It is the release binary of a
+  pinned version, checked against its SHA-256 in the workflow. It runs once,
+  for both targets (`scripts/about.toml` names them), and its accepted
+  licences are `deny.toml`'s allow list.
+- **`stable` moves through the API with `force` off**, after the script's
+  own fast-forward check, so GitHub refuses a non-fast-forward as well.
+  ⚠ Not yet tried: whether the run's token may create or move a branch
+  whose commits change `.github/workflows/` (GitHub refuses some of those
+  pushes without the `workflows` permission, which the token cannot have).
+  If the `stable` job fails for that reason, the release itself is already
+  published; move `stable` by hand (below).
+- **Actions are pinned by commit**, the version in a comment.
+
+### Repository settings
+
+For the maintainer, in GitHub's settings; none of these exist yet:
+
+- A tag ruleset on `v*` that lets only the maintainer create, update or
+  delete tags, so the maintainer-only rule is enforced at the push.
+- A branch ruleset on `stable`: no force pushes, no deletion, and the
+  status check "Pull request targets main, not stable" required. If the
+  ruleset restricts updates, GitHub Actions needs to be a bypass actor, or
+  the `stable` job cannot move it.
+- `stable` becomes the default branch at the marketplace listing, not
+  before.
+
+## Cutting a release candidate
+
+For `v0.1.0-rc.1`. In order; each step is a command or a click.
+
+1. **The hold.** A release candidate may be cut before the hold ends
+   (Kenny's ruling, 1 December 2026): it is a pre-release that can be
+   deleted, and it leaves `stable` alone. The full release, crates.io, the
+   AUR and the marketplace wait until the morning of Thursday 3 December
+   2026 ([issue #5](https://github.com/kinggs/scarlett-tui/issues/5)).
+   crates.io waits longest: a published name and version cannot be removed.
+   - History: this step first said no tag at all before the hold ends.
+2. **The changelog fold**, in a pull request into `main`: rename
+   `## [Unreleased]` to `## [0.1.0] - <date>`, fold its "Changed" block
+   into "Added" (they describe things never released), leave an empty
+   `## [Unreleased]` above it, and add the links at the foot:
+
+   ```
+   [Unreleased]: https://github.com/kinggs/scarlett-tui/compare/v0.1.0...HEAD
+   [0.1.0]: https://github.com/kinggs/scarlett-tui/releases/tag/v0.1.0
+   ```
+
+   `make check`, then merge.
+3. **A dry run on `main`**: Actions, Release, "Run workflow" on `main`.
+   It must pass, and its summary shows the notes from `[0.1.0]` and the
+   glibc each binary asks for.
+4. **The publish gate**, on a fresh `main`:
+
+   ```
+   git switch main
+   git pull --ff-only
+   gitleaks git .
+   git log -p | grep -nE '/home/[a-z]'
+   ```
+
+   No secret, no home path; search `git log -p` the same way for the
+   attached device's serial number and the machine's hostname.
+5. **The tag**, annotated, on `main`:
+
+   ```
+   git tag -a v0.1.0-rc.1 -m "scarlett-tui 0.1.0-rc.1"
+   git push origin v0.1.0-rc.1
+   ```
+
+6. **Watch the run** (Actions, Release, the run named for the tag). If it
+   refuses, nothing is published: delete the tag
+   (`git push origin :refs/tags/v0.1.0-rc.1`, then
+   `git tag -d v0.1.0-rc.1`), fix the cause in a pull request, and tag
+   again.
+7. **The checks after**, below. A pre-release does not move `stable`:
+   `git ls-remote origin refs/heads/stable` still prints nothing.
+
+## Cutting a release
+
+For `v0.1.0`, after the release candidate passed its checks.
+
+1. Anything changed since the candidate goes into `## [0.1.0]` by pull
+   request first, then a dry run by hand as above.
+2. The tag, on `main` (the candidate's commit, or a newer one):
+
+   ```
+   git switch main
+   git pull --ff-only
+   git tag -a v0.1.0 -m "scarlett-tui 0.1.0"
+   git push origin v0.1.0
+   ```
+
+3. Watch the run. It publishes the release as Latest, then creates `stable`
+   at the tag (later releases fast-forward it).
+4. `stable` is at the tag: the two lines of
+   `git ls-remote origin refs/heads/stable 'refs/tags/v0.1.0^{}'` show the
+   same commit.
+5. The checks after, below.
+
+**If the `stable` job fails** and the release is published, move it by hand,
+fast-forward only (never `--force`):
+
+```
+git fetch origin
+bash scripts/release.sh stable v0.1.0 origin/stable
+git push origin 'v0.1.0^{commit}:refs/heads/stable'
+```
+
+For the first release, when `stable` does not exist yet, the second line is
+`bash scripts/release.sh stable v0.1.0 -`.
+
+## The checks after a release
+
+In a new, empty folder, for the tag just released:
+
+```
+gh release download v0.1.0-rc.1 -R kinggs/scarlett-tui
+sha256sum -c SHA256SUMS
+gh attestation verify scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz -R kinggs/scarlett-tui
+gh attestation verify scarlett-tui-aarch64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz -R kinggs/scarlett-tui
+gh attestation verify SHA256SUMS -R kinggs/scarlett-tui
+tar -xzf scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz
+./scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1/scarlett-tui --version
+./scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1/scarlett-tui --list
+```
+
+`--list` runs with a Scarlett attached and names it. Then a line in
+[issue #50](https://github.com/kinggs/scarlett-tui/issues/50) with the
+release's link and the model `--list` named. ⚠ The aarch64 archive is
+started only by CI until someone runs it on an arm64 machine.
 
 The channel plan (GitHub Releases, crates.io, AUR, the marketplace) is in
 [issue #5](https://github.com/kinggs/scarlett-tui/issues/5).

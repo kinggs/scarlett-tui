@@ -1,0 +1,20 @@
+# cargo-about configuration: the third-party licence file in each release
+# archive (scripts/release.sh licences; docs/RELEASING.md).
+# The Rust dependencies are linked statically into the binary, so their
+# licences travel with it. libasound is linked dynamically and is not in
+# the archive.
+#
+# `accepted` is deny.toml's [licenses] allow list; keep the two the same.
+# A licence missing here stops the release before anything is built.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true

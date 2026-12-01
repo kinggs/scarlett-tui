@@ -13,6 +13,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # stable moves only at a release, by fast-forward to the tag
+  # (docs/RELEASING.md). Pull requests target main.
+  base:
+    name: Pull request targets main, not stable
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refuse a pull request into stable
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE" = stable ]; then
+            echo "::error::This pull request targets stable. stable moves only at a release, by fast-forward to the tag (docs/RELEASING.md). Retarget it to main."
+            exit 1
+          fi
+          echo "base: $BASE"
+
   check:
     name: Build, test, and lint
     runs-on: ubuntu-latest

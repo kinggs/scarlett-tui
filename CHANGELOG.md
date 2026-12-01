@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-03
+
 ### Added
 - Standalone 5-tab Rust + Ratatui TUI (`scarlett-tui`):
   - Live 12-bit hardware `Level Meter` view with peak hold and dBFS readouts
@@ -114,6 +116,19 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   bounded by a 1 s timeout, and silent when `pw-dump` is missing or fails
   (Kenny's rulings, 1 December 2026; issue #38). A channel-map mismatch
   warning was investigated and not built: see `docs/DESIGN.md`.
+- Release workflow (`.github/workflows/release.yml`, issue #50): a `v*`
+  tag builds `x86_64` and `aarch64` Linux binaries in an Ubuntu 22.04
+  container (they ask for glibc 2.35 at most) and publishes
+  `scarlett-tui-<target>-v<version>.tar.gz` archives, each with a
+  third-party licence file, plus `SHA256SUMS` and a build attestation for
+  every file. `cargo binstall` finds the archives by its default names.
+  It refuses a tag that does not match the version or has no
+  `CHANGELOG.md` section, before building. A pre-release tag makes a
+  pre-release; a release fast-forwards the `stable` branch plugin users
+  will follow. Pull requests that touch release files get a dry run that
+  publishes nothing. `make check-release` shows every refusal; CI fails a
+  pull request into `stable`. ⚠ Dry runs pass on GitHub; attesting and
+  publishing are first proven by `v0.1.0-rc.1`.
 - **Found but cannot be opened** (JSON protocol 2, issue #56): a card in
   `/proc/asound` whose control device does not open, as in a sandbox that
   hides `/dev/snd`, is no longer reported like no card at all. `--json`,
@@ -134,8 +149,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Antigravity's and Copilot's other approval and sandbox flags, with an
   allow-list that is empty; adding to it needs a ruling from Kenny
   (issue #56).
-
-### Changed
 - **Bar panel: one daemon for the whole shell** (issue #51). A new
   `Service.qml`, Omarchy's `service` plugin kind, owns `scarlett-tui
   --daemon`, the device state, the version handshake and the commands;
@@ -165,3 +178,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   devices (Gen 4 `16i16`, `18i16`, `18i20`) publish a four-part version, which
   now shows in full (`2.0.2464.0`) instead of "FW 2". Scripts that read
   `firmware` as a number must parse the string.
+
+[Unreleased]: https://github.com/kinggs/scarlett-tui/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/kinggs/scarlett-tui/releases/tag/v0.1.0
