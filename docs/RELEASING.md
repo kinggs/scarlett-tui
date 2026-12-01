@@ -196,8 +196,10 @@ For the maintainer, in GitHub's settings; none of these exist yet:
 For `v0.1.0-rc.1`. In order; each step is a command or a click.
 
 1. **The hold.** A release candidate may be cut before the hold ends
-   (Kenny's ruling, 1 December 2026): it is a pre-release that can be
-   deleted, and it leaves `stable` alone. The full release, crates.io, the
+   (Kenny's ruling, 1 December 2026): it is a pre-release, and it leaves
+   `stable` alone. Since immutable releases were turned on (after
+   `v0.1.0-rc.1`), a published candidate is final too: see "A published
+   release is final" below. The full release, crates.io, the
    AUR and the marketplace wait until the morning of Thursday 3 December
    2026 ([issue #5](https://github.com/kinggs/scarlett-tui/issues/5)).
    crates.io waits longest: a published name and version cannot be removed.
@@ -238,7 +240,8 @@ For `v0.1.0-rc.1`. In order; each step is a command or a click.
    refuses, nothing is published: delete the tag
    (`git push origin :refs/tags/v0.1.0-rc.1`, then
    `git tag -d v0.1.0-rc.1`), fix the cause in a pull request, and tag
-   again.
+   again. That holds only while nothing was published. Once the run has
+   published, fix forward with the next candidate number.
 7. **The checks after**, below. A pre-release does not move `stable`:
    `git ls-remote origin refs/heads/stable` still prints nothing.
 
@@ -246,9 +249,30 @@ For `v0.1.0-rc.1`. In order; each step is a command or a click.
 
 For `v0.1.0`, after the release candidate passed its checks.
 
+### A published release is final
+
+Immutable releases are on for this repository (Kenny's ruling, 1 December
+2026; first used by `v0.1.0-rc.2`). Once a release is published its files
+are locked and its tag cannot be moved.
+
+- **Never redo a version.** A fault found after publishing is fixed in the
+  next version (`v0.1.1` after `v0.1.0`, `rc.3` after `rc.2`), never by
+  deleting and tagging the same number again. ⚠ A release can still be
+  deleted, but whether its number could then be used again was not tested;
+  treat it as gone.
+- **Tag a release only from a commit a candidate has proven.** The last
+  release candidate is the real thing under another name: same commit, same
+  checks after. If anything changed since the last candidate, cut another
+  candidate first.
+- The same holds if the project is ever renamed: old releases stay as they
+  are, and the new name starts with a new release.
+- History: before this, the fallback for a bad release was to delete the
+  release and its tag, fix, and tag the same number again.
+
 1. Anything changed since the candidate goes into `## [0.1.0]` by pull
-   request first, then a dry run by hand as above.
-2. The tag, on `main` (the candidate's commit, or a newer one):
+   request first, then another candidate and its checks.
+2. The tag, on `main`, at the commit the last candidate proved (first this
+   step also allowed a newer commit):
 
    ```
    git switch main
@@ -355,11 +379,11 @@ Considered and not chosen:
   publishes a signing key ⚠ (from its documentation, not re-read today).
   The `SHA256SUMS` check costs nothing and catches a broken file.
 
-**For the maintainer, in GitHub's settings:** turn on immutable releases,
-so the files of a published release cannot be replaced. That narrows the
-"can edit releases" row for people without `gh` to a new release, not a
-changed one. ⚠ Not tried here; `v0.1.0-rc.1` reports `isImmutable: false`
-(read 1 December 2026).
+**Immutable releases are on** (1 December 2026), so the files of a
+published release cannot be replaced. That narrows the "can edit releases"
+row for people without `gh` to a new release, not a changed one.
+`v0.1.0-rc.2` reports `isImmutable: true`; `v0.1.0-rc.1`, published before
+the setting, does not.
 
 ## Versioning
 

@@ -57,7 +57,7 @@ event-driven `--daemon` JSON-lines interface.
 | `preview.png` | The same picture at the repository root, where the Omarchy plugin marketplace looks for a preview. A copy, never a symlink: `omarchy plugin validate` rejects a folder that contains one. Replace both files together |
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
 | `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
-| `docs/RELEASING.md` | The release, built but not yet run: the `stable` branch plugin users follow, what the workflow refuses and why it is built so, the maintainer's steps for a release candidate and a release, the checks after, versioning |
+| `docs/RELEASING.md` | The release, run for two candidates (`v0.1.0-rc.1`, `rc.2`); a published release is final, so a fault is fixed in the next version and a release is tagged only from a commit a candidate has proven: the `stable` branch plugin users follow, what the workflow refuses and why it is built so, the maintainer's steps for a release candidate and a release, the checks after, versioning |
 | `docs/AGENT-SANDBOXES.md` | Per coding agent: whether its default sandbox sees `/dev/snd` and PipeWire, whether it can ask to leave the sandbox, and the setting that lets it; each answer marked verified or ⚠ guess |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
 | `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here, and in `scripts/about.toml` |
@@ -254,7 +254,9 @@ Run `make reload` after any change; nothing reloads by itself.
 
 ## Pull request flow
 
-1. Branch from `main`. Never commit directly to `main`. `stable` (once it
+1. Branch from `main`. Never commit directly to `main`. Never delete, move
+   or reuse a release tag: published releases are immutable, and a fault is
+   fixed in the next version ([docs/RELEASING.md](docs/RELEASING.md)). `stable` (once it
    exists) is never a pull request target ([docs/RELEASING.md](docs/RELEASING.md));
    CI fails one that is. Agents never push a tag, move `stable` or publish:
    the maintainer pushes release tags, and the release workflow does the rest.

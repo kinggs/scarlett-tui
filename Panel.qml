@@ -526,7 +526,8 @@ Panel {
   readonly property string installStatusText: {
     if (!svc || installState === "") return ""
     if (installState === "failed")
-      return "Install failed: " + svc.installError + " " + installRoute
+      // The by-hand route is already in the hint above; not said twice.
+      return "Could not install: " + svc.installError
     var s = svc.installMessage
     if (svc.installNote !== "") s += " " + svc.installNote
     return s
