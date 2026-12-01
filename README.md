@@ -131,7 +131,10 @@ The terminal UI, on any Linux:
 - **Tab 5 — PipeWire graph:** live `pw-link` view filtered to Scarlett nodes
   first (toggle `a` for all nodes) so software loopbacks stand out beside
   hardware routing, with `x` to disconnect. These links are software and are
-  not stored on the interface.
+  not stored on the interface. With `pw-dump` available, the tab also names
+  the card's PipeWire profile and shows any software volume that is not
+  100%: the Scarlett's sink, and each stream playing to or recording from it.
+  Above 100% gets a `▲` caution, since it can clip. Read-only.
 - **JSON for your own bar or scripts:** `--json` prints one state snapshot;
   `--daemon` is an event-driven JSON-lines interface on stdin/stdout;
   `--meters [SECS]` prints each meter's peak over one read or `SECS` seconds,
@@ -200,8 +203,8 @@ flowchart LR
   FCP support and the userspace **`fcp-server`** daemon running so ALSA mixer
   controls exist. Without `fcp-server`, `scarlett-tui` detects the USB card and
   reports *Mixer unavailable* until controls appear.
-- **Runtime:** `alsa-lib` (`libasound.so.2`). Optional: `pipewire` (`pw-link`)
-  for Tab 5. The bar panel additionally needs an Omarchy 4 desktop; nothing
+- **Runtime:** `alsa-lib` (`libasound.so.2`). Optional: `pipewire` (`pw-link`,
+  `pw-dump`) for Tab 5. The bar panel additionally needs an Omarchy 4 desktop; nothing
   else in this project does.
 - **Build:** Rust `1.100.0` (pinned in `rust-toolchain.toml`, `mise.toml`, and
   `Cargo.toml`), `libasound` linker library (`alsa-lib` / `libasound2-dev`),

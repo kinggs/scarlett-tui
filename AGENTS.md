@@ -30,7 +30,7 @@ event-driven `--daemon` JSON-lines interface.
 | `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--card N`, `--no-color`, `--ascii`) |
 | `src/alsa_ctl.rs` | Safe `libasound` (`snd_ctl_*`) FFI, `/proc/asound` Focusrite discovery (`1235:*`), `/proc/asound/cardN/stream0` rate reader, USB PID generation table |
 | `src/model.rs` | Dynamic model builder (inputs, outputs, routes, `Mix A..Z` matrix, `scarlett2_ports` level-meter order, dB conversions) |
-| `src/pipewire.rs` | Read-only `pw-link -l -I` parser and `pw-link -d` disconnect helper |
+| `src/pipewire.rs` | Read-only `pw-link -l -I` parser, `pw-link -d` disconnect helper, and read-only `pw-dump` parser for the card's profile, sink volume and connected streams' volumes (fixture: `tests/fixtures/pw-dump/`) |
 | `src/daemon.rs` | `--json` snapshot, `--list --json` card list, `--meters` peak report, and the event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
 | `src/ui.rs` | 5-tab Ratatui TUI using standard ANSI terminal colours |
 | `src/keys.rs` | The keymap: one `KEYMAP` table of scope, key and action drives the event loop, the footer hints and the `?` overlay, so they cannot drift |
