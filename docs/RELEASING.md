@@ -195,8 +195,13 @@ For the maintainer, in GitHub's settings; none of these exist yet:
 
 For `v0.1.0-rc.1`. In order; each step is a command or a click.
 
-1. **Not before the hold ends**: the morning of Thursday 3 December 2026
-   ([issue #5](https://github.com/kinggs/scarlett-tui/issues/5)).
+1. **The hold.** A release candidate may be cut before the hold ends
+   (Kenny's ruling, 1 December 2026): it is a pre-release that can be
+   deleted, and it leaves `stable` alone. The full release, crates.io, the
+   AUR and the marketplace wait until the morning of Thursday 3 December
+   2026 ([issue #5](https://github.com/kinggs/scarlett-tui/issues/5)).
+   crates.io waits longest: a published name and version cannot be removed.
+   - History: this step first said no tag at all before the hold ends.
 2. **The changelog fold**, in a pull request into `main`: rename
    `## [Unreleased]` to `## [0.1.0] - <date>`, fold its "Changed" block
    into "Added" (they describe things never released), leave an empty
