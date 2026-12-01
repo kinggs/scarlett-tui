@@ -279,7 +279,7 @@ binary and reloads the panel. The shell does not notice changes in a linked
 plugin by itself. `make watch` does the same on every save.
 
 <p align="center">
-  <img src="design/panel.png" alt="The bar panel, 400 px wide: model name and Locked · 48 kHz · Gen 3; INPUTS with Line, Air and Pad chips and a meter per input; 48V off and Remember 48V; OUTPUTS with each line's source, meter, level and MUTE button; the key line at the foot" width="335">
+  <img src="design/panel.png" alt="The bar panel, 400 px wide: model name and Locked · 48 kHz · Gen 3, with the Ask agent and TUI buttons; INPUTS with Line, Air and Pad chips and a meter per input; 48V off and Remember 48V; OUTPUTS with each line's source, meter, level and MUTE button; the key line at the foot" width="335">
 </p>
 
 <p align="center"><em>The bar panel in a running Omarchy shell, on a Scarlett
