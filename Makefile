@@ -6,7 +6,7 @@ APPDIR      := $(PREFIX)/share/applications
 PLUGIN_ID   := io.github.kinggs.scarlett-tui
 PLUGIN_DIR  := $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/omarchy/plugins/$(PLUGIN_ID)
 
-.PHONY: all build test cargo-test lint check fmt-check clippy check-toolchain check-plugin screenshots install install-plugin uninstall clean
+.PHONY: all build test cargo-test lint check fmt-check clippy check-toolchain check-plugin screenshots install install-plugin reload watch uninstall clean
 
 all: build
 
@@ -67,22 +67,34 @@ screenshots: check-toolchain
 	UPDATE_SCREENSHOTS=1 cargo test --locked demo_screenshots_are_current
 	@bash scripts/render-screenshots.sh
 
+# The desktop entry is written here and nowhere else. Two targets used to
+# write it with different contents (`install`: a plain terminal;
+# `install-plugin`: the Omarchy floating launcher), so running `install`
+# after `install-plugin` silently replaced the Omarchy entry. Now one recipe
+# picks the line from what the machine has, and both targets agree.
 install: build
 	install -Dm755 target/release/scarlett-tui "$(BINDIR)/scarlett-tui"
 	@mkdir -p "$(APPDIR)"
-	@printf '%s\n' \
+	@if command -v omarchy-launch-or-focus-tui >/dev/null 2>&1; then \
+	  exec_line='Exec=omarchy-launch-or-focus-tui --app-id=TUI.float $(BINDIR)/scarlett-tui'; \
+	  term_line='Terminal=false'; \
+	else \
+	  exec_line='Exec=$(BINDIR)/scarlett-tui'; \
+	  term_line='Terminal=true'; \
+	fi; \
+	printf '%s\n' \
 	  '[Desktop Entry]' \
 	  'Version=1.0' \
 	  'Name=Scarlett TUI' \
 	  'Comment=Focusrite Scarlett mixer, routing matrix, live meters, and PipeWire links' \
-	  'Exec=$(BINDIR)/scarlett-tui' \
-	  'Terminal=true' \
+	  "$$exec_line" \
+	  "$$term_line" \
 	  'Type=Application' \
 	  'Icon=audio-card' \
 	  'Categories=AudioVideo;Audio;Mixer;' \
 	  'StartupNotify=true' > "$(APPDIR)/Scarlett TUI.desktop"
 	@chmod +x "$(APPDIR)/Scarlett TUI.desktop"
-	@echo "Installed $(BINDIR)/scarlett-tui and portable $(APPDIR)/Scarlett TUI.desktop"
+	@echo "Installed $(BINDIR)/scarlett-tui and $(APPDIR)/Scarlett TUI.desktop"
 
 install-plugin: install check-plugin
 	@if [ -e "$(PLUGIN_DIR)" ] && [ ! -L "$(PLUGIN_DIR)" ]; then \
@@ -92,25 +104,43 @@ install-plugin: install check-plugin
 	fi
 	@mkdir -p "$$(dirname "$(PLUGIN_DIR)")"
 	ln -sfn "$(CURDIR)" "$(PLUGIN_DIR)"
-	@if command -v omarchy-launch-or-focus-tui >/dev/null 2>&1; then \
-	  printf '%s\n' \
-	    '[Desktop Entry]' \
-	    'Version=1.0' \
-	    'Name=Scarlett TUI' \
-	    'Comment=Focusrite Scarlett mixer, routing matrix, live meters, and PipeWire links' \
-	    'Exec=omarchy-launch-or-focus-tui --app-id=TUI.float $(BINDIR)/scarlett-tui' \
-	    'Terminal=false' \
-	    'Type=Application' \
-	    'Icon=audio-card' \
-	    'Categories=AudioVideo;Audio;Mixer;' \
-	    'StartupNotify=true' > "$(APPDIR)/Scarlett TUI.desktop"; \
-	  chmod +x "$(APPDIR)/Scarlett TUI.desktop"; \
-	fi
 	@if command -v omarchy-shell >/dev/null 2>&1; then \
 	  omarchy-shell shell rescanPlugins; \
-	  omarchy plugin enable "$(PLUGIN_ID)" --section right; \
+	  if omarchy plugin list --json 2>/dev/null | tr -d ' \n' | grep -o '"id":"$(PLUGIN_ID)"[^}]*' | grep -q '"enabled":true'; then \
+	    echo "$(PLUGIN_ID) is already enabled; its place on the bar is unchanged"; \
+	  else \
+	    omarchy plugin enable "$(PLUGIN_ID)" --section right; \
+	  fi; \
 	fi
 	@echo "Installed Omarchy plugin $(PLUGIN_ID) -> $(PLUGIN_DIR)"
+
+# Development loop for the Omarchy panel. The shell watches
+# ~/.config/omarchy/plugins with `inotifywait -r`, which does not traverse
+# symbolic links, so a plugin linked in by `make install-plugin` never reloads
+# by itself when its files change. `reload` does what the shell would have
+# done, and also installs the binary, which no file watcher can do.
+reload: install
+	@if [ -L "$(PLUGIN_DIR)" ] && [ "$$(readlink -f "$(PLUGIN_DIR)")" != "$(CURDIR)" ]; then \
+	  echo "note: the panel is loaded from $$(readlink -f "$(PLUGIN_DIR)" | sed "s|^$$HOME|~|"), not this checkout."; \
+	  echo "      run 'make install-plugin' here to try this checkout's Panel.qml."; \
+	fi
+	@if command -v omarchy-shell >/dev/null 2>&1 && omarchy-shell shell ping >/dev/null 2>&1; then \
+	  omarchy-shell shell rescanPlugins && echo "make reload: binary installed, shell plugins reloaded"; \
+	else \
+	  echo "make reload: binary installed (no running Omarchy shell to reload)"; \
+	fi
+
+# Reload on every save. Needs inotifywait (inotify-tools), which the Omarchy
+# shell already depends on. Stop with Ctrl-C.
+watch:
+	@command -v inotifywait >/dev/null 2>&1 || { echo "make watch needs inotifywait (inotify-tools)" >&2; exit 1; }
+	@$(MAKE) --no-print-directory reload || true
+	@echo "make watch: waiting for changes to Panel.qml, manifest.json, scripts/, src/ (Ctrl-C to stop)"
+	@while inotifywait -q -r -e close_write,create,delete,move \
+	    Panel.qml manifest.json scripts src Cargo.toml Cargo.lock >/dev/null 2>&1; do \
+	  sleep 0.3; \
+	  $(MAKE) --no-print-directory reload || true; \
+	done
 
 uninstall:
 	@if [ -L "$(PLUGIN_DIR)" ]; then \

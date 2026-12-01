@@ -54,7 +54,7 @@ event-driven `--daemon` JSON-lines interface.
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
 | `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
-| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-plugin`, `screenshots`, `install`, `install-plugin`, `uninstall`, `clean` |
+| `Makefile` | `check`, `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `check-toolchain`, `check-plugin`, `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean` |
 
 ## Invariants — do not break these
 
@@ -126,9 +126,28 @@ folder):
 | `make lint` | Check toolchain pin, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |
 | `make build` | Build stripped release binary (`target/release/scarlett-tui`) |
-| `make install` | Install binary to `~/.local/bin/scarlett-tui` and create `Scarlett TUI.desktop` |
-| `make install-plugin` | Run `make install`, symlink repo into `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`, and enable |
+| `make install` | Install binary to `~/.local/bin/scarlett-tui` and write `Scarlett TUI.desktop` (the only place it is written; it uses Omarchy's floating launcher when that is installed) |
+| `make install-plugin` | Run `make install`, symlink repo into `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`, and enable it if it is not enabled yet (an enabled widget keeps its place on the bar) |
+| `make reload` | Run `make install`, then reload the shell's plugins. Run it after every pull, merge or edit to see the change in the live panel |
+| `make watch` | Run `make reload` on every save to `Panel.qml`, `manifest.json`, `scripts/` or `src/` (needs `inotifywait`) |
 | `make uninstall` | Disable plugin and remove symlink, binary, and desktop file |
+
+### Seeing a change in the live panel
+
+Run `make reload` after any change; nothing reloads by itself.
+
+- **Why.** Omarchy reloads a plugin when a file under
+  `~/.config/omarchy/plugins/` changes, but it watches with `inotifywait -r`,
+  which does not traverse symbolic links. `make install-plugin` links this
+  repository in, so its saves are never seen. A Rust change also needs the
+  binary rebuilt and installed, and the daemon restarted, which no file
+  watcher does.
+- **Editing in a loop:** `make watch`.
+- **Trying a branch that lives in another checkout or worktree:** run
+  `make install-plugin` there. It repoints the plugin link and installs that
+  checkout's binary. Run it again in the main checkout to switch back.
+  `make reload` tells you when the panel is loaded from a different checkout.
+- ⚠ Observed on one Omarchy machine, 1 December 2026.
 
 ## Running inside an agent sandbox
 
