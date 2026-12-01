@@ -129,8 +129,13 @@ folder):
   `amixer -c N` inside the sandbox: they need only `/dev/snd` and
   `/proc/asound`. ⚠ Observed working in standard agent terminal sandboxes on
   one machine.
-- Run `pw-link`, `wpctl` and `pw-dump` outside the sandbox: they need the
-  host PipeWire socket. ⚠ Observed on one machine.
+- `pw-link`, `wpctl`, `pw-dump` and `pactl` need the session's PipeWire
+  socket. Where the sandbox exposes it they run inside; where it hides it
+  they fail and must run outside. ⚠ Observed running inside the standard
+  agent sandbox on one machine (1 December 2026, issue #38).
+- Correction: this rule first said these commands must always leave the
+  sandbox. That came from one earlier session's observation, and a later
+  session on the same machine ran all four inside it.
 - Make each command that leaves the sandbox one plain command, with no `&&`
   chains, inline interpreter blobs or environment prefixes, so the approval
   prompt stays readable.

@@ -313,6 +313,18 @@ Kenny ruled on these on 1 December 2026.
 | Profile | Always shown as plain text on the body's first line; never judged. Stereo and surround profiles are legitimate choices. |
 | Volume | Above 100% is the Caution state with percent and dB: `▲ 107% (+1.8 dB)`. Below 100% is Secondary text: `80% (-5.8 dB)`. 100% shows nothing. |
 
+Kenny ruled on these later on 1 December 2026, after reviewing the first
+build. Each confirmed what was built; the reasons are in the notes below.
+
+| Topic | Ruling |
+|---|---|
+| Mute | A muted sink or stream shows the plain word `muted` (Secondary), before any volume. |
+| Which channel | The shown volume is the loudest channel. A cut on one side alone shows nothing. |
+| Capture | The Scarlett's own capture (source) volume is not shown. Streams recording from it still get their tag. |
+| Indirect streams | Streams that reach the Scarlett through a filter-chain or loopback node are not traced; only direct links count. |
+| 100% | Judged at the whole percent shown, so 99.8% and 100.4% show nothing. |
+| Channel map | No channel-map warning. Why: "No channel-map warning" below. |
+
 At 95×30, with the sink at 80% and a stream at 107%:
 
 ```
@@ -330,8 +342,11 @@ At 95×30, with the sink at 80% and a stream at 107%:
 - **Width.** The profile name is truncated with `…` first and the port names
   give way next, so a volume tag is never cut. A card with more than one sink
   names each one (`sink pro-output-1`).
-- **Muted.** Not ruled. A muted sink or stream shows the word `muted` as
-  Secondary text, before any volume.
+- **Muted.** First built without a ruling, as the simplest unambiguous
+  form; Kenny ruled to keep it (table above).
+- **Loudest channel.** Chosen because the caution is about clipping, and the
+  loudest channel is the one that clips. The cost, accepted in the ruling: a
+  balance cut on one side is hidden.
 - **Numbers.** PipeWire stores linear gain; `wpctl` and `pactl` show its cube
   root as the percentage. dB is 20·log10(linear), which is 60·log10(percent
   / 100). The gain is the node's `volume` times its loudest
@@ -352,7 +367,8 @@ At 95×30, with the sink at 80% and a stream at 107%:
 
 **No channel-map warning.** The issue asked for a caution when a stream's
 channel map does not match the sink's. It was investigated on 1 December
-2026 and not built, because the data cannot say when a mismatch is wrong:
+2026 and not built, because the data cannot say when a mismatch is wrong.
+Kenny accepted this the same day (rulings table above):
 
 - A link carries no channel positions. Each one joins one mono port to one
   mono port (`mediaSubtype: "dsp"`).
