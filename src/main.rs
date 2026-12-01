@@ -34,6 +34,7 @@ fn print_help() {
              blanked unless --keep-name. Save it: --report > scarlett-report.txt\n  \
            scarlett-tui --agent-brief        Print a brief for a coding agent helping with the interface\n  \
            scarlett-tui --json-doc           Print what every JSON field means (docs/JSON.md)\n  \
+           scarlett-tui --version            Print the version (scarlett-tui X.Y.Z) and exit\n  \
            scarlett-tui --help               Show this help\n\n\
          EVENT LOG:\n  \
            ~/.local/state/scarlett-tui/scarlett-tui.log (or $XDG_STATE_HOME/scarlett-tui/),\n  \
@@ -41,6 +42,11 @@ fn print_help() {
            SCARLETT_TUI_LOG=off turns it off; SCARLETT_TUI_LOG=debug adds every write.\n\n\
          JSON fields, daemon commands and exit codes: scarlett-tui --json-doc"
     );
+}
+
+/// What `--version` prints: the name and the `Cargo.toml` version.
+fn version_line() -> String {
+    format!("scarlett-tui {}", env!("CARGO_PKG_VERSION"))
 }
 
 /// Longest `--meters` run, in seconds.
@@ -65,6 +71,7 @@ fn parse_meters_secs(next: Option<&str>) -> Result<Option<f64>, String> {
 enum Mode {
     Tui,
     Help,
+    Version,
     AgentBrief,
     JsonDoc,
     List,
@@ -102,6 +109,10 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
         match args[i].as_str() {
             "-h" | "--help" => {
                 cli.mode = Mode::Help;
+                return Ok(cli);
+            }
+            "-V" | "--version" => {
+                cli.mode = Mode::Version;
                 return Ok(cli);
             }
             "--agent-brief" => {
@@ -170,6 +181,7 @@ fn main() {
 
     match cli.mode {
         Mode::Help => print_help(),
+        Mode::Version => println!("{}", version_line()),
         Mode::AgentBrief => print!("{}", brief::text()),
         Mode::JsonDoc => print!("{}", brief::JSON_DOC),
         Mode::List => {
@@ -388,6 +400,18 @@ mod tests {
         ] {
             assert!(root.join(file).is_file(), "the brief names {file}");
         }
+    }
+
+    #[test]
+    fn version_in_either_spelling_wins_over_other_flags() {
+        assert_eq!(mode(&["--version"]), Ok(Mode::Version));
+        assert_eq!(mode(&["-V"]), Ok(Mode::Version));
+        assert_eq!(mode(&["--card", "1", "--version"]), Ok(Mode::Version));
+        assert_eq!(mode(&["--version", "--bogus"]), Ok(Mode::Version));
+        assert_eq!(
+            super::version_line(),
+            format!("scarlett-tui {}", env!("CARGO_PKG_VERSION"))
+        );
     }
 
     #[test]
