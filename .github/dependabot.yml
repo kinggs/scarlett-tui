@@ -1,11 +1,16 @@
+# target-branch is named because Dependabot otherwise opens its pull
+# requests against the default branch, which becomes `stable` at the
+# marketplace listing (docs/RELEASING.md). Work lands on `main`.
 version: 2
 updates:
   - package-ecosystem: "cargo"
     directory: "/"
+    target-branch: "main"
     schedule:
       interval: "monthly"
 
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "main"
     schedule:
       interval: "monthly"

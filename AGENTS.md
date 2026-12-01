@@ -318,6 +318,13 @@ Run `make reload` after any change; nothing reloads by itself.
    exists) is never a pull request target ([docs/RELEASING.md](docs/RELEASING.md));
    CI fails one that is. Agents never push a tag, move `stable` or publish:
    the maintainer pushes release tags, and the release workflow does the rest.
+   - **Every pull request has `main` as its base** (`gh pr create --base
+     main`). Once `stable` is the default branch, GitHub and `gh` aim at it
+     unless told otherwise
+     ([docs/RELEASING.md](docs/RELEASING.md#what-the-default-branch-changes-on-github)).
+   - **Close the issue when its pull request merges** (`gh issue close N`
+     with a link to the pull request): "Closes #N" stops working once
+     `stable` is the default branch (Kenny's ruling, 1 December 2026).
 2. Add or update unit tests in `src/model.rs`, `src/pipewire.rs`, or
    `src/daemon.rs` for any parsing, routing, or model change. A model change
    must keep every row of `FIXTURES` in `src/alsa_state.rs` passing; change a
