@@ -288,8 +288,9 @@ the volume icon:
 omarchy bar move io.github.kinggs.scarlett-tui --before omarchy.audio
 ```
 
-The panel follows this repository's `main` branch and the binary may be
-older. When the binary is missing, the panel says how to install it; when it
+The panel follows this repository's default branch: `main` today, and the
+`stable` branch, which moves only at a release, once there is one
+([docs/RELEASING.md](docs/RELEASING.md)). The binary may be older. When the binary is missing, the panel says how to install it; when it
 is too old for the panel, the panel says "Update scarlett-tui" and shows no
 controls until it is ([docs/JSON.md](docs/JSON.md#version-and-protocol)).
 ⚠ Both messages are checked by `make check` only, not yet seen in a
