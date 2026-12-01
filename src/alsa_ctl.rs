@@ -404,6 +404,114 @@ pub(crate) fn log_line(what: &str, ctrl: &AlsaControl, detail: &str) -> String {
     format!("{what}: '{}' (#{}): {detail}", ctrl.name, ctrl.numid)
 }
 
+/// Why a card found in `/proc/asound` has a control device that cannot be
+/// opened: `control_error` in the JSON interface (docs/JSON.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ControlError {
+    /// `/dev/snd/controlCN` is not there: often a sandbox that hides `/dev/snd`.
+    DeviceMissing,
+    /// The node is there but this process may not open it.
+    PermissionDenied,
+    /// Anything else, including a control list that could not be read.
+    Other,
+}
+
+impl ControlError {
+    /// From the error of opening the control node directly. libasound cannot
+    /// say this itself: `snd_ctl_open("hw:N")` resolves the card through its
+    /// config first and returns -ENOENT whether the node is missing or
+    /// unreadable (both measured with the node hidden or replaced).
+    pub fn from_io(e: &std::io::Error) -> Self {
+        use std::io::ErrorKind;
+        match e.kind() {
+            ErrorKind::NotFound => Self::DeviceMissing,
+            ErrorKind::PermissionDenied => Self::PermissionDenied,
+            _ => match e.raw_os_error() {
+                Some(libc::ENODEV | libc::ENXIO) => Self::DeviceMissing,
+                Some(libc::EPERM | libc::EACCES) => Self::PermissionDenied,
+                _ => Self::Other,
+            },
+        }
+    }
+
+    /// The JSON value.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DeviceMissing => "device_missing",
+            Self::PermissionDenied => "permission_denied",
+            Self::Other => "other",
+        }
+    }
+
+    /// The reason in words, for the end of [`Unopened::sentence`].
+    fn reason(self, node: &str) -> String {
+        match self {
+            Self::DeviceMissing => {
+                format!("{node} is not available here (a sandbox may hide /dev/snd)")
+            }
+            Self::PermissionDenied => format!("permission to open {node} was denied"),
+            Self::Other => format!("ALSA could not open {node} or read its controls"),
+        }
+    }
+}
+
+/// The control device node of ALSA card `index`, as libasound opens it.
+pub fn control_node(index: u32) -> String {
+    format!("/dev/snd/controlC{index}")
+}
+
+/// A failed [`AlsaCard::open`]: the reason and ALSA's own detail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenError {
+    pub kind: ControlError,
+    pub detail: String,
+}
+
+impl std::fmt::Display for OpenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.detail, self.kind.as_str())
+    }
+}
+
+impl OpenError {
+    pub fn other(detail: String) -> Self {
+        Self {
+            kind: ControlError::Other,
+            detail,
+        }
+    }
+}
+
+/// Probe the node after `snd_ctl_open` failed, to tell missing from denied.
+/// Opens the control device only, never PCM, and closes it at once.
+fn classify_open_failure(index: u32) -> (ControlError, String) {
+    let node = control_node(index);
+    match fs::OpenOptions::new().read(true).write(true).open(&node) {
+        Ok(_) => (ControlError::Other, format!("{node} opens directly")),
+        Err(e) => (ControlError::from_io(&e), format!("{node}: {e}")),
+    }
+}
+
+/// A Focusrite card found in `/proc/asound` whose control device cannot be
+/// opened. The JSON interface reports it beside `connected: false`.
+#[derive(Debug, Clone)]
+pub struct Unopened {
+    pub card: CardEntry,
+    pub error: OpenError,
+}
+
+impl Unopened {
+    /// One plain sentence for the TUI, the panel and the JSON message.
+    pub fn sentence(&self) -> String {
+        format!(
+            "{} found, but its controls cannot be opened: {}.",
+            self.card.name,
+            self.error.kind.reason(&control_node(self.card.index))
+        )
+    }
+}
+
 pub struct AlsaCard {
     pub card_index: u32,
     pub events_subscribed: bool,
@@ -418,14 +526,25 @@ pub struct AlsaCard {
 }
 
 impl AlsaCard {
-    pub fn open(card_index: u32) -> Result<Self, String> {
-        let dev = CString::new(format!("hw:{card_index}")).map_err(|e| e.to_string())?;
+    /// Open card `card_index`'s control interface. On failure, say why
+    /// ([`ControlError`]) and log it; the log's repeat counting keeps a
+    /// retry every 2 s to one line.
+    pub fn open(card_index: u32) -> Result<Self, OpenError> {
+        let dev = CString::new(format!("hw:{card_index}"))
+            .map_err(|e| OpenError::other(e.to_string()))?;
         let mut handle: *mut c_void = std::ptr::null_mut();
         let rc = unsafe { snd_ctl_open(&mut handle, dev.as_ptr(), 0) };
         if rc < 0 || handle.is_null() {
-            let e = format!("snd_ctl_open(hw:{card_index}) failed: {rc}");
-            log::warn(Alsa, &format!("card {card_index}: {e}"));
-            return Err(e);
+            let (kind, probe) = classify_open_failure(card_index);
+            let detail = format!("snd_ctl_open(hw:{card_index}) failed: {rc}; {probe}");
+            log::warn(
+                Alsa,
+                &format!(
+                    "card {card_index}: control device cannot be opened ({}): {detail}",
+                    kind.as_str()
+                ),
+            );
+            return Err(OpenError { kind, detail });
         }
 
         // Construct Self immediately so Drop frees every acquired handle on any error.
@@ -443,19 +562,27 @@ impl AlsaCard {
         unsafe {
             let rc = snd_ctl_elem_info_malloc(&mut card.info);
             if rc < 0 || card.info.is_null() {
-                return Err(format!("snd_ctl_elem_info_malloc failed: {rc}"));
+                return Err(OpenError::other(format!(
+                    "snd_ctl_elem_info_malloc failed: {rc}"
+                )));
             }
             let rc = snd_ctl_elem_value_malloc(&mut card.value);
             if rc < 0 || card.value.is_null() {
-                return Err(format!("snd_ctl_elem_value_malloc failed: {rc}"));
+                return Err(OpenError::other(format!(
+                    "snd_ctl_elem_value_malloc failed: {rc}"
+                )));
             }
             let rc = snd_ctl_elem_id_malloc(&mut card.elem_id);
             if rc < 0 || card.elem_id.is_null() {
-                return Err(format!("snd_ctl_elem_id_malloc failed: {rc}"));
+                return Err(OpenError::other(format!(
+                    "snd_ctl_elem_id_malloc failed: {rc}"
+                )));
             }
             let rc = snd_ctl_event_malloc(&mut card.event);
             if rc < 0 || card.event.is_null() {
-                return Err(format!("snd_ctl_event_malloc failed: {rc}"));
+                return Err(OpenError::other(format!(
+                    "snd_ctl_event_malloc failed: {rc}"
+                )));
             }
             let sub_rc = snd_ctl_subscribe_events(card.handle, 1);
             card.events_subscribed = sub_rc >= 0;
@@ -1005,5 +1132,89 @@ impl Drop for AlsaCard {
                 snd_ctl_close(self.handle);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Error, ErrorKind};
+
+    /// The errors opening `/dev/snd/controlCN` can give, and the reason each
+    /// is reported as. The live cases were measured with bwrap: a tmpfs over
+    /// `/dev/snd` (ENOENT) and an unreadable file bound over the node (EACCES).
+    #[test]
+    fn open_errors_map_to_a_reason() {
+        for (e, want) in [
+            (
+                Error::from_raw_os_error(libc::ENOENT),
+                ControlError::DeviceMissing,
+            ),
+            (
+                Error::from_raw_os_error(libc::ENODEV),
+                ControlError::DeviceMissing,
+            ),
+            (
+                Error::from_raw_os_error(libc::ENXIO),
+                ControlError::DeviceMissing,
+            ),
+            (
+                Error::from_raw_os_error(libc::EACCES),
+                ControlError::PermissionDenied,
+            ),
+            (
+                Error::from_raw_os_error(libc::EPERM),
+                ControlError::PermissionDenied,
+            ),
+            (Error::from_raw_os_error(libc::EBUSY), ControlError::Other),
+            (
+                Error::from(ErrorKind::NotFound),
+                ControlError::DeviceMissing,
+            ),
+            (
+                Error::from(ErrorKind::PermissionDenied),
+                ControlError::PermissionDenied,
+            ),
+        ] {
+            assert_eq!(ControlError::from_io(&e), want, "{e}");
+        }
+        // Serialised as the JSON value.
+        for k in [
+            ControlError::DeviceMissing,
+            ControlError::PermissionDenied,
+            ControlError::Other,
+        ] {
+            assert_eq!(serde_json::to_value(k).unwrap(), k.as_str());
+        }
+    }
+
+    #[test]
+    fn the_sentence_names_the_card_and_the_node() {
+        let u = Unopened {
+            card: CardEntry {
+                index: 3,
+                alsa_id: "USB".into(),
+                name: "Scarlett 4i4 USB".into(),
+                usb_id: "1235:8212".into(),
+                generation: "Gen 3".into(),
+            },
+            error: OpenError::other(String::new()),
+        };
+        assert!(
+            u.sentence()
+                .ends_with("ALSA could not open /dev/snd/controlC3 or read its controls.")
+        );
+        let u = Unopened {
+            error: OpenError {
+                kind: ControlError::DeviceMissing,
+                detail: String::new(),
+            },
+            ..u
+        };
+        assert_eq!(
+            u.sentence(),
+            "Scarlett 4i4 USB found, but its controls cannot be opened: \
+             /dev/snd/controlC3 is not available here (a sandbox may hide /dev/snd)."
+        );
     }
 }

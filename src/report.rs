@@ -232,6 +232,8 @@ pub struct Parts {
     pub kernel: String,
     pub card: Option<CardEntry>,
     pub card_requested: Option<u32>,
+    /// Why the card could not be opened, when it was found but not read.
+    pub unopened: Option<String>,
     pub snapshot: String,
     /// `Ok(dump)` with the name already handled, or why there is none.
     pub dump: Result<String, String>,
@@ -284,13 +286,18 @@ pub fn render(p: &Parts) -> String {
 
     header(&mut out, "Card");
     match &p.card {
-        Some(c) => out.push_str(&format!(
-            "{}\n",
-            serde_json::to_string(c).unwrap_or_default()
-        )),
+        Some(c) => {
+            out.push_str(&format!(
+                "{}\n",
+                serde_json::to_string(c).unwrap_or_default()
+            ));
+            if let Some(why) = &p.unopened {
+                out.push_str(&format!("{why}\n"));
+            }
+        }
         None => out.push_str(&match p.card_requested {
-            Some(n) => format!("No Focusrite card {n} found or readable.\n"),
-            None => "No Focusrite card found or readable.\n".to_string(),
+            Some(n) => format!("No Focusrite card {n} found.\n"),
+            None => "No Focusrite card found.\n".to_string(),
         }),
     }
 
@@ -345,8 +352,18 @@ pub fn render(p: &Parts) -> String {
 /// Gather the parts from this machine. Read-only: the control interface
 /// through `--json`'s code and `alsactl store`, and the log file.
 fn gather(card_override: Option<u32>, keep_name: bool) -> (i32, Parts) {
-    let (code, card, snapshot) = daemon::snapshot_document(card_override);
+    let daemon::SnapshotDocument {
+        code,
+        card,
+        unopened,
+        line: snapshot,
+    } = daemon::snapshot_document(card_override);
     let (dump, name) = match &card {
+        // alsactl opens the same control device, so it would fail the same way.
+        Some(_) if unopened.is_some() => (
+            Err("the card's control device cannot be opened".into()),
+            NameStatus::Absent,
+        ),
         Some(c) => {
             let idx = c.index.to_string();
             match run_bounded(
@@ -390,6 +407,7 @@ fn gather(card_override: Option<u32>, keep_name: bool) -> (i32, Parts) {
         kernel: kernel_release(),
         card,
         card_requested: card_override,
+        unopened,
         snapshot,
         dump,
         name,
@@ -401,8 +419,9 @@ fn gather(card_override: Option<u32>, keep_name: bool) -> (i32, Parts) {
 }
 
 /// `--report [--card N] [--keep-name]`: print the document. Exit codes match
-/// `--json`: 0 when a card was read, 1 when none was found or readable (the
-/// document still prints, saying so).
+/// `--json`: 0 when a card was read, 1 when none was found, 3 when one was
+/// found but its control device cannot be opened (the document still
+/// prints, saying so).
 pub fn run_report(card_override: Option<u32>, keep_name: bool) -> i32 {
     let (code, parts) = gather(card_override, keep_name);
     let text = render(&parts);
@@ -489,6 +508,7 @@ mod tests {
                 generation: "Gen 3".into(),
             }),
             card_requested: None,
+            unopened: None,
             snapshot: "{\"type\":\"state\"}".into(),
             dump: Ok("state.USB {\n}\n".into()),
             name: NameStatus::Blanked(32),
@@ -543,8 +563,26 @@ mod tests {
         p.card_requested = Some(7);
         p.dump = Err("no card".into());
         let text = render(&p);
-        assert!(text.contains("No Focusrite card 7 found or readable."));
+        assert!(text.contains("No Focusrite card 7 found."));
         assert!(!text.contains("To make one by hand"));
+    }
+
+    /// A card found but not opened: the report names it and says why.
+    #[test]
+    fn an_unopened_card_is_named_with_the_reason() {
+        let mut p = parts();
+        let why = "Scarlett 4i4 USB found, but its controls cannot be opened: \
+                   permission to open /dev/snd/controlC1 was denied.";
+        p.unopened = Some(why.into());
+        p.dump = Err("the card's control device cannot be opened".into());
+        p.name = NameStatus::Absent;
+        let text = render(&p);
+        let card = section(&text, "Card");
+        assert!(
+            card.contains("\"usb_id\":\"1235:8212\"") && card.contains(why),
+            "{card}"
+        );
+        assert!(text.contains("No dump: the card's control device cannot be opened."));
     }
 
     /// The section of a report under `===== title`, up to the next header.

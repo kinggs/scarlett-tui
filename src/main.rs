@@ -185,15 +185,12 @@ fn main() {
         Mode::AgentBrief => print!("{}", brief::text()),
         Mode::JsonDoc => print!("{}", brief::JSON_DOC),
         Mode::List => {
-            let cards = alsa_ctl::discover_focusrite_cards();
+            let cards = daemon::list_cards();
             if cards.is_empty() {
                 println!("No Focusrite USB interfaces found.");
             } else {
-                for c in cards {
-                    println!(
-                        "card {} [{}]: {} ({}, USB {})",
-                        c.index, c.alsa_id, c.name, c.generation, c.usb_id
-                    );
+                for (c, open) in cards {
+                    println!("{}", daemon::list_line(&c, open.err().map(|e| e.kind)));
                 }
             }
         }
