@@ -2,16 +2,22 @@
 
 [![CI](https://github.com/kinggs/scarlett-tui/actions/workflows/ci.yml/badge.svg)](https://github.com/kinggs/scarlett-tui/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Built With Ratatui](https://img.shields.io/badge/Built_With_Ratatui-000?logo=ratatui&logoColor=fff)](https://ratatui.rs/)
 
-A keyboard-first terminal mixer, routing matrix and live hardware level meter
-for **Focusrite Scarlett** USB audio interfaces on Linux — written in Rust,
-talking straight to the mainline Linux kernel's `scarlett2` / FCP ALSA driver
-through `libasound`.
+A keyboard-first terminal UI (TUI) for **Focusrite Scarlett, Clarett and
+Vocaster** USB audio interfaces on Linux: input switches, 48V, output levels,
+hardware routing, the mix matrix and live hardware level meters, in one
+terminal window. Written in Rust with Ratatui, it talks straight to the
+mainline Linux kernel's `scarlett2` / FCP ALSA driver through `libasound`.
+
+**Install:** build it from a checkout ([Install](#install)). There is no
+packaged release yet; a one-line install goes here with the first release
+([#50](https://github.com/kinggs/scarlett-tui/issues/50)).
 
 The terminal UI runs on any Linux distro, in any terminal. An optional bar
 panel is included for [Omarchy](https://omarchy.org) desktops. One compiled
-binary powers both. No background daemon when unused, no Electron or GTK
-toolkit, no `sudo`, and no hardcoded ALSA `numid`s.
+binary powers both. No Electron or GTK toolkit, no `sudo`, and no hardcoded
+ALSA `numid`s. Not affiliated with Focusrite ([What it is not](#what-it-is-not)).
 
 | Part | Runs on | Needs |
 |---|---|---|
@@ -40,19 +46,31 @@ clip, muted headphones and a worked mix. They are not a capture of a session.
 They are painted in the Tokyo Night palette (the TUI itself uses only the 16
 ANSI colours, so it follows whatever theme your terminal has). `make screenshots` regenerates
 them without hardware, and `make test` fails when they fall behind the code.
-The bar panel's picture is a capture instead (below).
+The bar panel's picture is a capture instead ([The bar panel](#the-bar-panel-omarchy-only)).
 
-## Why this exists
+## Compared with alsamixer, amixer and alsa-scarlett-gui
 
-The mainline Linux kernel already exposes everything inside modern Focusrite
-Scarlett interfaces — input switches, 48V phantom power, output volumes and
-mutes, the internal routing patchbay, the `Mix A–F` mixer matrix, and real-time
-12-bit hardware level meters.
+The mainline Linux kernel already exposes everything inside these interfaces
+as ALSA controls: input switches, 48V phantom power, output volumes and
+mutes, the routing patchbay, the `Mix A–Z` matrix and 12-bit hardware level
+meters. Three good tools already reach them:
 
-The reference GUI ([`alsa-scarlett-gui`](https://github.com/geoffreybennett/alsa-scarlett-gui))
-is great, and `alsamixer` works in a pinch, but if you live in the terminal
-there was no dedicated TUI that shows the routing matrix, mix faders, live
-meters, and active PipeWire software links together in one place.
+- **`alsamixer`** (alsa-utils) is the terminal mixer every Linux system has.
+  It shows the card's controls as a flat list of faders and switches; the
+  routing is one choice per destination and the mix matrix one fader per
+  cell, with no meters and no view of what feeds what.
+- **`amixer`** (alsa-utils) reads and sets one control at a time from the
+  command line, which makes it the tool for scripts. `scarlett-tui --json`
+  and `--daemon` are the structured counterpart.
+- **[`alsa-scarlett-gui`](https://github.com/geoffreybennett/alsa-scarlett-gui)**
+  is the reference control panel, a graphical app by Geoffrey Bennett, who
+  also wrote the kernel driver. It does more than `scarlett-tui`:
+  drag-and-drop routing, presets, DSP controls on the Vocaster, Scarlett 1st
+  Gen support and integrated firmware updates. If you want a window, use it.
+
+`scarlett-tui` is for people who live in a terminal: the routing matrix, mix
+faders, live meters and the PipeWire links to the card together in one
+keyboard-driven window, plus a JSON interface for bars and scripts.
 
 ### Built on Geoffrey Bennett's work
 
@@ -144,14 +162,10 @@ The terminal UI, on any Linux:
   an issue, and a small event log keeps what happened
   ([Event log and bug reports](#event-log-and-bug-reports)).
 
-On Omarchy only:
-
-- **Bar panel (`io.github.kinggs.scarlett-tui`):** a compact bar widget in the
-  style of Omarchy's built-in `omarchy.audio` panel — one block per channel
-  with live meters while open, input chips, a two-step `48V` switch, output
-  mutes and source pickers, and `T` or right-click to open `scarlett-tui` in
-  Omarchy's floating terminal window. **Ask agent** starts your default
-  coding agent ([Ask an agent](#ask-an-agent)).
+On Omarchy only, the **bar panel** (`io.github.kinggs.scarlett-tui`): live
+meters while open, input chips, a two-step `48V` switch, output mutes and
+source pickers, and the TUI one key away
+([The bar panel](#the-bar-panel-omarchy-only)).
 
 ### What this does not do (yet)
 
@@ -189,14 +203,15 @@ are checked by a dry run only.
 - **Not affiliated with or endorsed by Focusrite Audio Engineering Ltd.**
   Focusrite, Scarlett, Clarett, and Vocaster are trademarks of Focusrite Audio
   Engineering Ltd., used here only to identify supported hardware.
-- **No firmware flashing.** Firmware flashing is a feature `scarlett-tui`
-  chooses not to implement. One model's firmware flashed onto another will
-  almost certainly brick it. To update firmware, use Geoffrey Bennett's
-  [`scarlett2`](https://github.com/geoffreybennett/scarlett2) tool.
+- **No firmware updates.** Firmware updates are a feature this project
+  chooses not to implement (Kenny's ruling): one model's firmware flashed
+  onto another will almost certainly brick it. To update firmware, use
+  Geoffrey Bennett's [`scarlett2`](https://github.com/geoffreybennett/scarlett2)
+  tool or the firmware update in `alsa-scarlett-gui`.
 - **No proprietary firmware, drivers, or assets** are included in this repository.
 - **No privilege escalation:** `scarlett-tui` never runs `sudo` or `pkexec`,
   never installs system packages, and never writes under `/etc` or
-  `~/.config/pipewire`.
+  `~/.config/pipewire` ([What this touches](#what-this-touches)).
 
 ## How it fits together
 
@@ -234,8 +249,9 @@ flowchart LR
   controls exist. Without `fcp-server`, `scarlett-tui` detects the USB card and
   reports *Mixer unavailable* until controls appear.
 - **Runtime:** `alsa-lib` (`libasound.so.2`). Optional: `pipewire` (`pw-link`,
-  `pw-dump`) for Tab 5. The bar panel additionally needs an Omarchy 4 desktop; nothing
-  else in this project does.
+  `pw-dump`) for Tab 5. The bar panel additionally needs an Omarchy 4 desktop
+  ([its requirements](#requirements-for-the-panel)); nothing else in this
+  project does.
 - **Build:** Rust 1.88 or newer (the minimum, `rust-version` in
   `Cargo.toml`, tested in CI; development uses the pin in
   `rust-toolchain.toml` and `mise.toml`), a C linker, and the ALSA
@@ -260,6 +276,9 @@ make install      # release build -> ~/.local/bin/scarlett-tui, plus a desktop e
 entry, or Omarchy's floating terminal window where
 `omarchy-launch-or-focus-tui` exists. `PREFIX=/some/dir` installs elsewhere.
 
+To update, run `git pull` and `make install` again in the same checkout.
+`scarlett-tui --version` prints the installed version.
+
 ### Run the TUI (any Linux distro)
 
 ```sh
@@ -270,43 +289,7 @@ The TUI uses the 16 standard ANSI terminal colours, so it inherits your
 terminal's theme automatically. It is designed for a 95×30 window and shows a
 "terminal too small" message under 80×24.
 
-### Add the bar panel (Omarchy only)
-
-The panel runs `scarlett-tui --daemon` from `PATH`, so
-[install the binary](#install-the-binary) first. Then add the panel:
-
-```sh
-omarchy plugin add https://github.com/kinggs/scarlett-tui.git --enable
-```
-
-A checkout added with `omarchy plugin add` lives in
-`~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`. Build the binary
-in a separate clone, as above, not in that folder: the shell watches the
-plugins folder recursively for changes (`inotifywait -r` in its
-`PluginRegistry.qml`), and a Cargo build there writes `target/` into it,
-which may make the panel reload over and over. ⚠ Read from the shell's
-code, not tested. The linked install below is not affected, because the
-watcher does not follow the link. To put the icon next to the volume icon:
-
-```sh
-omarchy bar move io.github.kinggs.scarlett-tui --before omarchy.audio
-```
-
-The panel follows this repository's default branch: `main` today, and the
-`stable` branch, which moves only at a release, once there is one
-([docs/RELEASING.md](docs/RELEASING.md)). The binary may be older. When
-the binary is missing, the panel says how to install it (a one-click
-install is planned: [#52](https://github.com/kinggs/scarlett-tui/issues/52)); when it
-is too old for the panel, the panel says "Update scarlett-tui" and shows no
-controls until it is ([docs/JSON.md](docs/JSON.md#version-and-protocol)).
-⚠ Both messages are checked by `make check` only, not yet seen in a
-running shell.
-
-**For development**, `make install-plugin` in your own checkout installs the
-binary, links the checkout into the plugin folder and enables the widget.
-After a `git pull` or an edit, run `make reload`: it rebuilds, installs the
-binary and reloads the panel. The shell does not notice changes in a linked
-plugin by itself. `make watch` does the same on every save.
+## The bar panel (Omarchy only)
 
 <p align="center">
   <img src="design/panel.png" alt="The bar panel, 400 px wide: model name and Locked · 48 kHz · Gen 3, with the Ask agent and TUI buttons; INPUTS with Line, Air and Pad chips and a meter per input; 48V off and Remember 48V; OUTPUTS with each line's source, meter, level and MUTE button; the key line at the foot" width="335">
@@ -316,7 +299,140 @@ plugin by itself. `make watch` does the same on every save.
 4i4 Gen 3. A screen capture, not rendered from the demo fixture, so update it
 by hand when the panel's look changes.</em></p>
 
-### Files it writes
+A compact bar widget in the style of Omarchy's built-in `omarchy.audio`
+panel: one block per channel with live meters while open, input chips
+(`Line/Inst`, `Air`, `Pad`), a two-step `48V` switch, output mutes and
+source pickers, and the full TUI one key away.
+
+### Requirements for the panel
+
+- **The Omarchy 4 shell.** The panel imports Omarchy's `qs.Ui` and
+  `qs.Commons`, and opens the TUI with `omarchy-launch-or-focus-tui`.
+- **`scarlett-tui` on the shell's `PATH`.** The panel runs
+  `scarlett-tui --daemon` and nothing else. `make install` puts it in
+  `~/.local/bin`, which is on the shell's `PATH` in a default Omarchy
+  install ⚠ (seen on one machine).
+- **A binary as new as the panel.** The panel follows this repository's
+  default branch, and the binary is whatever you last built.
+
+When a piece is missing, the panel says so instead of showing controls:
+
+| What is missing | Bar icon | The panel says |
+|---|---|---|
+| `scarlett-tui` not on `PATH` | Slashed glyph, faint ring, `?` | "Install scarlett-tui" and where to get it. It looks again every 10 seconds, so installing the binary is enough. |
+| The binary is older than the panel | Dimmed glyph, `!` | "Update scarlett-tui", the protocol it needs and the one the binary speaks ([docs/JSON.md](docs/JSON.md#version-and-protocol)). No controls until it is updated. |
+| The daemon stopped | Slashed glyph, faint ring | "Backend unavailable · restarting"; it restarts after 3 seconds. |
+| No interface plugged in | Slashed glyph | "Not connected"; plug in to restore. |
+| Interface found, no mixer controls | Dimmed glyph, `!` | "Mixer unavailable": check the driver, or `fcp-server` on a large Gen 4 ([Troubleshooting](#troubleshooting)). |
+
+⚠ The "Install" and "Update" states are checked by `make check` only, not
+yet seen in a running shell.
+
+### Add the panel
+
+[Install the binary](#install-the-binary) first. Then:
+
+```sh
+omarchy plugin add https://github.com/kinggs/scarlett-tui.git --enable
+omarchy bar move io.github.kinggs.scarlett-tui --before omarchy.audio   # optional: next to the volume icon
+```
+
+A checkout added with `omarchy plugin add` lives in
+`~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`. Build the binary
+in a separate clone, as above, not in that folder: the shell watches the
+plugins folder recursively for changes (`inotifywait -r` in its
+`PluginRegistry.qml`), and a Cargo build there writes `target/` into it,
+which may make the panel reload over and over. ⚠ Read from the shell's
+code, not tested. The linked install under
+[Developing the panel](#developing-the-panel) is not affected, because the
+watcher does not follow the link.
+
+### Update the panel
+
+The panel and the binary update separately:
+
+```sh
+omarchy plugin update io.github.kinggs.scarlett-tui   # the panel
+```
+
+and `git pull` with `make install` in your binary checkout
+([Install the binary](#install-the-binary)). The panel follows the default
+branch: `main` today, and the `stable` branch, which moves only at a
+release, once there is one ([docs/RELEASING.md](docs/RELEASING.md)). So the
+panel can be newer than the binary. When it needs a newer protocol than the
+binary speaks, it shows "Update scarlett-tui" (above) until you rebuild.
+A running panel keeps the daemon it started, so after installing a new
+binary restart the shell (`omarchy-restart-shell`) to start the new one.
+⚠ Read from `Panel.qml`, not checked in a live shell.
+
+### Panel keys
+
+The panel takes the keyboard while it is open. `?` shows this list in its
+footer.
+
+| Key | Action |
+|---|---|
+| `↑` `↓` or `k` `j` | Move between rows: inputs, 48V, outputs |
+| `←` `→` or `h` `l` | Move across an input's chips, or an open output's sources |
+| `Space` | Toggle the chip; 48V takes two presses within 3 seconds |
+| `Enter` | Open an output's sources; again sets the highlighted source |
+| `m` | Mute or unmute the output under the cursor |
+| `C` | Clear clip latches |
+| `r` | Refresh from the interface |
+| `T` | Open the full TUI in Omarchy's floating terminal |
+| `A` | Ask your default agent ([Ask an agent](#ask-an-agent)); only while one is set |
+| `Tab` / `Shift+Tab` | Move to the next or previous panel on the bar |
+| `?` | Show or hide the key list |
+| `Esc` | Close an open output's sources, then close the panel |
+
+With the mouse, left-click on the bar icon opens the panel and right-click
+(or middle-click) opens the TUI. Scrolling over the icon does nothing
+([below](#deliberately-absent-from-the-panel)).
+
+### Bind a key to the panel
+
+The panel answers to the shell's `toggle` call, the same one Omarchy's own
+`Super+Ctrl+A` uses for its audio panel. Add a line to
+`~/.config/hypr/bindings.lua`:
+
+```lua
+o.bind("SUPER + CTRL + ALT + A", "Scarlett", { panel = "io.github.kinggs.scarlett-tui" })
+```
+
+`Super+Ctrl+Alt+A` is free in Omarchy's default bindings; pick any key you
+like. The same call from a terminal or script:
+
+```sh
+omarchy-shell shell toggle io.github.kinggs.scarlett-tui
+```
+
+⚠ The command was run against a live shell (Omarchy 4.0.0 alpha); the
+`bindings.lua` line follows Omarchy's own bindings and was not loaded.
+
+### Deliberately absent from the panel
+
+- **System volume, the default output device and per-app volumes:** Omarchy's
+  built-in Audio panel (`omarchy.audio`) does these for every sound card.
+- **The mix matrix, full routing, changing output levels and PipeWire
+  links:** the TUI (`T`). The panel shows each output's level but does not
+  change it. The panel's source picker lists the common sources and says how
+  many more the TUI has.
+- **Scroll to change a level:** never (Kenny's ruling), so a stray scroll
+  cannot raise a monitor level.
+
+### Developing the panel
+
+`make install-plugin` in your own checkout installs the binary, links the
+checkout into the plugin folder and enables the widget. After a `git pull`
+or an edit, run `make reload`: it rebuilds, installs the binary and reloads
+the panel. The shell does not notice changes in a linked plugin by itself.
+`make watch` does the same on every save.
+
+## What this touches
+
+No root and no system files: nothing runs `sudo` or `pkexec`, installs a
+package, or writes under `/etc` or `~/.config/pipewire`. This is every file
+`scarlett-tui` and its panel write:
 
 | Path | Written by | What |
 |---|---|---|
@@ -325,9 +441,10 @@ by hand when the panel's look changes.</em></p>
 | `~/.local/state/scarlett-tui/` (or `$XDG_STATE_HOME/scarlett-tui/`) | The TUI and the daemon | The event log, about 256 KB with one rotated copy ([Event log](#event-log-and-bug-reports)) |
 | `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui` | `omarchy plugin add`, or `make install-plugin` | The panel: a checkout, or a link to yours |
 
-Nothing else: no system files, no PipeWire configuration, no `sudo`. Mixer
-settings live on the interface itself, and ALSA's `alsa-restore.service`
-restores them where it is enabled.
+Mixer settings live on the interface itself, and ALSA's
+`alsa-restore.service` restores them where it is enabled. The panel's daemon
+runs while the panel is loaded and reads meters only while the panel is
+open; the TUI runs no background process.
 
 ### Remove
 
@@ -348,7 +465,7 @@ rm -rf ~/.local/state/scarlett-tui    # the event log, if you want it gone
 
 Uninstalling changes no setting on the interface.
 
-### Troubleshooting
+## Troubleshooting
 
 - **"No Focusrite USB interfaces found."** Check that the interface is
   plugged in and shows in `scarlett-tui --list` and `cat /proc/asound/cards`.
@@ -359,19 +476,15 @@ Uninstalling changes no setting on the interface.
   use the FCP driver, whose mixer controls appear only while Geoffrey
   Bennett's [`fcp-server`](https://github.com/geoffreybennett/fcp-support)
   runs (Linux 6.14 or newer). `scarlett-tui` picks them up when they appear.
-- **The panel says "Install scarlett-tui".** The panel cannot find the
-  binary on `PATH`: [install the binary](#install-the-binary). The panel
-  checks again every 10 seconds.
-- **The panel says "Update scarlett-tui".** The installed binary is older
-  than the panel needs: install a newer one the same way
-  (`git pull` and `make install` in your checkout). `scarlett-tui --version`
-  prints the installed version.
+- **The panel says "Install scarlett-tui" or "Update scarlett-tui".** See
+  [Requirements for the panel](#requirements-for-the-panel).
 - **Something else.** Run `scarlett-tui --report > scarlett-report.txt`,
   read it, and attach it to an issue ([Event log and bug
   reports](#event-log-and-bug-reports)).
 
 ## Keybindings
 
+These are the TUI's keys; the panel's are under [Panel keys](#panel-keys).
 A key means one thing on every tab; the full table is in
 [docs/DESIGN.md](docs/DESIGN.md#keymap), and `?` shows it in the app.
 
