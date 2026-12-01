@@ -1,5 +1,7 @@
+use crate::log::{self, Component::Alsa};
 use libc::{c_char, c_int, c_long, c_uint, c_void, pollfd};
 use serde::Serialize;
+use std::cell::Cell;
 use std::ffi::{CStr, CString};
 use std::fs;
 use std::path::Path;
@@ -395,9 +397,19 @@ pub fn read_stream_rate(card_idx: u32) -> StreamRateInfo {
     info
 }
 
+/// A log line about one control: `what: 'Name' (#numid): detail`. Only
+/// BOOLEAN, INTEGER and ENUMERATED controls reach here (`describe_and_read`
+/// skips BYTES), so no `Name` device-name value is ever logged.
+pub(crate) fn log_line(what: &str, ctrl: &AlsaControl, detail: &str) -> String {
+    format!("{what}: '{}' (#{}): {detail}", ctrl.name, ctrl.numid)
+}
+
 pub struct AlsaCard {
     pub card_index: u32,
     pub events_subscribed: bool,
+    /// Control count of the last `enumerate`, so the log records a change,
+    /// not every re-enumeration of the 2 s polling fallback.
+    last_count: Cell<Option<usize>>,
     handle: *mut c_void,
     info: *mut c_void,
     value: *mut c_void,
@@ -411,13 +423,16 @@ impl AlsaCard {
         let mut handle: *mut c_void = std::ptr::null_mut();
         let rc = unsafe { snd_ctl_open(&mut handle, dev.as_ptr(), 0) };
         if rc < 0 || handle.is_null() {
-            return Err(format!("snd_ctl_open(hw:{card_index}) failed: {rc}"));
+            let e = format!("snd_ctl_open(hw:{card_index}) failed: {rc}");
+            log::warn(Alsa, &format!("card {card_index}: {e}"));
+            return Err(e);
         }
 
         // Construct Self immediately so Drop frees every acquired handle on any error.
         let mut card = Self {
             card_index,
             events_subscribed: false,
+            last_count: Cell::new(None),
             handle,
             info: std::ptr::null_mut(),
             value: std::ptr::null_mut(),
@@ -444,6 +459,19 @@ impl AlsaCard {
             }
             let sub_rc = snd_ctl_subscribe_events(card.handle, 1);
             card.events_subscribed = sub_rc >= 0;
+            if card.events_subscribed {
+                log::info(
+                    Alsa,
+                    &format!("card {card_index}: control interface opened"),
+                );
+            } else {
+                log::warn(
+                    Alsa,
+                    &format!(
+                        "card {card_index}: event subscription failed ({sub_rc}); polling every 2 s"
+                    ),
+                );
+            }
         }
 
         Ok(card)
@@ -518,7 +546,32 @@ impl AlsaCard {
         Ok(events)
     }
 
+    /// Every control of a type the model reads (BOOLEAN, INTEGER, ENUMERATED).
+    /// The log records the count when it changes, and every failure.
     pub fn enumerate(&self) -> Result<Vec<AlsaControl>, String> {
+        let result = self.enumerate_controls();
+        match &result {
+            Ok(ctrls) if self.last_count.get() != Some(ctrls.len()) => {
+                self.last_count.set(Some(ctrls.len()));
+                log::info(
+                    Alsa,
+                    &format!(
+                        "card {}: {} controls enumerated",
+                        self.card_index,
+                        ctrls.len()
+                    ),
+                );
+            }
+            Ok(_) => {}
+            Err(e) => log::warn(
+                Alsa,
+                &format!("card {}: enumerate failed: {e}", self.card_index),
+            ),
+        }
+        result
+    }
+
+    fn enumerate_controls(&self) -> Result<Vec<AlsaControl>, String> {
         let mut list = ElemList::new()?;
         let mut numids: Option<Vec<u32>> = None;
 
@@ -793,6 +846,7 @@ impl AlsaCard {
                 Ok(())
             }
             Err(e) => {
+                log::warn(Alsa, &log_line("readback failed", ctrl, &e));
                 ctrl.values.clear();
                 ctrl.value_valid = false;
                 ctrl.current_db_tlv = None;
@@ -801,7 +855,24 @@ impl AlsaCard {
         }
     }
 
+    /// Write one value to a single-channel control. Every failure is logged
+    /// with the control's name; at `debug`, so is every success.
     pub fn write_single(&self, ctrl: &AlsaControl, val: i64) -> Result<(), String> {
+        match self.write_checked(ctrl, val) {
+            Ok(written) => {
+                log::debug(Alsa, &log_line("set", ctrl, &written.to_string()));
+                Ok(())
+            }
+            Err(e) => {
+                log::warn(Alsa, &log_line("write failed", ctrl, &e));
+                Err(e)
+            }
+        }
+    }
+
+    /// `write_single` without the logging. `Ok` holds the value written,
+    /// after clamping to the live range.
+    fn write_checked(&self, ctrl: &AlsaControl, val: i64) -> Result<i64, String> {
         if !ctrl.rw {
             return Err(format!("control '{}' is read-only", ctrl.name));
         }
@@ -907,12 +978,16 @@ impl AlsaCard {
                 return Err(format!("snd_ctl_elem_write({}) failed: {rc}", ctrl.name));
             }
         }
-        Ok(())
+        Ok(clamped)
     }
 }
 
 impl Drop for AlsaCard {
     fn drop(&mut self) {
+        log::info(
+            Alsa,
+            &format!("card {}: control interface closed", self.card_index),
+        );
         unsafe {
             if !self.event.is_null() {
                 snd_ctl_event_free(self.event);

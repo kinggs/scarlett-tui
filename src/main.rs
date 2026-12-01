@@ -3,6 +3,7 @@ mod alsa_ctl;
 mod alsa_state;
 mod daemon;
 mod keys;
+mod log;
 mod model;
 mod pipewire;
 #[cfg(test)]
@@ -26,6 +27,10 @@ fn print_help() {
              seconds (e.g. 5 or 0.5, at most 3600)\n  \
            scarlett-tui --list [--json]      List detected Focusrite USB cards (as JSON with --json)\n  \
            scarlett-tui --help               Show this help\n\n\
+         EVENT LOG:\n  \
+           ~/.local/state/scarlett-tui/scarlett-tui.log (or $XDG_STATE_HOME/scarlett-tui/),\n  \
+           on by default, about 256 KB with one rotated copy. Events only, no meter data.\n  \
+           SCARLETT_TUI_LOG=off turns it off; SCARLETT_TUI_LOG=debug adds every write.\n\n\
          JSON fields, daemon commands and exit codes: docs/JSON.md in the source repository"
     );
 }
@@ -130,6 +135,11 @@ fn main() {
         }
     };
     let card_override = cli.card;
+    log::init(match cli.mode {
+        Mode::Tui => log::Process::Tui,
+        Mode::Daemon => log::Process::Daemon,
+        _ => log::Process::OneShot,
+    });
 
     match cli.mode {
         Mode::Help => print_help(),

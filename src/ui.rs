@@ -2,6 +2,7 @@ use crate::alsa_ctl::{
     AlsaCard, AlsaControl, CardEntry, ControlKind, discover_focusrite_cards, read_stream_rate,
 };
 use crate::keys::{self, Action, Scope};
+use crate::log::{self, Component::Tui};
 use crate::model::{
     CLIP_DBFS, ClipLatch, HOT_DBFS, MeterChannel, RouteGroup, ScarlettModel, UnityJump,
     meter_to_dbfs_with_max, unity_jump,
@@ -527,6 +528,7 @@ impl App {
             } else {
                 self.set_status("No Focusrite Scarlett USB interface found");
             }
+            log::info(Tui, &format!("not connected: {}", self.status_msg));
             self.clamp_cursors();
             return;
         };
@@ -536,6 +538,7 @@ impl App {
                 Ok(ctrls) => {
                     let stream = read_stream_rate(entry.index);
                     let model = ScarlettModel::build(entry, stream, ctrls);
+                    log::info(Tui, &log::connected_message(&model, alsa.events_subscribed));
                     let n = model.meter_channels.len();
                     self.meter_raw = vec![0; n];
                     self.meter_peak = vec![-96.0; n];
@@ -564,6 +567,7 @@ impl App {
     }
 
     fn refresh_all(&mut self) {
+        log::info(Tui, "rescan requested");
         self.cards = discover_focusrite_cards();
         self.current_card_index = match self.card_override {
             Some(req) => self.cards.iter().find(|c| c.index == req).map(|c| c.index),
@@ -699,9 +703,15 @@ impl App {
             }
         }
         let model = self.model.as_ref();
-        self.clips.update(&raw, max, |i| {
+        let before = self.clips.as_slice().to_vec();
+        if self.clips.update(&raw, max, |i| {
             model.map_or(RouteGroup::Unknown, |m| m.meter_group(i))
-        });
+        }) && let Some(m) = model
+        {
+            log::clips_latched(Tui, &before, self.clips.as_slice(), |i| {
+                log::meter_label(m, i)
+            });
+        }
         self.meter_raw = raw;
     }
 
@@ -813,6 +823,10 @@ impl App {
                             if let Ok(ctrls) = alsa.enumerate() {
                                 let stream = read_stream_rate(model.card.index);
                                 *model = ScarlettModel::build(model.card.clone(), stream, ctrls);
+                                log::info(
+                                    Tui,
+                                    &log::rebuilt_message("controls added or removed", model),
+                                );
                                 structural_rebuild = true;
                             }
                         } else {
@@ -848,6 +862,9 @@ impl App {
         }
 
         if disconnected {
+            if let Some(m) = &self.model {
+                log::warn(Tui, &format!("card {} disconnected", m.card.index));
+            }
             self.alsa = None;
             self.model = None;
             self.generation = self.generation.wrapping_add(1);
@@ -875,6 +892,7 @@ impl App {
                     || new_model.has_mixer_controls() != prev_avail;
                 *model = new_model;
                 if rebuilt {
+                    log::info(Tui, &log::rebuilt_message("polling", model));
                     self.generation = self.generation.wrapping_add(1);
                     self.clamp_cursors();
                 }
@@ -2605,6 +2623,8 @@ impl App {
         } else {
             right.push(Line::from(Span::styled(" No device", secondary())));
         }
+        // Home-relative or XDG form, never an absolute /home/<user> path.
+        right.push(about("Log", log::location_hint()));
 
         let body_h = left.len().max(right.len()) as u16;
         let w = 86.min(area.width.saturating_sub(2));
@@ -2981,8 +3001,29 @@ pub fn run_tui(card_override: Option<u32>, opts: RenderOpts) -> io::Result<()> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
+    log::info(
+        Tui,
+        &format!(
+            "started (scarlett-tui {}, {})",
+            env!("CARGO_PKG_VERSION"),
+            log::card_choice(card_override)
+        ),
+    );
     let mut app = App::new(card_override, opts);
+    let result = run_loop(&mut terminal, &mut app);
+    drop(app); // closes the card first, so "stopped" is the last line
+    match &result {
+        Ok(()) => log::info(Tui, "stopped"),
+        Err(e) => log::warn(Tui, &format!("stopped on a terminal error: {e}")),
+    }
+    log::shutdown();
+    result
+}
 
+fn run_loop(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    app: &mut App,
+) -> io::Result<()> {
     while !app.should_quit {
         app.tick();
         terminal.draw(|f| app.render(f))?;
@@ -2993,7 +3034,6 @@ pub fn run_tui(card_override: Option<u32>, opts: RenderOpts) -> io::Result<()> {
             app.handle_key(k.code, k.modifiers);
         }
     }
-
     Ok(())
 }
 
