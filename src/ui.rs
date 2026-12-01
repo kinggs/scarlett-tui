@@ -2677,6 +2677,7 @@ impl App {
         } else {
             right.push(Line::from(Span::styled(" No device", secondary())));
         }
+        right.push(about("Agent", "scarlett-tui --agent-brief".into()));
 
         let body_h = left.len().max(right.len()) as u16;
         let w = 86.min(area.width.saturating_sub(2));
@@ -3418,6 +3419,10 @@ mod tests {
             assert!(screen.contains(b.help), "overlay is missing {:?}", b.help);
         }
         assert!(screen.contains("1235:8212"), "About block shows the USB id");
+        assert!(
+            screen.contains("scarlett-tui --agent-brief"),
+            "About block names the agent brief"
+        );
         // Keys other than ?/Esc/q do nothing while help is open.
         press(&mut app, KeyCode::Char('2'));
         assert_eq!(app.tab, Tab::Matrix);

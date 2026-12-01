@@ -138,6 +138,8 @@
 <text x="12" y="349.5" fill="#414868" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="45.6" y="349.5" fill="#449dab" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="54" y="349.5" fill="#449dab" font-weight="bold" textLength="58.799995" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Safety</text>
+<text x="406.8" y="349.5" fill="#a9b1d6" fill-opacity="0.62" textLength="67.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Agent  </text>
+<text x="473.99997" y="349.5" fill="#a9b1d6" textLength="285.59998" lengthAdjust="spacingAndGlyphs" xml:space="preserve">scarlett-tui --agent-brief        </text>
 <text x="759.6" y="349.5" fill="#449dab" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="801.6" y="349.5" fill="#414868" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="12" y="367.5" fill="#414868" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
