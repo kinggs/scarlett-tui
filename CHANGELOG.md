@@ -86,6 +86,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   inspired by `omarchy.audio`, with live meters while open, quick
   input/48V/routing controls, and floating `TUI.float` launcher (`T` /
   right-click).
+- Search words for the widget picker (`barWidget.aliases` in
+  `manifest.json`): focusrite, scarlett, clarett, vocaster, audio interface,
+  mixer, routing, direct monitor. ⚠ The installed Omarchy 4.0.0 alpha shell
+  accepts the field (first-party manifests use it) but does not yet read it
+  for plugins (issue #53).
+- README: a first sentence naming the TUI, Scarlett, Clarett, Vocaster and
+  Linux; "Compared with alsamixer, amixer and alsa-scarlett-gui"; the
+  Built With Ratatui badge; a bar panel section with its requirements, what
+  it shows when a piece is missing, updating, its keys, binding a key to
+  toggle it, and what it leaves to Omarchy's Audio panel and the TUI; and
+  "What this touches" (issues #53 and #54).
 - Offline tests for every supported model: 20 `alsactl store` dumps of real
   devices from `alsa-scarlett-gui` build each model, its `--json` snapshot
   and every TUI tab, checked against counts derived from the kernel's port
