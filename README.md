@@ -342,7 +342,10 @@ When a piece is missing, the panel says so instead of showing controls:
 One daemon serves the bar on every monitor. The "Install" state, the
 restart timing and the stop after six failures were seen in a running shell
 on one two-monitor machine; the "Update" state is checked by `make check`
-only ⚠.
+only ⚠. The install script was run in that shell against the release
+candidate `v0.1.0-rc.1`, and the panel started the downloaded binary a
+second later; the **Install TUI** button itself was not clicked there, and
+its progress and failure lines were not seen ⚠ (1 December 2026).
 
 ### Add the panel
 
