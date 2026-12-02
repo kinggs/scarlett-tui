@@ -135,6 +135,23 @@ A record to compare against, not a list this project keeps in step.
 | Grok, Devin, Amp, Kiro, OMP, Muse | each its own "approve everything" flag | Nothing is asked |
 | Pi, Ori, mcode, Freebuff | no flag | They have no prompts to skip |
 
+### Upstream work that would change it, seen 2 December 2026
+
+Open pull requests in `omacom/omarchy` that touch `bin/omarchy-agent`.
+None is merged; ⚠ whether any will be is not known.
+
+| Pull request | What it would change for Ask agent |
+|---|---|
+| [#20275](https://github.com/omacom/omarchy/pull/20275) "Require approval for crash diagnosis agents" | **The one to watch.** Adds an opt-in `--ask-for-approval` to `omarchy-agent` that leaves out each agent's approval-bypass flag; other launches keep the unattended mode, so the button would not change by itself. It would give this project an ask-first launch to choose (a new ruling). But its Codex row is a plain `codex`, which is the launch seen above to fail in an untrusted `~/Work`: the session cannot read the interface and cannot ask |
+| [#10171](https://github.com/omacom/omarchy/pull/10171) "Add extensible agent harnesses" | Plugins could declare agents; Omarchy's own flags stay in `omarchy-agent`. Adds files beside it (`omarchy-agent-launcher`, `default/agents/harnesses.json`) where flags for added agents may live |
+| [#21054](https://github.com/omacom/omarchy/pull/21054) "Open projects in a chosen agentic work surface" | Where a session opens could become the person's choice (Herdr, T3 Code, a terminal) instead of always a terminal in `~/Work` |
+| [#13837](https://github.com/omacom/omarchy/pull/13837) "Export OMARCHY_AGENT and OMARCHY_AGENT_CWD" | Adds two environment variables to a launched agent; no flag changes |
+| [#20970](https://github.com/omacom/omarchy/pull/20970) "Rename the Cursor coding agent to Grok Build" | Names only |
+
+No open issue asks to change the default unattended flags. Recent merged
+commits to the file (to 29 November 2026) changed window titles, session
+resume and how agents are installed, not the flags.
+
 ### When Omarchy changes it
 
 1. Read the commit upstream (the history link above) and the row for the
