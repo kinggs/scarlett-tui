@@ -25,8 +25,9 @@
 //! - **One-shot commands stay quiet.** `--json`, `--list`, `--meters`,
 //!   `--report` and a one-shot `--snapshot` log only at `debug`, so a bar
 //!   that polls `--json` every few seconds cannot fill the file.
-//!   `--snapshot --follow` logs its start and stop at `info`, like the
-//!   daemon, and each cycle's failures only at `debug`.
+//!   `--snapshot --follow` logs its own start and stop at `info`, and
+//!   everything it repeats each cycle (opening the card, a tool failing)
+//!   only at `debug` ([`Process::Follower`]).
 
 use crate::model::ScarlettModel;
 use std::collections::HashMap;
@@ -94,6 +95,9 @@ pub enum Process {
     Daemon,
     /// `--json`, `--list`, `--meters`, `--report`: debug only.
     OneShot,
+    /// `--snapshot --follow`: its own start and stop at info, the reads it
+    /// repeats every cycle (card opened and closed, a tool failing) at debug.
+    Follower,
 }
 
 /// The level `SCARLETT_TUI_LOG` asks for; `None` is off.
@@ -234,9 +238,12 @@ impl Logger {
         }
     }
 
-    fn enabled(&self, level: Level) -> bool {
+    fn enabled(&self, level: Level, component: Component) -> bool {
         match self.process {
             Process::OneShot => self.level == Level::Debug,
+            // Its reads repeat every cycle, so only its own start and stop
+            // are events; the rest is debug.
+            Process::Follower if component != Component::Cli => self.level == Level::Debug,
             _ => level <= self.level,
         }
     }
@@ -246,7 +253,7 @@ impl Logger {
     }
 
     fn log_at(&mut self, now: Instant, level: Level, component: Component, msg: &str) {
-        if !self.enabled(level) {
+        if !self.enabled(level, component) {
             return;
         }
         let msg = sanitize(msg);
@@ -639,6 +646,30 @@ mod tests {
             )),
             "{rest}"
         );
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_follower_logs_only_its_own_start_and_stop_at_info() {
+        let d = temp_dir("follower");
+        let path = d.join(LOG_FILE);
+        let mut l = Logger::new(path.clone(), Level::Info, Process::Follower);
+        l.log(Level::Info, Component::Cli, "snapshot follower started");
+        l.log(
+            Level::Info,
+            Component::Alsa,
+            "card 3: control interface opened",
+        );
+        l.log(Level::Warn, Component::Pipewire, "pw-link -l failed");
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text.lines().count(), 1, "{text}");
+        let mut l = Logger::new(path.clone(), Level::Debug, Process::Follower);
+        l.log(
+            Level::Info,
+            Component::Alsa,
+            "card 3: control interface opened",
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 2);
         let _ = fs::remove_dir_all(&d);
     }
 

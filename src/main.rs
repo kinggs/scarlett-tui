@@ -199,7 +199,8 @@ fn main() {
     let card_override = cli.card;
     log::init(match cli.mode {
         Mode::Tui => log::Process::Tui,
-        Mode::Daemon | Mode::Snapshot(true) => log::Process::Daemon,
+        Mode::Daemon => log::Process::Daemon,
+        Mode::Snapshot(true) => log::Process::Follower,
         _ => log::Process::OneShot,
     });
 

@@ -166,6 +166,11 @@ fn follower_refreshes_and_stops_when_stdin_closes() {
     let log = fs::read_to_string(home.join("scarlett-tui/scarlett-tui.log")).unwrap();
     assert!(log.contains("snapshot follower started"), "{log}");
     assert!(!log.contains(home.to_str().unwrap()), "{log}");
+    // Nothing per cycle: only its own lines, at info.
+    assert!(
+        log.lines().all(|l| l.contains(" INFO  cli[")),
+        "only the follower's own lines:\n{log}"
+    );
 
     drop(child.stdin.take());
     let status = wait_exit(&mut child, 10);
