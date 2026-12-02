@@ -1796,13 +1796,9 @@ mod tests {
             .collect();
         assert_eq!(
             kinds,
-            [
-                snapshot::DRIVER_ERRORS,
-                snapshot::IDLE_CLIENT,
-                snapshot::QUANTUM_MISMATCH
-            ]
-            .map(String::from)
-            .into(),
+            [snapshot::DRIVER_ERRORS, snapshot::QUANTUM_MISMATCH]
+                .map(String::from)
+                .into(),
             "every kind is in a sample"
         );
         assert_documented("snapshot_pipewire", &docs);

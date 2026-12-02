@@ -63,7 +63,6 @@ pub const BLANKED: &str = "XXXX";
 
 /// `findings[].kind` values.
 pub const QUANTUM_MISMATCH: &str = "quantum_mismatch";
-pub const IDLE_CLIENT: &str = "idle_client";
 pub const DRIVER_ERRORS: &str = "driver_errors";
 
 /// The snapshot folder this environment uses.
@@ -322,7 +321,8 @@ pub fn findings(rows: &[NodeRow], card: Option<&CardEntry>) -> Vec<Finding> {
                     DRIVER_ERRORS,
                     format!(
                         "The graph driver {} (node {}) shows {} in pw-top's ERR column; \
-                         these may be xruns, cycles that finished late.",
+                         these may be xruns, cycles that finished late. The count is since \
+                         the node started: read it again to see whether it is still rising.",
                         d.name,
                         d.id,
                         plural(d.errors, "error")
@@ -333,7 +333,13 @@ pub fn findings(rows: &[NodeRow], card: Option<&CardEntry>) -> Vec<Finding> {
         for m in members.iter().filter(|m| m.running() && !is_card(m)) {
             let idle = m.busy_us.is_some_and(|b| b < IDLE_BUSY_US);
             let busy = m.busy_us.map(|b| format!("{b:.1} µs")).unwrap_or_default();
-            let (kind, sentence) = if m.quantum > 0 && m.quantum != d.quantum {
+            // Only a client that asks for LESS than the graph runs at. One
+            // that asks for more (a browser at 1024 in a graph at 256) is
+            // normal and plays fine; reporting it cried wolf on a healthy
+            // machine. And a client that is merely idle, at the graph's own
+            // quantum, is a paused player or a MIDI port, not a fault: it
+            // was a finding of its own (`idle_client`) and is no longer.
+            let (kind, sentence) = if m.quantum > 0 && m.quantum < d.quantum {
                 let mut s = format!(
                     "{} (node {}) asks for a quantum of {} frames, but the graph it is in \
                      runs at {} frames, driven by {} (node {}). The application may be \
@@ -347,16 +353,6 @@ pub fn findings(rows: &[NodeRow], card: Option<&CardEntry>) -> Vec<Finding> {
                     ));
                 }
                 (QUANTUM_MISMATCH, s)
-            } else if idle {
-                (
-                    IDLE_CLIENT,
-                    format!(
-                        "{} (node {}) is running in the graph driven by {} (node {}) but was \
-                         busy for only {busy} per cycle, so it may be doing almost no work \
-                         (a MIDI-only client normally looks like this).",
-                        m.name, m.id, d.name, d.id
-                    ),
-                )
             } else {
                 continue;
             };
@@ -1021,7 +1017,7 @@ mod tests {
     }
 
     #[test]
-    fn an_idle_client_is_named_and_an_idle_mismatch_says_so() {
+    fn an_idle_mismatch_says_so_and_idleness_alone_is_not_a_finding() {
         let mut rows = parse_pw_top(TOP);
         for r in rows.iter_mut() {
             if r.id == 97 {
@@ -1035,9 +1031,29 @@ mod tests {
         let rack = f.iter().find(|x| x.node_id == Some(97)).unwrap();
         assert_eq!(rack.kind, QUANTUM_MISMATCH);
         assert!(rack.sentence.contains("1.0 µs"), "{}", rack.sentence);
-        let chrome = f.iter().find(|x| x.node_id == Some(103)).unwrap();
-        assert_eq!(chrome.kind, IDLE_CLIENT);
-        assert_eq!(chrome.node_busy_us, Some(0.4));
+        // Chromium, idle at the graph's own quantum: a paused player.
+        assert!(f.iter().all(|x| x.node_id != Some(103)), "{f:#?}");
+    }
+
+    /// The healthy machine, seen after the fix on 2 December 2026: the graph
+    /// at 256, Rack at 256 and working, a browser asking for 1024. Nothing
+    /// is wrong, so nothing is found.
+    #[test]
+    fn a_client_asking_for_more_than_the_graph_runs_at_is_not_a_finding() {
+        let mut rows = parse_pw_top(TOP);
+        for r in rows.iter_mut() {
+            match r.id {
+                61 => {
+                    r.quantum = 256;
+                    r.errors = 0;
+                }
+                97 => r.busy_us = Some(478.0),
+                _ => {}
+            }
+        }
+        assert_eq!(rows.iter().find(|r| r.id == 103).unwrap().quantum, 1024);
+        let f = findings(&rows, Some(&card_4i4()));
+        assert!(f.is_empty(), "{f:#?}");
     }
 
     #[test]

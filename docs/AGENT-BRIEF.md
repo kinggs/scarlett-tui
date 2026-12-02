@@ -71,7 +71,8 @@ PipeWire for a smaller block (quantum) than the graph runs at, which may
 leave it silent or late. The fix is a PipeWire setting, so it is the
 person's to approve: state the one command and its undo (section 1), such
 as `pw-metadata -n settings 0 clock.force-quantum 256`, undone with
-`pw-metadata -n settings 0 clock.force-quantum 0`.
+`pw-metadata -n settings 0 clock.force-quantum 0`. The application may
+need a restart after it; do not change its block size while it is silent.
 
 Make an approved change with `amixer -c N cset numid=NUMID VALUE`, both
 from the latest `--json`, as numids change between models, firmware and

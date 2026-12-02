@@ -422,9 +422,8 @@ and in one sentence; the sentence says "may" for a cause.
 
 | `kind` | When |
 |---|---|
-| `quantum_mismatch` | A running client in the graph the card is in asks for a quantum (`pw-top`'s QUANT) other than the driver's. The application may then wait on larger blocks than it expects and stay silent or late. Changing the quantum is a PipeWire setting, so it is the person's to approve |
-| `idle_client` | A running client in that graph, at the driver's quantum, was busy for under 2 µs a cycle ⚠: it may be doing almost no work. MIDI-only clients normally look like this |
-| `driver_errors` | The driver of that graph shows errors in `pw-top`'s ERR column, which may be xruns |
+| `quantum_mismatch` | A running client in the graph the card is in asks for a smaller quantum (`pw-top`'s QUANT) than the driver runs at. The application may then wait on larger blocks than it expects and stay silent or late; if it was also busy for under 2 µs a cycle ⚠, the sentence says so. A client that asks for more than the graph runs at is normal and is not reported. Changing the quantum is a PipeWire setting, so it is the person's to approve |
+| `driver_errors` | The driver of that graph shows errors in `pw-top`'s ERR column, which may be xruns. The count is since the node started, so read it twice: only a rising count is happening now |
 
 `nodes.rows` is the last sample of `pw-top -b -n 2`; `clock` is
 `pw-metadata -n settings`; `links` is `pw-link -l -I`, filtered to the
@@ -446,7 +445,7 @@ card.usb_id                string        optional
 card.generation            string        optional
 findings                   array         required  [] when there is nothing to say, or pw-top did not answer
 findings[]                 object        optional
-findings[].kind            string        optional  "quantum_mismatch", "idle_client" or "driver_errors"
+findings[].kind            string        optional  "quantum_mismatch" or "driver_errors"
 findings[].sentence        string        optional  What was measured, in plain words
 findings[].driver_id       integer       optional  The graph driver's node id
 findings[].driver_name     string        optional

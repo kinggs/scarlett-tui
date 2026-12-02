@@ -20,7 +20,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `--follow`. Each file says when it was written. Read-only; USB serial
   numbers, the home folder, username and hostname are blanked. The
   one-shot form also prints the findings, such as a `quantum_mismatch`: an
-  application asking for a quantum other than the one the graph runs at.
+  application asking for a smaller quantum than the graph runs at.
   `--snapshot-dir` prints the folder. JSON protocol 3. `--agent-brief`
   tells an agent to read the snapshot when it cannot read live, and what
   to ask the person when there is none.
