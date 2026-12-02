@@ -1,0 +1,64 @@
+# Maintainer: Kenny Inggs <https://github.com/kinggs>
+#
+# DRAFT for the v0.1.0 release (3 December 2026). Steps on the day:
+# packaging/aur/README.md in https://github.com/kinggs/scarlett-tui.
+# Installs the release archive the release workflow built and attested
+# (docs/RELEASING.md, "What a release holds").
+
+pkgname=scarlett-tui-bin
+_pkgname=scarlett-tui
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Keyboard-first terminal UI for Focusrite Scarlett, Clarett and Vocaster USB audio interfaces (release binary)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/kinggs/scarlett-tui'
+license=('MIT')
+# What the binary links: glibc (2.35 or newer), libgcc_s and
+# libasound.so.2, and nothing else (scripts/release.sh "glibc").
+depends=('alsa-lib' 'glibc' 'libgcc')
+# The programs scarlett-tui runs when they are there; it works without them.
+optdepends=(
+  'pipewire: PipeWire graph tab, profile and volumes (pw-link, pw-dump), --snapshot (pw-metadata, pw-top)'
+  'alsa-utils: the alsactl store dump in --report'
+)
+provides=("$_pkgname=$pkgver")
+conflicts=("$_pkgname")
+# The binary is installed as released: already stripped by the build, and
+# left byte for byte the file whose SHA-256 and build attestation the
+# release publishes.
+options=('!strip' '!debug')
+source_x86_64=("$url/releases/download/v$pkgver/$_pkgname-x86_64-unknown-linux-gnu-v$pkgver.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/$_pkgname-aarch64-unknown-linux-gnu-v$pkgver.tar.gz")
+# PLACEHOLDERS. The v0.1.0 archives do not exist until the tag is pushed.
+# Replace with `updpkgsums` on the day, and check both against the
+# release's SHA256SUMS; never publish with SKIP.
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+  cd "$_pkgname-$CARCH-unknown-linux-gnu-v$pkgver"
+  install -Dm755 scarlett-tui "$pkgdir/usr/bin/scarlett-tui"
+  install -Dm644 LICENSE THIRD-PARTY-LICENSES.txt -t "$pkgdir/usr/share/licenses/$pkgname/"
+  install -Dm644 README.md CHANGELOG.md CREDITS.md -t "$pkgdir/usr/share/doc/$pkgname/"
+
+  # A plain desktop entry: the TUI in the desktop's default terminal. It is
+  # the entry `make install` writes where Omarchy is absent. The Omarchy
+  # variant (a floating window through omarchy-launch-or-focus) is not
+  # shipped: a system package must work on any desktop. The file has the
+  # same name as the one `make install` writes, so a per-user entry in
+  # ~/.local/share/applications takes its place for that user.
+  # The Omarchy bar panel is not packaged: `omarchy plugin add` installs it.
+  install -dm755 "$pkgdir/usr/share/applications"
+  printf '%s\n' \
+    '[Desktop Entry]' \
+    'Version=1.0' \
+    'Name=Scarlett TUI' \
+    'Comment=Focusrite Scarlett mixer, routing matrix, live meters, and PipeWire links' \
+    'Exec=scarlett-tui' \
+    'Terminal=true' \
+    'Type=Application' \
+    'Icon=audio-card' \
+    'Categories=AudioVideo;Audio;Mixer;' \
+    > "$pkgdir/usr/share/applications/Scarlett TUI.desktop"
+  chmod 644 "$pkgdir/usr/share/applications/Scarlett TUI.desktop"
+}
