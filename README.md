@@ -656,7 +656,9 @@ Uninstalling changes no setting on the interface.
     file such as `~/.config/pipewire/pipewire.conf.d/10-fixed-quantum.conf`
     holding
     `context.properties = { default.clock.min-quantum = 256 default.clock.max-quantum = 256 }`
-    (the two values the same), read when PipeWire next starts.
+    (the two values the same), read when PipeWire next starts. Every
+    stream then runs at that size. ⚠ Tried only as the runtime setting
+    (`pw-metadata -n settings 0 clock.max-quantum 256`), not as a file.
   - **Do not** change the application's block size while it is silent:
     Rack froze.
   - Work upstream in RtAudio, both open on 2 December 2026:
