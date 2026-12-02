@@ -1127,10 +1127,10 @@ mod tests {
     #[test]
     fn home_user_and_host_are_scrubbed_from_values_not_keys() {
         let words = vec![
-            ("/home/someone".to_string(), "~".to_string()),
+            ("/users/someone".to_string(), "~".to_string()),
             ("someone".to_string(), "<user>".to_string()),
         ];
-        let mut v = json!({"someone": "/home/someone/x and someone", "n": 1});
+        let mut v = json!({"someone": "/users/someone/x and someone", "n": 1});
         scrub(&mut v, &words);
         assert_eq!(v, json!({"someone": "~/x and <user>", "n": 1}));
     }
