@@ -575,8 +575,10 @@ Panel {
   readonly property string launchId: "io.github.kinggs.scarlett-tui"
 
   // "Ask agent": scripts/ask-agent.sh in this plugin's folder (the repository)
-  // starts the default coding agent with one fixed prompt and no permission
-  // flag (issue #40). The button is hidden while no default agent is set.
+  // starts the default coding agent with one fixed prompt, through Omarchy's
+  // own launcher and so with Omarchy's flags (Kenny's ruling, 2 December
+  // 2026; before that, with no permission flag, issue #40). The button is
+  // hidden while no default agent is set.
   readonly property string askAgentScript: decodeURIComponent(
     String(Qt.resolvedUrl("scripts/ask-agent.sh")).replace(/^file:\/\//, ""))
   property string defaultAgent: ""
@@ -861,7 +863,7 @@ Panel {
               foreground: root.fg
               fontFamily: root.fontFamily
               fontSize: Style.font.caption
-              tooltipText: "Ask " + root.defaultAgent + " to help set up or fix this interface (A). It asks before each change."
+              tooltipText: "Ask " + root.defaultAgent + " to help set up or fix this interface (A). Started as Omarchy starts it; its brief tells it to ask before each change."
               anchors.right: tuiBtn.left
               anchors.rightMargin: Style.space(6)
               anchors.verticalCenter: parent.verticalCenter

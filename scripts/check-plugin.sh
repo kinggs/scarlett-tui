@@ -129,9 +129,13 @@ summary = ", ".join(f"{name} {n} Text" for name, n in counts.items())
 print(f"plugin check ok ({summary} verified PlainText; motion, Color qualification & privilege checks clean)")
 PY
 
-# The panel's "Ask agent" launcher starts the agent with the person's own
-# permission settings (issue #40). Fail on any permission-bypass flag, on a
-# call to Omarchy's own agent launchers (they always add one), and on sudo.
+# The panel's "Ask agent" launcher starts the agent exactly as Omarchy does
+# (Kenny's ruling, 2 December 2026): through omarchy-agent-prompt, with the
+# fixed prompt and nothing else. Omarchy chooses the agent's flags; this
+# script adds none. Fail on any flag of its own, on starting an agent or a
+# terminal any other way, and on sudo.
+# History: until that ruling this guard enforced "no permission flag, and
+# never omarchy-agent or omarchy-agent-prompt" (issue #40).
 python3 - <<'PY'
 import re, subprocess, sys
 from pathlib import Path
@@ -140,10 +144,9 @@ path = "scripts/ask-agent.sh"
 src = Path(path).read_text(encoding="utf-8")
 code = "\n".join("" if l.lstrip().startswith("#") else l for l in src.splitlines())
 
-# Permission flags (Kenny's ruling, issue #40: no permission flag at all).
-# Omarchy's launcher's, plus the other approval and sandbox flags in the
-# installed agents' --help (codex 0.172, claude 2.1, agy 1.5, copilot 1.0;
-# read 1 December 2026, issue #56).
+# Approval and sandbox flags this script must never add itself: Omarchy's
+# launcher's, plus the others in the installed agents' --help (codex 0.172,
+# claude 2.1, agy 1.5, copilot 1.0; read 1 December 2026, issue #56).
 FLAGS = ["--dangerously-skip-permissions", "--allow-all", "--yolo", "--permission-mode",
          "--approve-for-me", "--auto", "--auto-approve", "--trust-all-tools",
          "--dangerously-allow-all", "--approval-mode", "--trust",
@@ -151,27 +154,29 @@ FLAGS = ["--dangerously-skip-permissions", "--allow-all", "--yolo", "--permissio
          "--allow-dangerously-skip-permissions", "--allow-all-tools", "--allow-all-paths",
          "--allow-all-urls", "--allow-tool", "--assisted-approval", "--trust-folder",
          "--force", "danger-full-access", "--ask-for-approval", "-a", "--sandbox", "-s",
-         "--mode", "--settings", "-c", "--config"]
-# Exceptions to FLAGS: empty; adding to it needs a ruling from Kenny. An
-# ask-first flag was considered for issue #56 and not shown to help without
-# widening what runs unasked (docs/AGENT-SANDBOXES.md).
-ALLOWED = []
-FLAGS = [f for f in FLAGS if f not in ALLOWED]
+         "--mode", "--settings", "-c", "--config", "--inline"]
+# Other ways to start an agent or a terminal: only Omarchy's prompt launcher may.
+OTHER = ["omarchy-agent", "omarchy-launch-tui", "xdg-terminal-exec", "uwsm-app",
+         "claude", "codex", "agy", "copilot", "opencode", "eval"]
 def bad(text):
     hits = [f for f in FLAGS if re.search(r"(?<![\w-])" + re.escape(f) + r"(?![\w-])", text)]
-    hits += re.findall(r"(?<![\w-])omarchy-agent(?:-prompt)?(?![\w-])", text)
+    hits += [w for w in OTHER if re.search(r"(?<![\w-])" + re.escape(w) + r"(?![\w-])", text)]
     hits += re.findall(r"(?<![\w-])(?:sudo|pkexec)(?![\w-])", text)
     return hits
 
 if bad(code):
     sys.exit(f"{path}: must not use {sorted(set(bad(code)))}")
+if "LAUNCHER=omarchy-agent-prompt" not in code:
+    sys.exit(f"{path}: must start the agent through omarchy-agent-prompt")
 
-# What it would really run, for each prompt row and the clipboard fallback.
-for agent in ("claude", "codex", "agy", "opencode", "copilot"):
-    out = subprocess.run(["bash", path, "--print", agent], capture_output=True, text=True, check=True).stdout
-    if bad(out) or "--agent-brief" not in out:
-        sys.exit(f"{path} --print {agent}: unexpected command:\n{out}")
-print("ask-agent check ok (no permission flag, no omarchy-agent, no sudo)")
+# What it would really run: Omarchy's launcher and the fixed prompt, nothing else.
+out = subprocess.run(["bash", path, "--print"], capture_output=True, text=True, check=True).stdout
+import shlex
+words = shlex.split(out)
+if (len(words) != 3 or words[:2] != ["run:", "omarchy-agent-prompt"]
+        or "scarlett-tui --agent-brief" not in words[2] or bad(words[2].replace("--agent-brief", ""))):
+    sys.exit(f"{path} --print: unexpected command:\n{out}")
+print("ask-agent check ok (Omarchy's launcher, the fixed prompt, no flag of its own, no sudo)")
 PY
 
 # The one-click installer (issue #52) downloads from one place only, over

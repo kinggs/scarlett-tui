@@ -185,18 +185,32 @@ Tell it to run `scarlett-tui --agent-brief` and follow it. The brief, in
 - fix a machine setup problem locally, and report only a `scarlett-tui` bug,
   showing you the draft and filing it only after you say yes.
 
-The brief is instructions, not enforcement. Your agent's own permission
-prompts are the first brake.
+The brief is instructions, not enforcement. Where your agent has permission
+prompts switched on, they are the first brake.
 
 On Omarchy, the bar panel's **Ask agent** button (or `A`) starts Omarchy's
-default agent in a terminal with that prompt. It starts the agent with your
-own permission settings, not Omarchy's unattended mode: the button adds no
-"do not stop to ask" flag, so the agent asks before it acts as you have set
-it to. The button is hidden while no default agent is set
-(`omarchy default agent <name>`). Claude Code, Codex and Antigravity get the
-prompt directly; any other agent opens with the prompt on the clipboard to
-paste. ⚠ Not yet started for real from the button for any agent; the commands
-are checked by a dry run only.
+default agent in a terminal with that prompt. **It starts the agent exactly
+as Omarchy's own agent key does**, through Omarchy's launcher
+(`omarchy-agent-prompt`):
+
+- **The agent runs in Omarchy's unattended mode.** For most agents that is
+  their "do not stop to ask" setting (`codex --approve-for-me`,
+  `claude --permission-mode auto`, and so on), so the agent may read your
+  interface, and act, without a permission prompt. The button adds no flag
+  of its own.
+- **The brief is what makes a change yours to approve.** It tells the agent
+  to ask in the conversation before each change and never to switch on 48V
+  or raise a level itself, whatever it is set to approve.
+- **Want a prompt before every command?** Start your agent yourself, as you
+  normally do, and give it the prompt above.
+- The button is hidden while no default agent is set
+  (`omarchy default agent <name>`). An agent that takes no starting prompt
+  opens with the prompt on the clipboard to paste.
+
+Why it is so: started plain, Codex's sandbox hid the sound devices and the
+session could not ask to leave it, so the agent could read nothing live
+([docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md)). Until 2 December 2026
+the button started the agent with no permission flag at all.
 
 Some agents' sandboxes hide the sound devices. Codex's does: there the
 agent must ask you to run its reads outside the sandbox, and it can ask
