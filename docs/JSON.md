@@ -1,6 +1,6 @@
 # JSON interface
 
-`scarlett-tui` speaks JSON in four modes. Each is plain Linux: ALSA control
+`scarlett-tui` speaks JSON in five modes. Each is plain Linux: ALSA control
 interface only, no Omarchy. Any bar, script or agent can read it.
 `scarlett-tui --json-doc` prints this file.
 
@@ -10,6 +10,7 @@ interface only, no Omarchy. Any bar, script or agent can read it.
 | `--json [--card N]` | One `state` document | 0: snapshot printed (also when the mixer is unavailable). 1: no Focusrite card found; prints a disconnected `state`. 3: a card found whose control device cannot be opened; the disconnected `state` names it and says why (`control_error`) |
 | `--meters [SECS] [--card N]` | One `meters_peak` document | 0: report printed (also when the device has no `Level Meter`; `channels` is then empty). 1: no card found (disconnected `meters_peak`), or a meter read failed (`error`). 2: `SECS` negative, not finite or over 3600. 3: as for `--json` |
 | `--daemon [--card N]` | JSON lines: `state`, `meters`, `clip`, `error` | 0 when stdin reaches EOF or stdout closes |
+| `--snapshot [--follow] [--card N]` | Three files in the snapshot folder ([`--snapshot`](#--snapshot-files-for-an-agent-in-a-sandbox)); stdout is text: the folder, then the findings | 0: written, also when no card is found (the files say so). 1: the folder could not be made or written. `--follow`: 0 when stopped by a signal or the end of a piped stdin |
 
 `--report [--card N] [--keep-name]` is not JSON: it prints one plain-text
 bug report (the version, the kernel, the card, the `--json` snapshot, an
@@ -54,7 +55,7 @@ them; read them from the latest `state`.
 
 Every `state`, connected or not, carries `version` (the binary's version,
 as `scarlett-tui --version` prints it) and `protocol`, an integer for this
-JSON interface. The current protocol is **2**.
+JSON interface. The current protocol is **3**.
 
 `protocol` goes up by one with every change a reader could notice: a field,
 message or stdin command added, removed or renamed, or a field's type or
@@ -73,6 +74,7 @@ the project is 0.x, and the changelog names it.
 |---|---|
 | 1 | Everything before the first release |
 | 2 | `control_open` in `--list --json`; `card`, `control_error` and `control_error_message` in the disconnected `state` and `meters_peak`; exit code 3 (issue #56) |
+| 3 | `--snapshot [--follow]` and `--snapshot-dir`: the `snapshot_state`, `snapshot_meters` and `snapshot_pipewire` files, with `findings` |
 
 ## `--list --json`: the cards
 
@@ -347,4 +349,157 @@ clip_any    boolean  required
 ```text
 type        string   required  Always "error"
 message     string   required  Human-readable reason
+```
+
+## `--snapshot`: files for an agent in a sandbox
+
+Some coding agents run in a sandbox that hides `/dev/snd` and blocks the
+PipeWire socket, but can read files under the home folder.
+`scarlett-tui --snapshot --follow`, run outside the sandbox (in the person's
+own terminal), reads the card and PipeWire every 2 seconds and writes what
+it read to the snapshot folder; the agent reads the files.
+`scarlett-tui --snapshot-dir` prints the folder without touching it or the
+device: `snapshot/` in the event log's folder, so
+`~/.local/state/scarlett-tui/snapshot/` (or
+`$XDG_STATE_HOME/scarlett-tui/snapshot/`).
+
+- `--snapshot` writes the files once and prints the folder, then the
+  findings as text: `findings: N` and one `- kind: sentence` line each, or
+  `findings: none`. An agent that can read the device gets the findings in
+  one command.
+- `--snapshot --follow` rewrites them every 2 seconds until SIGINT, SIGTERM
+  or SIGHUP, or, when its stdin is a pipe, until the pipe closes. It prints
+  the folder on stdout and one line for the person on stderr. The last files
+  stay when it stops.
+- **Fresh or stale.** Every file has `updated` (UTC, when it was written)
+  and `interval_secs` (2 when following, `null` for one shot). A file whose
+  `updated` is more than a few `interval_secs` old is stale: no follower is
+  running.
+- Each file is written to a temporary name and renamed, so a reader never
+  sees half a file. The folder is mode 0700, the files 0600.
+- Read-only: the control interface only, no control writes, and nothing
+  that changes PipeWire. A PipeWire tool that is missing, fails or times
+  out gives `"available": false` and its `error` for that part, never a
+  failed run.
+- **Privacy.** PipeWire node names carry the interface's USB serial number.
+  Every string in every file is scrubbed: the card's serial as sysfs gives
+  it, and any serial in a `usb-<vendor>_<model>_<serial>-NN` name by
+  pattern (both become `XXXX`), the home folder (`~`), the username
+  (`<user>`) and the hostname (`<host>`). The Gen 4 `Name` control is never
+  read. Application names such as `VCV Rack` stay: they are what the agent
+  needs.
+
+### `state.json`
+
+<!-- shape: snapshot_state -->
+```text
+type           string        required  Always "snapshot_state"
+version        string        required  As in `state`
+protocol       integer       required  As in `state`
+updated        string        required  When the file was written, UTC, e.g. "2026-12-02T10:00:00.000Z"
+interval_secs  integer|null  required  Seconds between rewrites while following; null for one shot
+exit_code      integer       required  What `--json` would have exited with: 0, 1 or 3
+state          object        required  The `--json` document, exactly: a connected `state` or a disconnected one
+```
+
+### `meters.json`
+
+<!-- shape: snapshot_meters -->
+```text
+type           string        required  Always "snapshot_meters"
+version        string        required
+protocol       integer       required
+updated        string        required  As in state.json
+interval_secs  integer|null  required  As in state.json
+exit_code      integer       required  What `--meters 1` would have exited with
+meters         object        required  The `--meters 1` document: a `meters_peak` over about one second, or an `error`
+```
+
+### `pipewire.json`
+
+Read `findings` first. Each finding states what was measured, in numbers
+and in one sentence; the sentence says "may" for a cause.
+
+| `kind` | When |
+|---|---|
+| `quantum_mismatch` | A running client in the graph the card is in asks for a smaller quantum (`pw-top`'s QUANT) than the driver runs at. The application may then wait on larger blocks than it expects and stay silent or unable to start playing; if it was also busy for under 2 µs a cycle ⚠, the sentence says so. A client that asks for more than the graph runs at is normal and is not reported. Changing the quantum is a PipeWire setting, so it is the person's to approve |
+| `driver_errors` | The driver of that graph shows errors in `pw-top`'s ERR column, which may be xruns. The count is since the node started, so read it twice: only a rising count is happening now |
+
+`nodes.rows` is the last sample of `pw-top -b -n 2`; `clock` is
+`pw-metadata -n settings`; `links` is `pw-link -l -I`, filtered to the
+card; `card_state` is from `pw-dump`. ⚠ The `pw-top` parser reads the
+column layout of PipeWire 1.6.9; a line it cannot read is skipped.
+
+<!-- shape: snapshot_pipewire -->
+```text
+type                       string        required  Always "snapshot_pipewire"
+version                    string        required
+protocol                   integer       required
+updated                    string        required  As in state.json
+interval_secs              integer|null  required  As in state.json
+card                       object        optional  The card read, as in `state`; absent when none is found
+card.index                 integer       optional
+card.alsa_id               string        optional
+card.name                  string        optional
+card.usb_id                string        optional
+card.generation            string        optional
+findings                   array         required  [] when there is nothing to say, or pw-top did not answer
+findings[]                 object        optional
+findings[].kind            string        optional  "quantum_mismatch" or "driver_errors"
+findings[].sentence        string        optional  What was measured, in plain words
+findings[].driver_id       integer       optional  The graph driver's node id
+findings[].driver_name     string        optional
+findings[].driver_quantum  integer       optional  The quantum the graph runs at, in frames
+findings[].node_id         integer       optional  The client the finding is about; absent for driver_errors
+findings[].node_name       string        optional
+findings[].node_quantum    integer       optional  The quantum the client asks for; 0 when it asks for none
+findings[].node_busy_us    number        optional  The client's busy time per cycle, in µs
+findings[].other_nodes     string[]      optional  quantum_mismatch only: other clients asking for the same quantum, as "name (node N)", such as the application's MIDI ports; absent when there are none
+findings[].errors          integer       optional  driver_errors only: the ERR count
+clock                      object        required  pw-metadata -n settings
+clock.available            boolean       required
+clock.error                string        optional  Why it is not available
+clock.rate                 integer|null  optional
+clock.quantum              integer|null  optional  The default quantum, not necessarily the one running (see nodes)
+clock.min_quantum          integer|null  optional
+clock.max_quantum          integer|null  optional
+clock.force_quantum        integer|null  optional  0 when not forced
+clock.force_rate           integer|null  optional  0 when not forced
+clock.allowed_rates        string|null   optional  As PipeWire prints it, e.g. "[ 48000 ]"
+nodes                      object        required  pw-top -b -n 2, last sample
+nodes.available            boolean       required
+nodes.error                string        optional
+nodes.rows                 array         required
+nodes.rows[]               object        optional
+nodes.rows[].state         string        optional  "running", "idle", "suspended", "creating", "error", or pw-top's letter
+nodes.rows[].id            integer       optional  Node id
+nodes.rows[].quantum       integer       optional  QUANT: the driver's live quantum, or the quantum a client asks for
+nodes.rows[].rate          integer       optional
+nodes.rows[].wait_us       number|null   optional  null where pw-top prints ---
+nodes.rows[].busy_us       number|null   optional
+nodes.rows[].errors        integer       optional  ERR
+nodes.rows[].format        string        optional  e.g. "S32LE 6 48000"; "" when pw-top shows none
+nodes.rows[].name          string        optional  Node name, serial blanked
+nodes.rows[].driver_id     integer|null  optional  The driver it follows; null for a driver or a node in no graph
+links                      object        required  pw-link -l -I, the links touching the card
+links.available            boolean       required
+links.error                string        optional
+links.items                array         required
+links.items[]              object        optional
+links.items[].id           integer       optional  Link id
+links.items[].output_port  string        optional
+links.items[].input_port   string        optional
+card_state                 object        required  pw-dump: the card's profile and software volumes
+card_state.available       boolean       required  false when pw-dump failed or the card's device was not found in it
+card_state.profile         string|null   required  e.g. "Pro Audio"
+card_state.sinks           array         required
+card_state.sinks[]         object        optional
+card_state.sinks[].name    string        optional  e.g. "pro-output-0"
+card_state.sinks[].volume_percent  number  optional  As wpctl shows it; 100 is unity
+card_state.sinks[].muted   boolean       optional
+card_state.streams         array         required  Streams playing to or recording from the card
+card_state.streams[]       object        optional
+card_state.streams[].link_id  integer    optional  The links.items[].id it travels on
+card_state.streams[].volume_percent  number  optional
+card_state.streams[].muted  boolean      optional
 ```

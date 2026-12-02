@@ -85,7 +85,9 @@ pub fn list_links_for_card(card: Option<&CardEntry>) -> Result<Vec<PwLink>, Stri
     Ok(parse_pw_links_for_card(&text, card))
 }
 
-fn port_matches_focusrite(port: &str, card: Option<&CardEntry>) -> bool {
+/// A PipeWire port or node name belongs to a Focusrite interface, and to
+/// `card` when one is given (by its model tokens, e.g. "4i4").
+pub(crate) fn port_matches_focusrite(port: &str, card: Option<&CardEntry>) -> bool {
     let lower = port.to_ascii_lowercase();
     let generic_focusrite = lower.contains("focusrite")
         || lower.contains("scarlett")

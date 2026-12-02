@@ -10,6 +10,20 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [0.1.0] - 2026-12-03
 
 ### Added
+- `scarlett-tui --snapshot [--follow]`: live readings in files for a
+  coding agent whose sandbox cannot open `/dev/snd` or reach PipeWire
+  (seen on 2 December 2026 with Codex, which could read only files).
+  Run outside the sandbox, it writes `state.json` (`--json`),
+  `meters.json` (one second of `--meters`) and `pipewire.json` (links,
+  profile and volumes, the graph clock, `pw-top` rows and `findings`) to
+  `~/.local/state/scarlett-tui/snapshot/`, every 2 seconds with
+  `--follow`. Each file says when it was written. Read-only; USB serial
+  numbers, the home folder, username and hostname are blanked. The
+  one-shot form also prints the findings, such as a `quantum_mismatch`: an
+  application asking for a smaller quantum than the graph runs at.
+  `--snapshot-dir` prints the folder. JSON protocol 3. `--agent-brief`
+  tells an agent to read the snapshot when it cannot read live, and what
+  to ask the person when there is none.
 - The TUI's source is split by tab under `src/ui/`, each tab's tests
   beside its code; no behaviour change (issue #60).
 - What making `stable` the default branch changes on GitHub, and the steps

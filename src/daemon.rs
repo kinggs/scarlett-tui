@@ -20,7 +20,7 @@ const PW_REFRESH_INTERVAL: Duration = Duration::from_secs(3);
 /// a field or command added, removed, renamed, or changed in type or meaning
 /// (docs/JSON.md "Version and protocol"). The panel's `Service.qml` names
 /// the lowest it needs in `requiredProtocol`.
-pub(crate) const JSON_PROTOCOL: u32 = 2;
+pub(crate) const JSON_PROTOCOL: u32 = 3;
 
 /// Exit code of `--json`, `--meters` and `--report` when a Focusrite card is
 /// found in `/proc/asound` but its control device cannot be opened.
@@ -969,17 +969,25 @@ fn meters_report<'a>(
 /// found but cannot be opened, 0 otherwise (also when the device has no
 /// `Level Meter` control: `channels` is then empty).
 pub fn run_meters(card_override: Option<u32>, secs: f64) -> i32 {
+    let (code, doc) = meters_document(card_override, secs);
+    let _ = emit_json(&doc);
+    code
+}
+
+/// The `--meters` document and its exit code, as `--meters` prints it and
+/// `--snapshot` writes it: a `meters_peak`, or an `error` when a read fails.
+pub fn meters_document(card_override: Option<u32>, secs: f64) -> (i32, serde_json::Value) {
+    let to_value = |r: MetersReport| serde_json::to_value(r).unwrap_or_default();
     let mut peaks = MeterPeaks::default();
     let (alsa, model) = match open_model(card_override) {
         Ok(opened) => opened,
         Err(unopened) => {
-            let _ = emit_json(&meters_report(None, unopened.as_deref(), &peaks, 0.0));
-            return if unopened.is_some() { EXIT_UNOPENED } else { 1 };
+            let doc = to_value(meters_report(None, unopened.as_deref(), &peaks, 0.0));
+            return (if unopened.is_some() { EXIT_UNOPENED } else { 1 }, doc);
         }
     };
     let Some(meter) = model.meter_numid.and_then(|id| model.controls.get(&id)) else {
-        let _ = emit_json(&meters_report(Some(&model), None, &peaks, 0.0));
-        return 0;
+        return (0, to_value(meters_report(Some(&model), None, &peaks, 0.0)));
     };
     let length = Duration::from_secs_f64(secs);
     let start = Instant::now();
@@ -987,8 +995,13 @@ pub fn run_meters(card_override: Option<u32>, secs: f64) -> i32 {
         match alsa.read_values(meter.numid, meter.kind, meter.count) {
             Ok(raw) => peaks.push(&raw, &model),
             Err(e) => {
-                let _ = emit_error(&format!("Level Meter read failed: {e}"));
-                return 1;
+                let message = format!("Level Meter read failed: {e}");
+                let doc = serde_json::to_value(ErrorPayload {
+                    msg_type: "error",
+                    message: &message,
+                })
+                .unwrap_or_default();
+                return (1, doc);
             }
         }
         let read_at = start.elapsed();
@@ -998,8 +1011,10 @@ pub fn run_meters(card_override: Option<u32>, secs: f64) -> i32 {
         }
         thread::sleep(next.saturating_sub(start.elapsed()));
     };
-    let _ = emit_json(&meters_report(Some(&model), None, &peaks, seconds));
-    0
+    (
+        0,
+        to_value(meters_report(Some(&model), None, &peaks, seconds)),
+    )
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1677,6 +1692,116 @@ mod tests {
             })
             .unwrap()],
         );
+        snapshot_files_match_their_shapes(&model, &peaks, &unopened);
+    }
+
+    /// The `--snapshot` files: each wrapper against its own list, and the
+    /// document it wraps against the list of that document.
+    fn snapshot_files_match_their_shapes(
+        model: &ScarlettModel,
+        peaks: &MeterPeaks,
+        unopened: &Unopened,
+    ) {
+        use crate::pipewire::{PwCardState, PwLink, PwSink, PwVolume};
+        use crate::snapshot::{self, PwRead, Stamp};
+        let stamps = [
+            Stamp {
+                updated: "2026-12-02T10:00:00.000Z".into(),
+                interval_secs: None,
+            },
+            Stamp {
+                updated: "2026-12-02T10:00:02.000Z".into(),
+                interval_secs: Some(2),
+            },
+        ];
+        /// The wrapper with `{}` under `key`, and what was there.
+        fn split(mut doc: Value, key: &str) -> (Value, Value) {
+            let inner = doc[key].take();
+            doc[key] = serde_json::json!({});
+            (doc, inner)
+        }
+        let states = [
+            (0, snapshot_json(model)),
+            (EXIT_UNOPENED, disconnected_json(0, Some(unopened))),
+            (1, disconnected_json(0, None)),
+        ];
+        let (mut outer, mut connected, mut disconnected) = (vec![], vec![], vec![]);
+        for s in &stamps {
+            for (code, state) in &states {
+                let (o, i) = split(snapshot::state_doc(s, *code, state.clone()), "state");
+                outer.push(o);
+                if *code == 0 {
+                    &mut connected
+                } else {
+                    &mut disconnected
+                }
+                .push(i);
+            }
+        }
+        assert_documented("snapshot_state", &outer);
+        assert_documented("state", &connected);
+        assert_documented("state-disconnected", &disconnected);
+
+        let meters = serde_json::to_value(meters_report(Some(model), None, peaks, 1.0)).unwrap();
+        let (o, i) = split(snapshot::meters_doc(&stamps[1], 0, meters), "meters");
+        assert_documented("snapshot_meters", &[o]);
+        assert_documented("meters_peak", &[i]);
+
+        let volume = |linear| PwVolume {
+            linear,
+            muted: false,
+        };
+        let full = PwRead {
+            links: Ok(vec![PwLink {
+                id: 7,
+                output_port: "VCV Rack:out_1".into(),
+                input_port:
+                    "alsa_output.usb-Focusrite_Scarlett_4i4_USB_XXXX-00.pro-output-0:playback_AUX0"
+                        .into(),
+                is_scarlett: true,
+            }]),
+            card_state: Some(PwCardState {
+                profile: Some("Pro Audio".into()),
+                sinks: vec![PwSink {
+                    name: "pro-output-0".into(),
+                    volume: volume(1.0),
+                }],
+                stream_volumes: [(7, volume(0.5))].into_iter().collect(),
+            }),
+            metadata: Ok(include_str!("../tests/fixtures/pw-metadata/settings.txt").into()),
+            top: Ok(include_str!("../tests/fixtures/pw-top/4i4-rack-quantum.txt").into()),
+        };
+        let down = PwRead {
+            links: Err("pw-link is not installed".into()),
+            card_state: None,
+            metadata: Err("pw-metadata is not installed".into()),
+            top: Err("pw-top is not installed".into()),
+        };
+        let mut docs = Vec::new();
+        for s in &stamps {
+            docs.push(snapshot::pipewire_doc(s, Some(&model.card), &full));
+            docs.push(snapshot::pipewire_doc(s, None, &down));
+        }
+        let mut idle = full.top.clone().unwrap();
+        idle = idle.replace("15.6us   3.4us", "15.6us   0.4us");
+        let idle = PwRead {
+            top: Ok(idle.replace("R   97    256", "R   97   1024")),
+            ..down
+        };
+        docs.push(snapshot::pipewire_doc(&stamps[0], Some(&model.card), &idle));
+        let kinds: BTreeSet<String> = docs
+            .iter()
+            .flat_map(|d| d["findings"].as_array().unwrap().clone())
+            .map(|f| f["kind"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            kinds,
+            [snapshot::DRIVER_ERRORS, snapshot::QUANTUM_MISMATCH]
+                .map(String::from)
+                .into(),
+            "every kind is in a sample"
+        );
+        assert_documented("snapshot_pipewire", &docs);
     }
 
     /// The demo card, found but not opened for `kind`.
