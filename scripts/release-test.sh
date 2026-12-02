@@ -69,16 +69,24 @@ empty_unreleased() {
   mv "$scratch/c" "$scratch/root/CHANGELOG.md"
 }
 
+# A check on what a command printed reads it into a variable first, never
+# `cmd | grep -q`: grep -q exits at its first match, and under pipefail the
+# writer then fails with "Broken pipe" whenever it had not finished writing.
+# That failed CI three times in two days, each time passing on a re-run.
 echo "release-test: the unplanted copy passes"
 fresh
 pass "the version" run version
 pass "the tag v$v" run tag "v$v"
 pass "the tag v$v-rc.1" run tag "v$v-rc.1"
-run tag "v$v-rc.1" | grep -qx 'prerelease=true' || { echo "release-test: v$v-rc.1 is not a pre-release"; exit 1; }
-run tag "v$v" | grep -qx 'prerelease=false' || { echo "release-test: v$v is a pre-release"; exit 1; }
-run tag "v$v-rc.1" | grep -qx "section=$v" || { echo "release-test: v$v-rc.1 does not take its notes from [$v]"; exit 1; }
+out=$(run tag "v$v-rc.1")
+grep -qx 'prerelease=true' <<<"$out" || { echo "release-test: v$v-rc.1 is not a pre-release"; exit 1; }
+out=$(run tag "v$v")
+grep -qx 'prerelease=false' <<<"$out" || { echo "release-test: v$v is a pre-release"; exit 1; }
+out=$(run tag "v$v-rc.1")
+grep -qx "section=$v" <<<"$out" || { echo "release-test: v$v-rc.1 does not take its notes from [$v]"; exit 1; }
 pass "a dry run" run dry-run
-run dry-run | grep -qx 'section=Unreleased' || { echo "release-test: a dry run does not take Unreleased"; exit 1; }
+out=$(run dry-run)
+grep -qx 'section=Unreleased' <<<"$out" || { echo "release-test: a dry run does not take Unreleased"; exit 1; }
 pass "the notes of [$v]" run notes "$v" "$scratch/notes.md"
 grep -qx -- "- A planted released line." "$scratch/notes.md" || { echo "release-test: the notes miss the section's line"; exit 1; }
 if grep -q 'planted unreleased' "$scratch/notes.md"; then echo "release-test: the notes of [$v] hold Unreleased's line"; exit 1; fi
@@ -121,7 +129,8 @@ refused "a section whose name only starts with the version" "no section \"## [$v
 fresh
 empty_unreleased
 pass "a dry run just after the fold" run dry-run
-run dry-run | grep -qx "section=$v" || { echo "release-test: a dry run after the fold does not take [$v]"; exit 1; }
+out=$(run dry-run)
+grep -qx "section=$v" <<<"$out" || { echo "release-test: a dry run after the fold does not take [$v]"; exit 1; }
 printf '%s\n' "# Changelog" "" "## [Unreleased]" "" >"$scratch/root/CHANGELOG.md"
 refused "a dry run with nothing to say" "nothing for a dry run" run dry-run
 
@@ -147,7 +156,8 @@ g checkout -q main
 pass "a tag on main" run on-main "v$v" main
 refused "a tag off main" "is not on main" run on-main side-tag main
 pass "stable fast-forwards" run stable "v$v" stable
-run stable "v$v" stable | grep -q '^fast-forward:' || { echo "release-test: stable does not say fast-forward"; exit 1; }
+out=$(run stable "v$v" stable)
+grep -q '^fast-forward:' <<<"$out" || { echo "release-test: stable does not say fast-forward"; exit 1; }
 pass "stable is created" run stable "v$v" -
 pass "stable already at the tag" run stable "v$v" "v$v"
 refused "stable cannot fast-forward" "cannot fast-forward" run stable "v$v" diverged
