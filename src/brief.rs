@@ -385,6 +385,44 @@ mod tests {
         );
     }
 
+    /// The snapshot advice names the real folder, files, fields and finding
+    /// kind, and the plain instruction for the person.
+    #[test]
+    fn snapshot_advice_names_real_files_and_fields() {
+        use crate::snapshot;
+        let flat = STATIC.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(flat.contains(&format!(
+            "`~/.local/state/scarlett-tui/{}/`",
+            snapshot::SNAPSHOT_DIR
+        )));
+        assert!(flat.contains(
+            "\"Please run `scarlett-tui --snapshot --follow` in a terminal and leave it open"
+        ));
+        for span in [
+            "`state.json`",
+            "`pipewire.json`",
+            "`meters.json`",
+            "`updated`",
+            "`interval_secs`",
+            "`findings`",
+            &format!("`{}`", snapshot::QUANTUM_MISMATCH),
+        ] {
+            assert!(flat.contains(span), "the brief names {span}");
+        }
+        for (file, kind) in [
+            ("state.json", "snapshot_state"),
+            ("meters.json", "snapshot_meters"),
+            ("pipewire.json", "snapshot_pipewire"),
+        ] {
+            assert!(JSON_DOC.contains(&format!("### `{file}`")), "{file}");
+            assert!(JSON_DOC.contains(&format!("<!-- shape: {kind} -->")));
+        }
+        for field in ["updated ", "interval_secs ", "findings[].kind "] {
+            assert!(JSON_DOC.contains(field), "docs/JSON.md lists {field:?}");
+        }
+        assert!(JSON_DOC.contains(&format!("| `{}` |", snapshot::QUANTUM_MISMATCH)));
+    }
+
     #[test]
     fn wrapping_keeps_every_word_and_the_indent() {
         let long = "word ".repeat(40);

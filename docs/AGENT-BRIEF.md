@@ -38,6 +38,7 @@ Every command here is read-only.
 | `scarlett-tui --json --card N` | Every control: inputs, 48V, outputs, routing, the mix matrix, sync, firmware |
 | `scarlett-tui --json-doc` | What each `--json` field means |
 | `scarlett-tui --meters 5 --card N` | Each meter's peak over 5 seconds, with clip flags. Ask the person to play or speak first. `--meters [SECS]`; without SECS it reads once |
+| `scarlett-tui --snapshot --card N` | Findings about PipeWire and the card, such as a quantum mismatch; also writes the snapshot files (below) |
 | `scarlett-tui --report --card N` | A bug report: version, kernel, card, `--json`, an `alsactl store` dump, the last 200 log lines |
 | `~/.local/state/scarlett-tui/scarlett-tui.log` | Event log of the TUI and the panel's daemon: what happened before the person asked |
 | `pw-link -l` | PipeWire links: the software routing |
@@ -48,10 +49,29 @@ Every command here is read-only.
 hide: `--list --json` then shows the card with `control_open: false` and
 `--json` exits 3 with `control_error`. Read the first `--json` whole, not
 through a filter that hides its exit code. Never conclude from this that no
-interface is connected: ask to run the read outside your sandbox if your
-runner allows it, otherwise say so plainly and give the person the keys.
-PipeWire commands need the session's socket; with `pipewire_available:
-false`, run them again outside your sandbox before concluding anything.
+interface is connected. PipeWire commands need the session's socket; with
+`pipewire_available: false` or a permission error, you cannot see PipeWire
+either.
+
+When you cannot read live: if your runner lets you ask to run a command
+outside the sandbox, ask; otherwise use the snapshot.
+`scarlett-tui --snapshot-dir` prints its folder without touching the device,
+usually `~/.local/state/scarlett-tui/snapshot/`. It holds `state.json` (the
+`--json` document under `state`), `pipewire.json` and `meters.json`. Compare
+`updated` (UTC) with now: within a few `interval_secs` it is fresh, so use
+it for every read and read it again after the person changes something. If
+there is no fresh snapshot, say this to the person once, before anything
+else: "Please run `scarlett-tui --snapshot --follow` in a terminal and
+leave it open, so I can see the live readings." Then carry on with the
+person pressing keys (section 4).
+
+Read `findings` first: `scarlett-tui --snapshot` prints them, and
+`pipewire.json` has them. A `quantum_mismatch` means an application asks
+PipeWire for a smaller block (quantum) than the graph runs at, which may
+leave it silent or late. The fix is a PipeWire setting, so it is the
+person's to approve: state the one command and its undo (section 1), such
+as `pw-metadata -n settings 0 clock.force-quantum 256`, undone with
+`pw-metadata -n settings 0 clock.force-quantum 0`.
 
 Make an approved change with `amixer -c N cset numid=NUMID VALUE`, both
 from the latest `--json`, as numids change between models, firmware and

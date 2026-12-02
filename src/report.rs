@@ -159,7 +159,11 @@ fn replace_value(line: &str, old: &str, new: &str) -> String {
 
 /// Run `program args` with stdout and stderr captured, killed after
 /// `timeout`. The same pattern `pipewire.rs` uses for `pw-link`.
-fn run_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<String, String> {
+pub(crate) fn run_bounded(
+    program: &str,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<String, String> {
     let mut child = Command::new(program)
         .args(args)
         .stdin(Stdio::null())

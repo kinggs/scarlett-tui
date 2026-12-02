@@ -10,6 +10,7 @@ mod pipewire;
 mod report;
 #[cfg(test)]
 mod screenshot_svg;
+mod snapshot;
 mod ui;
 
 use std::env;
@@ -32,6 +33,11 @@ fn print_help() {
              Print a plain-text bug report (version, kernel, card, --json, an\n    \
              alsactl dump, recent log lines) and exit. The device name is\n    \
              blanked unless --keep-name. Save it: --report > scarlett-report.txt\n  \
+           scarlett-tui --snapshot [--follow] [--card N]\n    \
+             Write --json, a 1 s --meters and PipeWire's state (links, clock,\n    \
+             pw-top, findings) to files a sandboxed agent can read, print the\n    \
+             folder and exit; --follow rewrites them every 2 s until stopped\n  \
+           scarlett-tui --snapshot-dir       Print the snapshot folder; touches nothing\n  \
            scarlett-tui --agent-brief        Print a brief for a coding agent helping with the interface\n  \
            scarlett-tui --json-doc           Print what every JSON field means (docs/JSON.md)\n  \
            scarlett-tui --version            Print the version (scarlett-tui X.Y.Z) and exit\n  \
@@ -39,7 +45,8 @@ fn print_help() {
          EVENT LOG:\n  \
            ~/.local/state/scarlett-tui/scarlett-tui.log (or $XDG_STATE_HOME/scarlett-tui/),\n  \
            on by default, about 256 KB with one rotated copy. Events only, no meter data.\n  \
-           SCARLETT_TUI_LOG=off turns it off; SCARLETT_TUI_LOG=debug adds every write.\n\n\
+           SCARLETT_TUI_LOG=off turns it off; SCARLETT_TUI_LOG=debug adds every write.\n  \
+           --snapshot writes to snapshot/ in the same folder.\n\n\
          JSON fields, daemon commands and exit codes: scarlett-tui --json-doc"
     );
 }
@@ -80,6 +87,9 @@ enum Mode {
     Daemon,
     Meters(f64),
     Report,
+    /// `--snapshot`, once or (`true`) following.
+    Snapshot(bool),
+    SnapshotDir,
 }
 
 #[derive(Debug, PartialEq)]
@@ -103,7 +113,7 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
         ascii: false,
         keep_name: false,
     };
-    let (mut list, mut json) = (false, false);
+    let (mut list, mut json, mut follow) = (false, false, false);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -122,6 +132,17 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
             "--json-doc" => {
                 cli.mode = Mode::JsonDoc;
                 return Ok(cli);
+            }
+            "--snapshot-dir" => {
+                cli.mode = Mode::SnapshotDir;
+                return Ok(cli);
+            }
+            "--snapshot" => cli.mode = Mode::Snapshot(follow),
+            "--follow" => {
+                follow = true;
+                if let Mode::Snapshot(_) = cli.mode {
+                    cli.mode = Mode::Snapshot(true);
+                }
             }
             "--json" => {
                 json = true;
@@ -157,6 +178,9 @@ fn parse_args(args: &[String]) -> Result<Cli, String> {
     if list && json {
         cli.mode = Mode::ListJson;
     }
+    if follow && cli.mode != Mode::Snapshot(true) {
+        return Err("--follow only applies to --snapshot".into());
+    }
     if cli.keep_name && cli.mode != Mode::Report {
         return Err("--keep-name only applies to --report".into());
     }
@@ -175,7 +199,7 @@ fn main() {
     let card_override = cli.card;
     log::init(match cli.mode {
         Mode::Tui => log::Process::Tui,
-        Mode::Daemon => log::Process::Daemon,
+        Mode::Daemon | Mode::Snapshot(true) => log::Process::Daemon,
         _ => log::Process::OneShot,
     });
 
@@ -199,6 +223,9 @@ fn main() {
         Mode::Daemon => process::exit(daemon::run_daemon(card_override)),
         Mode::Meters(secs) => process::exit(daemon::run_meters(card_override, secs)),
         Mode::Report => process::exit(report::run_report(card_override, cli.keep_name)),
+        Mode::Snapshot(false) => process::exit(snapshot::run_once(card_override)),
+        Mode::Snapshot(true) => process::exit(snapshot::run_follow(card_override)),
+        Mode::SnapshotDir => process::exit(snapshot::run_print_dir()),
         _ => {
             let opts = ui::RenderOpts::from_env(
                 cli.no_color,
@@ -317,6 +344,9 @@ mod tests {
             "--card",
             "--report",
             "--keep-name",
+            "--snapshot",
+            "--follow",
+            "--snapshot-dir",
         ] {
             assert!(
                 flags.iter().any(|f| f == needed),
@@ -397,6 +427,24 @@ mod tests {
         ] {
             assert!(root.join(file).is_file(), "the brief names {file}");
         }
+    }
+
+    #[test]
+    fn snapshot_follow_in_either_order() {
+        assert_eq!(mode(&["--snapshot"]), Ok(Mode::Snapshot(false)));
+        assert_eq!(mode(&["--snapshot", "--follow"]), Ok(Mode::Snapshot(true)));
+        assert_eq!(mode(&["--follow", "--snapshot"]), Ok(Mode::Snapshot(true)));
+        let args: Vec<String> = ["--snapshot", "--follow", "--card", "3"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(parse_args(&args).unwrap().card, Some(3));
+        assert!(mode(&["--follow"]).is_err(), "only with --snapshot");
+        assert!(mode(&["--json", "--follow"]).is_err());
+        assert_eq!(mode(&["--snapshot-dir"]), Ok(Mode::SnapshotDir));
+        assert_eq!(
+            mode(&["--card", "1", "--snapshot-dir"]),
+            Ok(Mode::SnapshotDir)
+        );
     }
 
     #[test]
