@@ -62,10 +62,10 @@ event-driven `--daemon` JSON-lines interface.
 | `Service.qml` | Omarchy `service` entry point, loaded once for the whole shell: owns the one `scarlett-tui --daemon` process, all device state, the version handshake (`requiredProtocol`), the commands, the count of open panels (meters stream while one is open), and the daemon's states (starting, running, restarting with backoff, not installed, stopped after repeated failures) |
 | `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons`: a view of `Service.qml`, read through `bar.shell.serviceFor(...)`, one per monitor |
 | `scripts/reload-panel.sh` | Used by `make reload` and `make install-plugin`: rescans the shell's plugins when only the binary changed, restarts the shell when the QML, manifest or plugin link did |
-| `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent (`omarchy-default-agent`) in a terminal with a fixed prompt and no permission flag; `--agent` for the panel's probe, `--print [AGENT]` for a dry run |
+| `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent through Omarchy's own launcher (`omarchy-agent-prompt`) with a fixed prompt, so with Omarchy's flags and none of its own; `--agent` for the panel's probe, `--print` for a dry run |
 | `scripts/install-binary.sh` | The panel's **Install TUI** / **Update TUI** (issue #52), also run by hand: downloads release `v<manifest version>` for `uname -m` from this repository's GitHub releases, checks its SHA-256 against `SHA256SUMS` (and its build attestation when `gh` is logged in), extracts only the binary, checks `--version`, and renames it into `~/.local/bin` in one step. `--print`, `--version`, `--tag` / `SCARLETT_TUI_RELEASE_TAG`, `--bin-dir` / `SCARLETT_TUI_BIN_DIR`, `--force`; exit codes in its header. What it trusts: docs/RELEASING.md "What the one-click install checks" |
 | `scripts/install-binary-test.sh` | `make check-install`: every refusal of `install-binary.sh` (bad hash, unknown machine, cut-off download, missing tools, a newer binary in the way, a link in the archive), with stand-in `curl` and `uname`; no network |
-| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (no permission flag, no `omarchy-agent`, also in its `--print` output), `install-binary.sh` (HTTPS from this repository's releases only, one `curl` with `--proto =https`, no `sudo`, `eval` or piping into a shell; the service's fixed command), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), `shellcheck` when installed, and `omarchy plugin validate` |
+| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (starts the agent only through `omarchy-agent-prompt`, with the fixed prompt and no flag of its own, also in its `--print` output), `install-binary.sh` (HTTPS from this repository's releases only, one `curl` with `--proto =https`, no `sudo`, `eval` or piping into a shell; the service's fixed command), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), `shellcheck` when installed, and `omarchy plugin validate` |
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
@@ -111,15 +111,25 @@ event-driven `--daemon` JSON-lines interface.
   - Never use bare `duration: <ms>` in QML animations; wrap every duration in
     `Style.duration(<ms>)` (enforced by `scripts/check-plugin.sh`).
   - Never call `sudo` or `pkexec` from the plugin or binary.
-  - `scripts/ask-agent.sh` starts the agent with the person's own permission
-    settings: no permission flag, and never `omarchy-agent` or
-    `omarchy-agent-prompt`, which always add one (Kenny's ruling, issue #40;
-    enforced by `scripts/check-plugin.sh`). The prompt stays a fixed string;
-    nothing read from the device goes into it.
-    An ask-first flag was considered for issue #56 and was not shown to help
-    without widening what runs unasked
-    ([docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md)); adding one would
-    need a new ruling from Kenny.
+  - `scripts/ask-agent.sh` starts the agent exactly as Omarchy does: only
+    through `omarchy-agent-prompt`, with no flag of its own (Kenny's ruling,
+    2 December 2026; enforced by `scripts/check-plugin.sh`). The prompt
+    stays a fixed string; nothing read from the device goes into it.
+    - **What that means: the agent may act without a permission prompt.**
+      Omarchy starts most agents in their "do not stop to ask" mode. The
+      brief's section 1 is then the only thing that makes a change the
+      person's to approve, so never weaken it, and say plainly in the
+      README and the button's tooltip how the agent is started.
+    - **Omarchy decides the flags**, in `/usr/share/omarchy/bin/omarchy-agent`,
+      and can change them without a release of this project. Where to
+      look, what they were, and how to take the choice back:
+      [docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#omarchy-decides-the-flags-where-to-look-and-how-to-change-course).
+    - History: until then the rule was the opposite: no permission flag,
+      and never `omarchy-agent` or `omarchy-agent-prompt` (Kenny's ruling,
+      issue #40), and an ask-first flag "was not shown to help" (issue
+      #56). A real session on 2 December 2026 showed the cost: Codex,
+      started plain in a folder it did not trust, could read nothing live
+      and could not ask ([docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md)).
   - `scripts/install-binary.sh` downloads only on the panel's **Install
     TUI** / **Update TUI** click, never at load (Kenny's ruling, issue #52);
     only over HTTPS from `https://github.com/kinggs/scarlett-tui/releases/download/`;

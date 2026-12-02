@@ -1,24 +1,40 @@
 #!/usr/bin/env bash
 # Start the person's default coding agent in a terminal, with one fixed prompt
 # telling it to run `scarlett-tui --agent-brief`. Used only by the Omarchy bar
-# panel's "Ask agent" button; it needs Omarchy for the default agent, the
-# terminal launcher and the notification.
+# panel's "Ask agent" button; it needs Omarchy.
 #
-# The agent starts with no permission flag of any kind, so it asks before it
-# acts under the person's own settings (issue #40, Kenny's ruling). That is
-# why this does not use Omarchy's own agent launchers: they always add an
-# unattended "do not stop to ask" flag. scripts/check-plugin.sh fails if a
-# permission flag or a call to those launchers appears here. An ask-first
-# flag was considered for issue #56 and not added; it would need a new
-# ruling from Kenny (docs/AGENT-SANDBOXES.md).
+# It starts the agent exactly as Omarchy does (Kenny's ruling, 2 December
+# 2026): through Omarchy's own launcher, `omarchy-agent-prompt`, the one
+# behind the agent key and menu. So the agent runs with the flags Omarchy
+# gives it, in the folder Omarchy starts it in, with the account Omarchy has
+# selected. For most agents that flag is the agent's "do not stop to ask"
+# mode (`codex --approve-for-me`, `claude --permission-mode auto`, ...): THE
+# AGENT MAY ACT WITHOUT A PERMISSION PROMPT. What keeps a change the
+# person's to approve is the brief (`scarlett-tui --agent-brief`, section 1),
+# which the agent is told to follow whatever it is set to approve.
+#
+# This script adds no flag of its own, and scripts/check-plugin.sh fails if
+# one appears here, or if an agent is started any other way.
+#
+# Omarchy therefore decides the flags, and an Omarchy update can change
+# them with no release of this project. They live in
+# /usr/share/omarchy/bin/omarchy-agent (upstream: bin/omarchy-agent in
+# omacom/omarchy). docs/AGENT-SANDBOXES.md, "Omarchy decides the flags",
+# records what they were and how to take the choice back.
+#
+# History: until 2 December 2026 this started the agent itself, with no
+# permission flag at all (Kenny's ruling, issue #40), so that it asked before
+# it acted under the person's own settings. A real session that day showed
+# the cost: Codex, started plain in ~/Work (a folder it did not trust), ran
+# in a sandbox that hides /dev/snd and was not allowed to ask to leave it, so
+# it could read nothing live. Started the way Omarchy starts it, from the
+# same folder, it read the interface (docs/AGENT-SANDBOXES.md).
 #
 # Usage:
 #   ask-agent.sh            start the default agent
 #   ask-agent.sh --agent    print the default agent if it can be started; else
 #                           print nothing and exit 1 (the panel hides the button)
-#   ask-agent.sh --print [AGENT]
-#                           print what would run, start nothing; AGENT
-#                           overrides the default (for tests)
+#   ask-agent.sh --print    print what would run, start nothing
 set -euo pipefail
 
 # Fixed text. Nothing read from the device goes in: a device name is
@@ -26,93 +42,49 @@ set -euo pipefail
 # shellcheck disable=SC2016
 readonly PROMPT='Run `scarlett-tui --agent-brief` and follow it. Start by asking me what I want to fix or set up on my Focusrite interface.'
 
-# Omarchy's agent windows share this app-id for window rules and themes.
-readonly APP_ID=org.omarchy.agent
+# Omarchy's launcher for "the default agent, with this prompt".
+readonly LAUNCHER=omarchy-agent-prompt
 
 mode=launch
-agent=
 case ${1:-} in
 "") ;;
 --agent) mode=agent ;;
---print)
-  mode=print
-  agent=${2:-}
-  ;;
+--print) mode=print ;;
 *)
-  echo "Usage: ask-agent.sh [--agent | --print [AGENT]]" >&2
+  echo "Usage: ask-agent.sh [--agent | --print]" >&2
   exit 2
   ;;
 esac
 
-if [[ -z $agent ]] && command -v omarchy-default-agent >/dev/null 2>&1; then
+launch=("$LAUNCHER" "$PROMPT")
+
+if [[ $mode == print ]]; then
+  printf 'run:'
+  printf ' %q' "${launch[@]}"
+  printf '\n'
+  exit 0
+fi
+
+agent=
+if command -v omarchy-default-agent >/dev/null 2>&1; then
   agent=$(omarchy-default-agent 2>/dev/null || true)
 fi
 
-# The name becomes a command, so accept only a plain command name.
-if [[ ! $agent =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-  [[ $mode == launch ]] && echo "No default agent. Choose one with: omarchy default agent <name>" >&2
-  exit 1
-fi
-
 if [[ $mode == agent ]]; then
+  # The button is offered only when a press would start something.
+  [[ $agent =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 1
   command -v "$agent" >/dev/null 2>&1 || exit 1
+  command -v "$LAUNCHER" >/dev/null 2>&1 || exit 1
   echo "$agent"
   exit 0
 fi
 
-# Prompt arguments, taken from Omarchy's own launcher and nothing else from
-# it. Any other agent starts plain, with the prompt on the clipboard.
-clipboard=false
-case "$agent" in
-claude | codex) command=("$agent" -- "$PROMPT") ;;
-agy) command=(agy --prompt-interactive "$PROMPT") ;;
-*)
-  command=("$agent")
-  clipboard=true
-  ;;
-esac
-
-# The account Omarchy has selected for Claude or Codex, as its launcher does.
-# This picks a config folder only; it changes no permission.
-home_env=
-case "$agent" in
-claude) home_env=CLAUDE_CONFIG_DIR ;;
-codex) home_env=CODEX_HOME ;;
-esac
-if [[ -n $home_env && -z ${!home_env:-} ]] && command -v omarchy-agent-account-home >/dev/null 2>&1; then
-  home=$(omarchy-agent-account-home "$agent" 2>/dev/null || true)
-  [[ -n $home ]] && command=(env "$home_env=$home" "${command[@]}")
-fi
-
-# Agents will not remember trust for $HOME, so start in ~/Work when it exists,
-# as Omarchy's launcher does.
-workdir=${PWD:-$HOME}
-[[ $workdir == "$HOME" && -d $HOME/Work ]] && workdir=$HOME/Work
-
-launch=(omarchy-launch-tui "--app-id=$APP_ID" "${command[@]}")
-
-if [[ $mode == print ]]; then
-  printf 'cwd: %s\n' "${workdir/#"$HOME"/\~}"
-  printf 'run:'
-  printf ' %q' "${launch[@]}"
-  printf '\n'
-  if [[ $clipboard == true ]]; then
-    printf 'clipboard: %s\n' "$PROMPT"
-    printf 'notify: Paste the prompt into %s\n' "$agent"
-  fi
-  exit 0
-fi
-
-if ! command -v "$agent" >/dev/null 2>&1; then
-  omarchy-notification-send "$agent is not installed" "Choose an installed agent with: omarchy default agent <name>" || true
+if ! command -v "$LAUNCHER" >/dev/null 2>&1; then
+  echo "$LAUNCHER not found: Ask agent needs Omarchy's agent launcher." >&2
   exit 1
 fi
 
-if [[ $clipboard == true ]]; then
-  printf '%s' "$PROMPT" | wl-copy
-  omarchy-notification-send -g 󰅇 "Paste the prompt into $agent" \
-    "scarlett-tui put it on the clipboard. Paste it as your first message." || true
-fi
-
-cd "$workdir"
+# Omarchy's launcher says so itself when no agent is chosen or installed,
+# puts the prompt on the clipboard for an agent that takes none, and moves
+# from $HOME to ~/Work.
 exec "${launch[@]}"

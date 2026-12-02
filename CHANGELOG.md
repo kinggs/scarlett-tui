@@ -130,9 +130,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `--json-doc`: prints `docs/JSON.md`, embedded at build time, so an agent
   needs no network to read the fields.
 - Bar panel **Ask agent** button (`A`), Omarchy only: starts the default
-  coding agent in a terminal with a fixed prompt to run `--agent-brief`,
-  under the person's own permission settings, never Omarchy's unattended
-  mode. Hidden while no default agent is set. ⚠ Not yet started for real.
+  coding agent in a terminal with a fixed prompt to run `--agent-brief`.
+  It starts the agent exactly as Omarchy's own agent key does, through
+  `omarchy-agent-prompt`, so in Omarchy's unattended mode: for most agents
+  their "do not stop to ask" setting. Started plain, Codex's sandbox hid
+  the sound devices and the session could not ask to leave it, so the
+  agent could read nothing live. The brief tells the agent to ask before
+  each change whatever it is set to approve. Hidden while no default agent
+  is set.
 - Root-level Omarchy bar plugin (`io.github.kinggs.scarlett-tui`, `manifest.json`
   and `Panel.qml`, shown as "Scarlett TUI" in the bar's widget list)
   inspired by `omarchy.audio`, with live meters while open, quick
