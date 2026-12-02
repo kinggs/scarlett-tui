@@ -284,6 +284,10 @@ pub struct Finding {
     pub node_quantum: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub node_busy_us: Option<f64>,
+    /// Other clients in the same state, as "name (node N)": an application
+    /// often has several (its MIDI ports), and one finding names them all.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub other_nodes: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub errors: Option<u64>,
 }
@@ -312,6 +316,7 @@ pub fn findings(rows: &[NodeRow], card: Option<&CardEntry>) -> Vec<Finding> {
             node_name: None,
             node_quantum: None,
             node_busy_us: None,
+            other_nodes: Vec::new(),
             errors: None,
         };
         if d.errors > 0 {
@@ -330,38 +335,60 @@ pub fn findings(rows: &[NodeRow], card: Option<&CardEntry>) -> Vec<Finding> {
                 )
             });
         }
-        for m in members.iter().filter(|m| m.running() && !is_card(m)) {
-            let idle = m.busy_us.is_some_and(|b| b < IDLE_BUSY_US);
-            let busy = m.busy_us.map(|b| format!("{b:.1} µs")).unwrap_or_default();
-            // Only a client that asks for LESS than the graph runs at. One
-            // that asks for more (a browser at 1024 in a graph at 256) is
-            // normal and plays fine; reporting it cried wolf on a healthy
-            // machine. And a client that is merely idle, at the graph's own
-            // quantum, is a paused player or a MIDI port, not a fault: it
-            // was a finding of its own (`idle_client`) and is no longer.
-            let (kind, sentence) = if m.quantum > 0 && m.quantum < d.quantum {
-                let mut s = format!(
-                    "{} (node {}) asks for a quantum of {} frames, but the graph it is in \
-                     runs at {} frames, driven by {} (node {}). The application may be \
-                     waiting on larger blocks than it expects, which may leave it silent \
-                     or late.",
-                    m.name, m.id, m.quantum, d.quantum, d.name, d.id
-                );
-                if idle {
-                    s.push_str(&format!(
-                        " It was busy for {busy} per cycle, so it may be doing almost no work."
-                    ));
-                }
-                (QUANTUM_MISMATCH, s)
+        // Only a client that asks for LESS than the graph runs at. One
+        // that asks for more (a browser at 1024 in a graph at 256) is
+        // normal and plays fine; reporting it cried wolf on a healthy
+        // machine. And a client that is merely idle, at the graph's own
+        // quantum, is a paused player or a MIDI port, not a fault: it was
+        // a finding of its own (`idle_client`) and is no longer.
+        //
+        // One finding per quantum asked for, not per client: an application
+        // usually has several clients in the graph (VCV Rack and its MIDI
+        // ports), and three sentences about one fault read as three faults.
+        // The client named is the first that is not a MIDI port.
+        let mut small: Vec<&NodeRow> = members
+            .iter()
+            .copied()
+            .filter(|m| m.running() && !is_card(m) && m.quantum > 0 && m.quantum < d.quantum)
+            .collect();
+        small.sort_by_key(|m| (m.quantum, m.name.to_lowercase().contains("midi"), m.id));
+        let mut i = 0;
+        while i < small.len() {
+            let m = small[i];
+            let group: Vec<&NodeRow> = small[i..]
+                .iter()
+                .copied()
+                .take_while(|x| x.quantum == m.quantum)
+                .collect();
+            i += group.len();
+            let others: Vec<String> = group[1..]
+                .iter()
+                .map(|x| format!("{} (node {})", x.name, x.id))
+                .collect();
+            let who = if others.is_empty() {
+                format!("{} (node {}) asks", m.name, m.id)
             } else {
-                continue;
+                format!("{} (node {}) and {} ask", m.name, m.id, others.join(", "))
             };
+            let mut s = format!(
+                "{who} for a quantum of {} frames, but the graph runs at {} frames, driven \
+                 by {} (node {}). The application may be waiting on larger blocks than it \
+                 expects, which may leave it silent or unable to start playing.",
+                m.quantum, d.quantum, d.name, d.id
+            );
+            if let Some(b) = m.busy_us.filter(|b| *b < IDLE_BUSY_US) {
+                s.push_str(&format!(
+                    " {} was busy for {b:.1} µs per cycle, so it may be doing almost no work.",
+                    m.name
+                ));
+            }
             out.push(Finding {
                 node_id: Some(m.id),
                 node_name: Some(m.name.clone()),
                 node_quantum: Some(m.quantum),
                 node_busy_us: m.busy_us,
-                ..base(kind, sentence)
+                other_nodes: others,
+                ..base(QUANTUM_MISMATCH, s)
             });
         }
     }
@@ -1033,6 +1060,36 @@ mod tests {
         assert!(rack.sentence.contains("1.0 µs"), "{}", rack.sentence);
         // Chromium, idle at the graph's own quantum: a paused player.
         assert!(f.iter().all(|x| x.node_id != Some(103)), "{f:#?}");
+    }
+
+    /// An application's MIDI ports stall with it: one finding names them all,
+    /// and the client it is about is the one that is not a MIDI port.
+    #[test]
+    fn one_finding_names_an_application_and_its_midi_ports() {
+        let mut rows = parse_pw_top(TOP);
+        let rack = rows.iter().find(|r| r.id == 97).unwrap().clone();
+        for (id, name) in [(90, "RtMidi Input Client"), (91, "RtMidi Output Client")] {
+            let mut r = rack.clone();
+            r.id = id;
+            r.name = name.into();
+            r.busy_us = Some(0.3);
+            rows.push(r);
+        }
+        let f = findings(&rows, Some(&card_4i4()));
+        let m: Vec<&Finding> = f.iter().filter(|x| x.kind == QUANTUM_MISMATCH).collect();
+        assert_eq!(m.len(), 1, "{f:#?}");
+        assert_eq!(m[0].node_name.as_deref(), Some("VCV Rack"));
+        assert_eq!(
+            m[0].other_nodes,
+            [
+                "RtMidi Input Client (node 90)",
+                "RtMidi Output Client (node 91)"
+            ]
+        );
+        assert!(
+            m[0].sentence
+                .starts_with("VCV Rack (node 97) and RtMidi Input Client (node 90), ")
+        );
     }
 
     /// The healthy machine, seen after the fix on 2 December 2026: the graph

@@ -71,8 +71,11 @@ PipeWire for a smaller block (quantum) than the graph runs at, which may
 leave it silent or late. The fix is a PipeWire setting, so it is the
 person's to approve: state the one command and its undo (section 1), such
 as `pw-metadata -n settings 0 clock.force-quantum 256`, undone with
-`pw-metadata -n settings 0 clock.force-quantum 0`. The application may
-need a restart after it; do not change its block size while it is silent.
+`pw-metadata -n settings 0 clock.force-quantum 0`. Seen with VCV Rack on
+PipeWire's JACK while a browser was already playing: Rack would not start
+playing, and woke within seconds of the change, with no restart. Tell the
+person not to change the application's block size while it is silent:
+Rack froze when that was tried.
 
 Make an approved change with `amixer -c N cset numid=NUMID VALUE`, both
 from the latest `--json`, as numids change between models, firmware and

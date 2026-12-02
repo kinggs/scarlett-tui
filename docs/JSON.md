@@ -422,7 +422,7 @@ and in one sentence; the sentence says "may" for a cause.
 
 | `kind` | When |
 |---|---|
-| `quantum_mismatch` | A running client in the graph the card is in asks for a smaller quantum (`pw-top`'s QUANT) than the driver runs at. The application may then wait on larger blocks than it expects and stay silent or late; if it was also busy for under 2 µs a cycle ⚠, the sentence says so. A client that asks for more than the graph runs at is normal and is not reported. Changing the quantum is a PipeWire setting, so it is the person's to approve |
+| `quantum_mismatch` | A running client in the graph the card is in asks for a smaller quantum (`pw-top`'s QUANT) than the driver runs at. The application may then wait on larger blocks than it expects and stay silent or unable to start playing; if it was also busy for under 2 µs a cycle ⚠, the sentence says so. A client that asks for more than the graph runs at is normal and is not reported. Changing the quantum is a PipeWire setting, so it is the person's to approve |
 | `driver_errors` | The driver of that graph shows errors in `pw-top`'s ERR column, which may be xruns. The count is since the node started, so read it twice: only a rising count is happening now |
 
 `nodes.rows` is the last sample of `pw-top -b -n 2`; `clock` is
@@ -454,6 +454,7 @@ findings[].node_id         integer       optional  The client the finding is abo
 findings[].node_name       string        optional
 findings[].node_quantum    integer       optional  The quantum the client asks for; 0 when it asks for none
 findings[].node_busy_us    number        optional  The client's busy time per cycle, in µs
+findings[].other_nodes     string[]      optional  quantum_mismatch only: other clients asking for the same quantum, as "name (node N)", such as the application's MIDI ports; absent when there are none
 findings[].errors          integer       optional  driver_errors only: the ERR count
 clock                      object        required  pw-metadata -n settings
 clock.available            boolean       required
