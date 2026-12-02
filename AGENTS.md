@@ -32,7 +32,7 @@ event-driven `--daemon` JSON-lines interface.
 
 | Path | What it holds |
 |---|---|
-| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--report [--keep-name]`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`, `--json-doc`, `--version`); tests that every `scarlett-tui` command in the brief parses |
+| `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--report [--keep-name]`, `--snapshot [--follow]`, `--snapshot-dir`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`, `--json-doc`, `--version`); tests that every `scarlett-tui` command in the brief parses |
 | `docs/AGENT-BRIEF.md` | The hand-written part of what `--agent-brief` prints: the safety and approval rules, the read-only commands, whose problem it is, how to report and contribute. Its marker line in section 4 is replaced by the generated TUI section. Written for an agent helping a user, not for contributors (that is this file) |
 | `src/brief.rs` | Builds the brief: embeds `docs/AGENT-BRIEF.md` and `docs/JSON.md` (`--json-doc`), and generates section 4 (each tab's action keys, filtered with `Action::is_navigation`; the keys only the person presses; common tasks) from `Tab::title` and `KEYMAP`; tests that every tab and each tab's non-navigation keys are there and every task key is bound |
 | `tests/agent_brief.rs` | Runs the real binary as `--agent-brief` and `--json-doc` (no device): exit 0, the brief's text around its generated section, and `docs/JSON.md` byte for byte |
@@ -42,6 +42,8 @@ event-driven `--daemon` JSON-lines interface.
 | `src/daemon.rs` | `--json` snapshot, `--list --json` card list, `--meters` peak report, and the event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
 | `src/log.rs` | Event log (`~/.local/state/scarlett-tui/scarlett-tui.log`, `SCARLETT_TUI_LOG=off\|info\|debug`): size cap with one rotated copy, repeat counting, std-only UTC timestamps, the privacy scan test |
 | `src/report.rs` | `--report [--keep-name]`: the plain-text bug report, `alsactl store` under a timeout, and the `Name` blanking |
+| `src/snapshot.rs` | `--snapshot [--follow]`, `--snapshot-dir`: `state.json`, `meters.json` and `pipewire.json` in `snapshot/` beside the log, for an agent whose sandbox cannot read the device; the `pw-top` and `pw-metadata` parsers, `findings` (quantum mismatch, idle client, driver errors), the serial, home, user and host scrub, atomic 0600 writes (fixtures: `tests/fixtures/pw-top/`, `tests/fixtures/pw-metadata/`) |
+| `tests/snapshot_cli.rs` | Runs the real binary as `--snapshot --card 999` and `--snapshot --follow` in a temporary state folder (no device): the files, their modes and `updated`, no USB serial of any card on the machine in them, a refresh, and exit 0 on stdin EOF and on SIGTERM |
 | `src/ui/mod.rs` | The 5-tab Ratatui TUI, which uses standard ANSI terminal colours: `App` and its state, `Tab`, connecting and rescanning the card, the event loop and key dispatch, the armed 48V and unity confirms, the frame layout. Each tab's file below holds its state, keys, drawing and tests |
 | `src/ui/overview.rs` | Tab 1, Overview: the meters, peak hold, clip latches, the input tags, and the body shown when the card cannot be opened |
 | `src/ui/io_device.rs` | Tab 2, I/O: the board's rows (`io_rows`), its keys and its drawing |
@@ -314,6 +316,13 @@ Run `make reload` after any change; nothing reloads by itself.
   session on the same machine ran all four inside it. A third session, in
   a different agent, then saw them fail inside: neither observation holds
   for every agent.
+- Where the sandbox hides `/dev/snd` or PipeWire and the agent cannot ask
+  to leave it, `scarlett-tui --snapshot --follow` in the person's own
+  terminal writes the live readings to files the agent can read
+  (`scarlett-tui --snapshot-dir`; docs/JSON.md "`--snapshot`"). Verified on
+  2 December 2026 inside `bwrap --tmpfs /dev/snd` and `codex sandbox` on
+  one machine: the files were readable and two seconds fresh while
+  `--json` exited 3.
 - Make each command that leaves the sandbox one plain command, with no `&&`
   chains, inline interpreter blobs or environment prefixes, so the approval
   prompt stays readable.

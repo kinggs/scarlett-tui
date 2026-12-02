@@ -205,6 +205,27 @@ only when Codex trusts the folder it started in (or `approval_policy =
 tell you which keys to press. What is known for each agent is in
 [docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md).
 
+### When the agent cannot read the interface
+
+If your agent says it cannot open the interface or PipeWire (its sandbox
+hides them), run this in a terminal and leave it open while the agent
+works:
+
+```sh
+scarlett-tui --snapshot --follow
+```
+
+It reads the interface, its meters and PipeWire every two seconds, read
+only, and writes them to `~/.local/state/scarlett-tui/snapshot/`, which
+most sandboxes can still read. USB serial numbers, your home folder,
+username and hostname are blanked in every file. Ctrl-C stops it; the
+agent can tell from the files' `updated` time that it has stopped.
+
+`scarlett-tui --snapshot` (once) also prints its findings, such as an
+application asking PipeWire for a different quantum than the graph runs
+at, which can leave that application silent. Every field is in
+[docs/JSON.md](docs/JSON.md#--snapshot-files-for-an-agent-in-a-sandbox).
+
 ## What it is not
 
 - **Not affiliated with or endorsed by Focusrite Audio Engineering Ltd.**
@@ -520,6 +541,7 @@ package, or writes under `/etc` or `~/.config/pipewire`. This is every file
 | `~/.local/bin/scarlett-tui` | `make install`, or the panel's **Install TUI** / **Update TUI** (`scripts/install-binary.sh`) | The binary |
 | `~/.local/share/applications/Scarlett TUI.desktop` | `make install` | The launcher entry |
 | `~/.local/state/scarlett-tui/` (or `$XDG_STATE_HOME/scarlett-tui/`) | The TUI and the daemon | The event log, about 256 KB with one rotated copy ([Event log](#event-log-and-bug-reports)) |
+| `~/.local/state/scarlett-tui/snapshot/` | `scarlett-tui --snapshot`, only when you run it | Three small JSON files of live readings for a coding agent, serial numbers blanked ([When the agent cannot read the interface](#when-the-agent-cannot-read-the-interface)) |
 | `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui` | `omarchy plugin add`, or `make install-plugin` | The panel: a checkout, or a link to yours |
 
 Mixer settings live on the interface itself, and ALSA's
@@ -608,6 +630,8 @@ scarlett-tui --json [--card N]    # Print current state snapshot as JSON
 scarlett-tui --daemon [--card N]  # Event-driven JSON-lines daemon (used by the panel's Service.qml)
 scarlett-tui --meters [SECS] [--card N]  # Meter peaks as JSON: one read, or 20 Hz for SECS (max 3600)
 scarlett-tui --report [--card N] [--keep-name]  # Plain-text bug report on stdout
+scarlett-tui --snapshot [--follow] [--card N]   # Live readings in files for a sandboxed agent; prints the folder and findings
+scarlett-tui --snapshot-dir       # Print the snapshot folder; touches nothing
 scarlett-tui --agent-brief        # Print the brief for a coding agent (docs/AGENT-BRIEF.md and the TUI's keys)
 scarlett-tui --json-doc           # Print docs/JSON.md
 scarlett-tui --version            # Print the version (also -V)
