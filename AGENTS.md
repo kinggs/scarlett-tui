@@ -118,6 +118,10 @@ event-driven `--daemon` JSON-lines interface.
       brief's section 1 is then the only thing that makes a change the
       person's to approve, so never weaken it, and say plainly in the
       README and the button's tooltip how the agent is started.
+    - **Omarchy decides the flags**, in `/usr/share/omarchy/bin/omarchy-agent`,
+      and can change them without a release of this project. Where to
+      look, what they were, and how to take the choice back:
+      [docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#omarchy-decides-the-flags-where-to-look-and-how-to-change-course).
     - History: until then the rule was the opposite: no permission flag,
       and never `omarchy-agent` or `omarchy-agent-prompt` (Kenny's ruling,
       issue #40), and an ask-first flag "was not shown to help" (issue

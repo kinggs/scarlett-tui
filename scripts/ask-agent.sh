@@ -16,6 +16,12 @@
 # This script adds no flag of its own, and scripts/check-plugin.sh fails if
 # one appears here, or if an agent is started any other way.
 #
+# Omarchy therefore decides the flags, and an Omarchy update can change
+# them with no release of this project. They live in
+# /usr/share/omarchy/bin/omarchy-agent (upstream: bin/omarchy-agent in
+# omacom/omarchy). docs/AGENT-SANDBOXES.md, "Omarchy decides the flags",
+# records what they were and how to take the choice back.
+#
 # History: until 2 December 2026 this started the agent itself, with no
 # permission flag at all (Kenny's ruling, issue #40), so that it asked before
 # it acted under the person's own settings. A real session that day showed

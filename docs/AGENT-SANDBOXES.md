@@ -87,3 +87,67 @@ flags Omarchy gives it and the launcher adds none. This replaces the issue
   question about trusting the folder, and the folder stayed untrusted.
 - ⚠ Seen on one machine, Codex 0.173. The other agents' flags are read
   from `/usr/share/omarchy/bin/omarchy-agent`, not run.
+
+## Omarchy decides the flags: where to look, and how to change course
+
+There were two ways to match Omarchy: copy its flags into
+`scripts/ask-agent.sh`, or call its launcher. The launcher calls Omarchy's
+(`omarchy-agent-prompt`), so it always matches and holds no list of its
+own. What follows from that choice:
+
+- **An Omarchy update can change how Ask agent starts an agent, with no
+  release of this project.** If Omarchy loosens or tightens a flag, the
+  button follows.
+- **`scripts/check-plugin.sh` cannot see the flags that run.** It checks
+  only that this project's script adds none and starts the agent no other
+  way.
+- **The brief's section 1 is the one safeguard this project owns.**
+
+### Where Omarchy keeps it
+
+| What | Where |
+|---|---|
+| The flags, one `case` row per agent | `/usr/share/omarchy/bin/omarchy-agent` on an installed machine (package `omarchy`) |
+| The same file upstream | [bin/omarchy-agent](https://github.com/omacom/omarchy/blob/quattro/bin/omarchy-agent) in `omacom/omarchy`, branch `quattro` |
+| Its history, to see what changed and why | [commits to bin/omarchy-agent](https://github.com/omacom/omarchy/commits/quattro/bin/omarchy-agent) |
+| The wrapper the button calls | `/usr/share/omarchy/bin/omarchy-agent-prompt` (it runs `omarchy-agent --prompt`) |
+| Which agent is the default | `omarchy-default-agent` |
+| The folder | `omarchy-agent` moves from `$HOME` to `~/Work` when that folder exists |
+
+To read the current flags on a machine:
+
+```
+grep -n 'command=(' /usr/share/omarchy/bin/omarchy-agent
+```
+
+### What it said on 2 December 2026 (package `omarchy` 4.5.0)
+
+A record to compare against, not a list this project keeps in step.
+
+| Agent | Started as | In plain words |
+|---|---|---|
+| Codex | `codex --approve-for-me` | Codex's automatic reviewer approves; the person is asked only for what it judges unsafe |
+| Claude Code | `claude --permission-mode auto` | A classifier decides what needs asking |
+| Antigravity | `agy --dangerously-skip-permissions` | Nothing is asked |
+| GitHub Copilot | `copilot --allow-all` | Nothing is asked |
+| opencode, Kilo | `--auto` | Nothing is asked |
+| Qwen, Crush, Hermes, Command Code, Cursor, Kimi | `--yolo` (Cursor also `--trust`) | Nothing is asked |
+| Grok, Devin, Amp, Kiro, OMP, Muse | each its own "approve everything" flag | Nothing is asked |
+| Pi, Ori, mcode, Freebuff | no flag | They have no prompts to skip |
+
+### When Omarchy changes it
+
+1. Read the commit upstream (the history link above) and the row for the
+   agent on an updated machine.
+2. If the new behaviour is acceptable, update the table above and its
+   date. Nothing else changes.
+3. If it is not, take the choice back: in `scripts/ask-agent.sh` replace
+   the call to `omarchy-agent-prompt` with this project's own rows (the
+   version before 2 December 2026 is in git history: it started each agent
+   itself and knew the prompt argument, the account folder and the
+   clipboard fallback), with the flags wanted; and change the guard in
+   `scripts/check-plugin.sh` to allow exactly those flags. That is a new
+   ruling for the maintainer, not a fix an agent makes alone.
+4. A sign it has changed without anyone reading the commit: an `Ask agent`
+   session that suddenly asks about every command, or one that can no
+   longer read the interface (`scarlett-tui --json` exits 3, above).
