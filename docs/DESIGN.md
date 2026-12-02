@@ -1,6 +1,6 @@
 # Design rules
 
-These rules govern how `scarlett-tui` (the Ratatui TUI in `src/ui.rs`) and the
+These rules govern how `scarlett-tui` (the Ratatui TUI in `src/ui/`) and the
 Omarchy bar panel (`Panel.qml`) show state. Neither surface owns a palette, so
 there is no separate design system: this file is it.
 
@@ -86,7 +86,7 @@ Kenny ruled on this on 1 December 2026.
    magenta. Tab 5 never borrows Tab 3's colour.
 6. **No Black, no RGB.** Themes may map ANSI Black to the background, as
    Omarchy's do, which makes Black text invisible. No hex
-   colours in `src/ui.rs` (a unit test checks); no `"#` colour literals in
+   colours in `src/ui/` (a unit test checks); no `"#` colour literals in
    `Panel.qml`. The README screenshots need a concrete theme, so their
    painter lives apart, in the test-only `src/screenshot_svg.rs`. In the panel,
    use only `Commons.Color` roles (`foreground`, `background`, `accent`,
@@ -145,7 +145,7 @@ a glyph, a word, a modifier or a badge.
 | anything else | | `?` |
 
 `--ascii` replaces one cell with one character, so every fallback is a
-single character; `ascii_for` in `src/ui.rs` is the full list.
+single character; `ascii_for` in `src/ui/style.rs` is the full list.
 
 ## Meter zones
 

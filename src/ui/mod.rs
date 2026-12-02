@@ -1,0 +1,884 @@
+//! The terminal UI: the app's state, its event loop and the frame layout.
+//! Each tab lives in its own file beside its tests.
+
+use crate::alsa_ctl::{
+    AlsaCard, AlsaControl, CardEntry, OpenError, Unopened, discover_focusrite_cards,
+    read_stream_rate,
+};
+use crate::keys::{self, Action, Scope};
+use crate::log::{self, Component::Tui};
+use crate::model::{ClipLatch, ScarlettModel, UnityJump, unity_jump};
+use crate::pipewire::{PwCardState, PwLink};
+use crossterm::{
+    cursor::Show,
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
+    execute,
+    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
+};
+use ratatui::{
+    Frame, Terminal,
+    backend::CrosstermBackend,
+    layout::{Constraint, Direction, Layout},
+};
+use std::collections::HashMap;
+use std::io;
+use std::time::{Duration, Instant};
+
+mod chrome;
+mod io_device;
+mod matrix;
+mod overview;
+mod pw_graph;
+mod routing;
+mod style;
+#[cfg(test)]
+mod tests;
+
+use chrome::{MIN_HEIGHT, MIN_WIDTH, render_too_small};
+use routing::RoutePicker;
+use style::apply_render_opts;
+
+pub(crate) use io_device::{SEC_OUTPUTS, SEC_PHANTOM};
+pub(crate) use matrix::MATRIX_FEEDS;
+pub use style::RenderOpts;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tab {
+    Overview = 0,
+    IoDevice = 1,
+    Routing = 2,
+    Matrix = 3,
+    PipeWire = 4,
+}
+
+impl Tab {
+    pub(crate) const ALL: [Tab; 5] = [
+        Tab::Overview,
+        Tab::IoDevice,
+        Tab::Routing,
+        Tab::Matrix,
+        Tab::PipeWire,
+    ];
+
+    pub(crate) fn scope(self) -> Scope {
+        match self {
+            Tab::Overview => Scope::Overview,
+            Tab::IoDevice => Scope::Io,
+            Tab::Routing => Scope::Routing,
+            Tab::Matrix => Scope::Matrix,
+            Tab::PipeWire => Scope::PipeWire,
+        }
+    }
+
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Tab::Overview => "1 Overview",
+            Tab::IoDevice => "2 I/O",
+            Tab::Routing => "3 Device routing",
+            Tab::Matrix => "4 Matrix",
+            Tab::PipeWire => "5 PipeWire graph",
+        }
+    }
+}
+
+/// How long an armed 48V waits for its confirming Space.
+pub(crate) const PHANTOM_ARM_WINDOW: Duration = Duration::from_secs(3);
+/// A safety action waiting for its confirming key press (docs/DESIGN.md).
+#[derive(Clone, Debug, PartialEq)]
+enum ArmedAction {
+    /// Jump a level to 0 dB; confirmed by pressing `0` again within 2 s.
+    Unity {
+        numid: u32,
+        raw: i64,
+        label: String,
+        rise_db: Option<f64>,
+    },
+    /// Enable 48 V phantom power; confirmed by Space within 3 s.
+    Phantom { numid: u32, label: String },
+}
+
+impl ArmedAction {
+    fn window(&self) -> Duration {
+        match self {
+            ArmedAction::Unity { .. } => Duration::from_secs(2),
+            ArmedAction::Phantom { .. } => PHANTOM_ARM_WINDOW,
+        }
+    }
+
+    fn confirmed_by(&self, code: KeyCode) -> bool {
+        match self {
+            ArmedAction::Unity { .. } => code == KeyCode::Char('0'),
+            // Only Space confirms 48V (docs/DESIGN.md "48V keys").
+            ArmedAction::Phantom { .. } => code == KeyCode::Char(' '),
+        }
+    }
+
+    fn prompt(&self) -> String {
+        match self {
+            ArmedAction::Unity {
+                label,
+                rise_db: Some(rise),
+                ..
+            } => format!("Press 0 again: +{rise:.0} dB to 0.0 dB on {label}"),
+            ArmedAction::Unity { label, .. } => {
+                format!("Press 0 again: −∞ to 0.0 dB on {label}")
+            }
+            ArmedAction::Phantom { label, .. } => {
+                format!("48V for {label}. Check connected mics, then Space to enable.")
+            }
+        }
+    }
+
+    fn confirm_hint(&self) -> &'static str {
+        match self {
+            ArmedAction::Unity { .. } => " 0 confirm · Esc cancel",
+            ArmedAction::Phantom { .. } => " Space confirm · Esc cancel",
+        }
+    }
+}
+
+struct Armed {
+    action: ArmedAction,
+    at: Instant,
+    generation: u64,
+}
+
+/// RAII guard that restores raw mode, alternate screen, and cursor even on panic.
+struct TerminalGuard;
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        let _ = disable_raw_mode();
+        let mut stdout = io::stdout();
+        let _ = execute!(stdout, LeaveAlternateScreen, Show);
+    }
+}
+
+pub struct App {
+    cards: Vec<CardEntry>,
+    card_override: Option<u32>,
+    current_card_index: Option<u32>,
+    generation: u64,
+    alsa: Option<AlsaCard>,
+    model: Option<ScarlettModel>,
+    tab: Tab,
+
+    // Meters (raw + peak hold)
+    meter_raw: Vec<i64>,
+    meter_peak: Vec<f64>,
+    meter_peak_time: Vec<Instant>,
+    clips: ClipLatch,
+
+    // Per-tab cursors & remembered matrix levels for safe unmute
+    io_cursor: usize,
+    /// Which control on the I/O row the cursor is on.
+    io_col: usize,
+    route_cursor: usize,
+    route_picker: Option<RoutePicker>,
+    armed: Option<Armed>,
+    show_help: bool,
+    matrix_row: usize,
+    matrix_col: usize,
+    matrix_prev_levels: HashMap<(char, u32), i64>,
+    pw_links: Vec<PwLink>,
+    /// Profile and volumes from `pw-dump`; `None` when it gave nothing.
+    pw_state: Option<PwCardState>,
+    pw_show_all: bool,
+    pw_cursor: usize,
+
+    status_msg: String,
+    status_at: Instant,
+    last_rate_check: Instant,
+    last_poll_fallback: Instant,
+    should_quit: bool,
+    opts: RenderOpts,
+    /// The card was found but its control device would not open: which and why.
+    unopened: Option<Unopened>,
+}
+
+impl App {
+    fn new(card_override: Option<u32>, opts: RenderOpts) -> Self {
+        let cards = discover_focusrite_cards();
+        let current_card_index = match card_override {
+            Some(idx) => cards.iter().find(|c| c.index == idx).map(|c| c.index),
+            None => cards.first().map(|c| c.index),
+        };
+        let mut app = Self {
+            cards,
+            card_override,
+            current_card_index,
+            generation: 0,
+            alsa: None,
+            model: None,
+            tab: Tab::Overview,
+            meter_raw: Vec::new(),
+            meter_peak: Vec::new(),
+            meter_peak_time: Vec::new(),
+            clips: ClipLatch::default(),
+            io_cursor: 0,
+            io_col: 0,
+            route_cursor: 0,
+            route_picker: None,
+            armed: None,
+            show_help: false,
+            matrix_row: 0,
+            matrix_col: 0,
+            matrix_prev_levels: HashMap::new(),
+            pw_links: Vec::new(),
+            pw_state: None,
+            pw_show_all: false,
+            pw_cursor: 0,
+            status_msg: String::new(),
+            status_at: Instant::now(),
+            last_rate_check: Instant::now(),
+            last_poll_fallback: Instant::now(),
+            should_quit: false,
+            opts,
+            unopened: None,
+        };
+        app.connect_current();
+        app.refresh_pipewire();
+        app
+    }
+
+    /// An app with no ALSA handle, no card scan and no `pw-link` call, for render tests.
+    #[cfg(test)]
+    fn for_test(model: Option<ScarlettModel>) -> Self {
+        let n = model.as_ref().map_or(0, |m| m.meter_channels.len());
+        Self {
+            cards: Vec::new(),
+            card_override: None,
+            current_card_index: model.as_ref().map(|m| m.card.index),
+            generation: 1,
+            alsa: None,
+            model,
+            tab: Tab::Overview,
+            meter_raw: vec![0; n],
+            meter_peak: vec![-96.0; n],
+            meter_peak_time: vec![Instant::now(); n],
+            clips: ClipLatch::default(),
+            io_cursor: 0,
+            io_col: 0,
+            route_cursor: 0,
+            route_picker: None,
+            armed: None,
+            show_help: false,
+            matrix_row: 0,
+            matrix_col: 0,
+            matrix_prev_levels: HashMap::new(),
+            pw_links: Vec::new(),
+            pw_state: None,
+            pw_show_all: false,
+            pw_cursor: 0,
+            status_msg: String::new(),
+            status_at: Instant::now(),
+            last_rate_check: Instant::now(),
+            last_poll_fallback: Instant::now(),
+            should_quit: false,
+            opts: RenderOpts::default(),
+            unopened: None,
+        }
+    }
+
+    fn set_status(&mut self, msg: impl Into<String>) {
+        self.status_msg = msg.into();
+        self.status_at = Instant::now();
+    }
+
+    /// Clamp every cursor and invalidate any open modal after a model change so
+    /// switching to a smaller interface can never index out of bounds.
+    fn clamp_cursors(&mut self) {
+        self.route_picker = None;
+        self.armed = None;
+        let rows = self.io_rows();
+        self.io_cursor = self.io_cursor.min(rows.len().saturating_sub(1));
+        self.io_col = rows
+            .get(self.io_cursor)
+            .map_or(0, |r| self.io_col.min(r.cells.len().saturating_sub(1)));
+        if let Some(ref m) = self.model {
+            self.route_cursor = if m.routes.is_empty() {
+                0
+            } else {
+                self.route_cursor.min(m.routes.len() - 1)
+            };
+            self.matrix_row = if m.matrix.inputs.is_empty() {
+                0
+            } else {
+                self.matrix_row.min(m.matrix.inputs.len() - 1)
+            };
+            self.matrix_col = if m.matrix.mixes.is_empty() {
+                0
+            } else {
+                self.matrix_col.min(m.matrix.mixes.len() - 1)
+            };
+        } else {
+            self.route_cursor = 0;
+            self.matrix_row = 0;
+            self.matrix_col = 0;
+        }
+        let pw_len = self.visible_pw_links().len();
+        self.pw_cursor = if pw_len == 0 {
+            0
+        } else {
+            self.pw_cursor.min(pw_len - 1)
+        };
+    }
+
+    fn connect_current(&mut self) {
+        self.alsa = None;
+        self.model = None;
+        self.route_picker = None;
+        self.matrix_prev_levels.clear();
+        self.meter_raw.clear();
+        self.meter_peak.clear();
+        self.meter_peak_time.clear();
+        self.clips = ClipLatch::default();
+        self.generation = self.generation.wrapping_add(1);
+        self.unopened = None;
+
+        let entry = self
+            .current_card_index
+            .and_then(|idx| self.cards.iter().find(|c| c.index == idx))
+            .cloned();
+
+        let Some(entry) = entry else {
+            if let Some(req) = self.card_override {
+                if self.cards.is_empty() {
+                    self.set_status(format!(
+                        "Requested card {req} not found (no Focusrite USB interfaces detected)"
+                    ));
+                } else {
+                    let avail: Vec<String> = self
+                        .cards
+                        .iter()
+                        .map(|c| format!("{} ({})", c.index, c.name))
+                        .collect();
+                    self.set_status(format!(
+                        "Requested card {req} not found (available: {})",
+                        avail.join(", ")
+                    ));
+                }
+            } else {
+                self.set_status("No Focusrite Scarlett USB interface found");
+            }
+            log::info(Tui, &format!("not connected: {}", self.status_msg));
+            self.clamp_cursors();
+            return;
+        };
+
+        match AlsaCard::open(entry.index) {
+            Ok(alsa) => match alsa.enumerate() {
+                Ok(ctrls) => {
+                    let stream = read_stream_rate(entry.index);
+                    let model = ScarlettModel::build(entry, stream, ctrls);
+                    log::info(Tui, &log::connected_message(&model, alsa.events_subscribed));
+                    let n = model.meter_channels.len();
+                    self.meter_raw = vec![0; n];
+                    self.meter_peak = vec![-96.0; n];
+                    self.meter_peak_time = vec![Instant::now(); n];
+                    if !alsa.events_subscribed {
+                        self.set_status("ALSA event subscription unavailable; polling every 2s");
+                    } else if !model.has_mixer_controls() {
+                        self.set_status(
+                            "Card opened, but mixer controls are unavailable (for Gen 4 16i16/18i16/18i20, check fcp-server)",
+                        );
+                    }
+                    self.alsa = Some(alsa);
+                    self.model = Some(model);
+                    self.clamp_cursors();
+                }
+                Err(e) => self.cannot_open(entry, OpenError::other(format!("control list: {e}"))),
+            },
+            Err(error) => self.cannot_open(entry, error),
+        }
+    }
+
+    /// The card is there but its controls are not: say so in words.
+    fn cannot_open(&mut self, card: CardEntry, error: OpenError) {
+        let u = Unopened { card, error };
+        self.set_status(u.sentence());
+        self.unopened = Some(u);
+        self.clamp_cursors();
+    }
+
+    fn refresh_all(&mut self) {
+        log::info(Tui, "rescan requested");
+        self.cards = discover_focusrite_cards();
+        self.current_card_index = match self.card_override {
+            Some(req) => self.cards.iter().find(|c| c.index == req).map(|c| c.index),
+            None => self
+                .current_card_index
+                .filter(|idx| self.cards.iter().any(|c| c.index == *idx))
+                .or_else(|| self.cards.first().map(|c| c.index)),
+        };
+        self.connect_current();
+        self.refresh_pipewire();
+        if self.model.is_some() {
+            self.set_status("Refreshed ALSA & PipeWire state");
+        }
+    }
+
+    fn arm(&mut self, action: ArmedAction) {
+        self.armed = Some(Armed {
+            action,
+            at: Instant::now(),
+            generation: self.generation,
+        });
+    }
+
+    fn fire_armed(&mut self, action: ArmedAction) {
+        match action {
+            ArmedAction::Unity {
+                numid, raw, label, ..
+            } => {
+                if self.write_control(numid, raw) {
+                    self.set_status(format!("{label} → 0.0 dB"));
+                }
+            }
+            ArmedAction::Phantom { numid, label } => {
+                if self.write_control(numid, 1) {
+                    self.set_status(format!("48V on: {label}"));
+                }
+            }
+        }
+    }
+
+    /// Drop an armed action whose confirm window has passed.
+    fn expire_armed(&mut self, now: Instant) {
+        let expired = self
+            .armed
+            .as_ref()
+            .filter(|a| now.duration_since(a.at) >= a.action.window())
+            .map(|a| match a.action {
+                ArmedAction::Phantom { .. } => "48V not enabled (timed out)",
+                ArmedAction::Unity { .. } => "Unity not applied (timed out)",
+            });
+        if let Some(msg) = expired {
+            self.armed = None;
+            self.set_status(msg);
+        }
+    }
+
+    /// Set `ctrl` to `unity`, or arm a confirm when that is a rise of more than +6 dB.
+    fn unity_or_arm(&mut self, ctrl: &AlsaControl, unity: i64, label: String) {
+        let cur = ctrl.opt_val();
+        let jump = if cur.is_some_and(|v| v >= unity) {
+            UnityJump::Instant
+        } else {
+            unity_jump(ctrl.current_db(), cur.is_some_and(|v| v <= ctrl.min))
+        };
+        match jump {
+            UnityJump::Instant => {
+                if self.write_control(ctrl.numid, unity) {
+                    self.set_status(format!("{label} → 0.0 dB"));
+                }
+            }
+            UnityJump::Confirm { rise_db } => self.arm(ArmedAction::Unity {
+                numid: ctrl.numid,
+                raw: unity,
+                label,
+                rise_db,
+            }),
+        }
+    }
+
+    fn write_control(&mut self, numid: u32, new_val: i64) -> bool {
+        let Some(ref alsa) = self.alsa else {
+            return false;
+        };
+        let Some(ref mut model) = self.model else {
+            return false;
+        };
+        let Some(ctrl) = model.controls.get(&numid).cloned() else {
+            self.set_status(format!("Control #{numid} not found"));
+            return false;
+        };
+        if let Err(e) = alsa.write_single(&ctrl, new_val) {
+            self.set_status(format!("Write failed: {e}"));
+            return false;
+        }
+        let readback = match model.controls.get_mut(&numid) {
+            Some(c) => alsa.refresh_control_value(c),
+            None => Err(format!("Control #{numid} disappeared")),
+        };
+        if let Err(e) = readback {
+            self.set_status(format!("Readback failed: {e}"));
+            return false;
+        }
+        model.recompute_derived();
+        true
+    }
+
+    fn tick(&mut self) {
+        self.expire_armed(Instant::now());
+
+        // Drain hardware events (physical button presses / plugin changes / access changes)
+        let mut disconnected = false;
+        let mut structural_rebuild = false;
+        if let (Some(alsa), Some(model)) = (&self.alsa, &mut self.model) {
+            if !alsa.exists() {
+                disconnected = true;
+            } else {
+                match alsa.drain_events() {
+                    Ok(events) => {
+                        let mid = model.meter_numid;
+                        if events.structural {
+                            if let Ok(ctrls) = alsa.enumerate() {
+                                let stream = read_stream_rate(model.card.index);
+                                *model = ScarlettModel::build(model.card.clone(), stream, ctrls);
+                                log::info(
+                                    Tui,
+                                    &log::rebuilt_message("controls added or removed", model),
+                                );
+                                structural_rebuild = true;
+                            }
+                        } else {
+                            let mut dirty = false;
+                            for id in events.meta_changed {
+                                if Some(id) == mid {
+                                    continue;
+                                }
+                                if let Some(updated) = alsa.describe_and_read(id) {
+                                    model.controls.insert(id, updated);
+                                    dirty = true;
+                                }
+                            }
+                            for id in events.value_changed {
+                                if Some(id) == mid {
+                                    continue;
+                                }
+                                if let Some(c) = model.controls.get_mut(&id) {
+                                    let _ = alsa.refresh_control_value(c);
+                                    dirty = true;
+                                }
+                            }
+                            if dirty {
+                                model.recompute_derived();
+                            }
+                        }
+                    }
+                    Err(_) => {
+                        disconnected = true;
+                    }
+                }
+            }
+        }
+
+        if disconnected {
+            if let Some(m) = &self.model {
+                log::warn(Tui, &format!("card {} disconnected", m.card.index));
+            }
+            self.alsa = None;
+            self.model = None;
+            self.generation = self.generation.wrapping_add(1);
+            self.clamp_cursors();
+            self.set_status("Scarlett disconnected — press r to rescan");
+            return;
+        }
+        if structural_rebuild {
+            self.generation = self.generation.wrapping_add(1);
+            self.clamp_cursors();
+        }
+
+        // Polling fallback when event subscription failed or waiting for FCP mixer controls.
+        if let (Some(alsa), Some(model)) = (&self.alsa, &mut self.model)
+            && (!alsa.events_subscribed || !model.has_mixer_controls())
+            && self.last_poll_fallback.elapsed() >= Duration::from_secs(2)
+        {
+            self.last_poll_fallback = Instant::now();
+            if let Ok(ctrls) = alsa.enumerate() {
+                let prev_len = model.controls.len();
+                let prev_avail = model.has_mixer_controls();
+                let stream = read_stream_rate(model.card.index);
+                let new_model = ScarlettModel::build(model.card.clone(), stream, ctrls);
+                let rebuilt = new_model.controls.len() != prev_len
+                    || new_model.has_mixer_controls() != prev_avail;
+                *model = new_model;
+                if rebuilt {
+                    log::info(Tui, &log::rebuilt_message("polling", model));
+                    self.generation = self.generation.wrapping_add(1);
+                    self.clamp_cursors();
+                }
+            }
+        }
+
+        // Poll live hardware meters on Overview tab
+        if self.tab == Tab::Overview
+            && let (Some(alsa), Some(model)) = (&self.alsa, &self.model)
+            && let Some(mid) = model.meter_numid
+            && let Some(mc) = model.controls.get(&mid)
+            && let Ok(raw) = alsa.read_values(mid, mc.kind, mc.count)
+        {
+            self.ingest_meters(raw, Instant::now());
+        }
+
+        // Periodically refresh active stream sample rate
+        if self.last_rate_check.elapsed() >= Duration::from_secs(1) {
+            self.last_rate_check = Instant::now();
+            if let Some(ref mut model) = self.model {
+                model.stream = read_stream_rate(model.card.index);
+            }
+        }
+    }
+
+    fn handle_key(&mut self, code: KeyCode, mods: KeyModifiers) {
+        if code == KeyCode::Char('c') && mods.contains(KeyModifiers::CONTROL) {
+            self.should_quit = true;
+            return;
+        }
+
+        // An armed safety action consumes its confirm key; Esc cancels it, and any
+        // other key cancels it and is then handled normally.
+        if let Some(armed) = self.armed.take() {
+            let live =
+                armed.generation == self.generation && armed.at.elapsed() < armed.action.window();
+            if live && armed.action.confirmed_by(code) {
+                self.fire_armed(armed.action);
+                return;
+            }
+            if code == KeyCode::Esc {
+                self.set_status("Cancelled");
+                return;
+            }
+        }
+
+        if self.show_help {
+            if keys::lookup(Scope::Help, code) == Some(Action::Cancel) {
+                self.show_help = false;
+            }
+            return;
+        }
+
+        // Route picker modal intercepts keys
+        if let Some(mut picker) = self.route_picker.take() {
+            // While filtering, typed characters edit the filter; Enter and the
+            // arrow keys still go through the keymap.
+            if picker.filtering {
+                match code {
+                    KeyCode::Char(c) => {
+                        picker.filter.push(c);
+                        picker.snap();
+                        self.route_picker = Some(picker);
+                        return;
+                    }
+                    KeyCode::Backspace => {
+                        picker.filter.pop();
+                        picker.snap();
+                        self.route_picker = Some(picker);
+                        return;
+                    }
+                    KeyCode::Esc => {
+                        picker.filtering = false;
+                        picker.filter.clear();
+                        self.route_picker = Some(picker);
+                        return;
+                    }
+                    _ => {}
+                }
+            }
+            match keys::lookup(Scope::Picker, code) {
+                Some(Action::Cancel) => {}
+                Some(Action::Filter) => {
+                    picker.filtering = true;
+                    self.route_picker = Some(picker);
+                }
+                Some(Action::Up) => {
+                    picker.step(-1);
+                    self.route_picker = Some(picker);
+                }
+                Some(Action::Down) => {
+                    picker.step(1);
+                    self.route_picker = Some(picker);
+                }
+                Some(Action::Confirm) if !picker.visible().contains(&picker.selected) => {
+                    self.set_status("No source matches the filter");
+                    self.route_picker = Some(picker);
+                }
+                Some(Action::Confirm) => {
+                    let valid_gen = picker.generation == self.generation
+                        && self
+                            .model
+                            .as_ref()
+                            .is_some_and(|m| m.card.index == picker.card_index);
+                    if !valid_gen {
+                        self.set_status("Route selection expired after device update");
+                        return;
+                    }
+                    let numid = picker.numid;
+                    let sel = picker.selected as i64;
+                    let label = picker
+                        .items
+                        .get(picker.selected)
+                        .cloned()
+                        .unwrap_or_default();
+                    let title = picker.title.clone();
+                    if self.write_control(numid, sel) {
+                        self.set_status(format!("{title} → {label}"));
+                    }
+                }
+                _ => {
+                    self.route_picker = Some(picker);
+                }
+            }
+            return;
+        }
+
+        let Some(action) = keys::lookup(self.tab.scope(), code) else {
+            return;
+        };
+        match action {
+            Action::Quit => {
+                self.should_quit = true;
+                return;
+            }
+            Action::GoTab(n) => {
+                self.go_tab(Tab::ALL[n.min(Tab::ALL.len() - 1)]);
+                return;
+            }
+            Action::NextTab => {
+                self.go_tab(Tab::ALL[(self.tab as usize + 1) % Tab::ALL.len()]);
+                return;
+            }
+            Action::PrevTab => {
+                let prev = (self.tab as usize + Tab::ALL.len() - 1) % Tab::ALL.len();
+                self.go_tab(Tab::ALL[prev]);
+                return;
+            }
+            Action::Rescan => {
+                self.refresh_all();
+                return;
+            }
+            Action::Help => {
+                self.show_help = true;
+                return;
+            }
+            Action::ClearClips => {
+                self.clips.clear();
+                self.set_status("Clip latches cleared");
+                return;
+            }
+            Action::SwitchCard if self.cards.len() > 1 && self.card_override.is_none() => {
+                let cur_pos = self
+                    .current_card_index
+                    .and_then(|idx| self.cards.iter().position(|c| c.index == idx))
+                    .unwrap_or(0);
+                let next_pos = (cur_pos + 1) % self.cards.len();
+                self.current_card_index = Some(self.cards[next_pos].index);
+                self.connect_current();
+                self.refresh_pipewire();
+                if let Some(ref m) = self.model {
+                    self.set_status(format!("Switched to {}", m.card.name));
+                }
+                return;
+            }
+            _ => {}
+        }
+
+        match self.tab {
+            Tab::Overview => {}
+            Tab::IoDevice => self.handle_io_key(action),
+            Tab::Routing => self.handle_routing_key(action),
+            Tab::Matrix => self.handle_matrix_key(action),
+            Tab::PipeWire => self.handle_pw_key(action),
+        }
+    }
+
+    fn go_tab(&mut self, tab: Tab) {
+        self.tab = tab;
+        if tab == Tab::PipeWire {
+            self.refresh_pipewire();
+        }
+    }
+
+    fn render(&self, f: &mut Frame) {
+        self.render_frame(f);
+        apply_render_opts(f.buffer_mut(), self.opts);
+    }
+
+    fn render_frame(&self, f: &mut Frame) {
+        let area = f.area();
+        if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
+            render_too_small(f, area);
+            return;
+        }
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                // One header line and one tab line; the body's own border is
+                // the rule under them (docs/DESIGN.md "Layout: Chrome").
+                Constraint::Length(1), // Header
+                Constraint::Length(1), // Tabs
+                Constraint::Min(8),    // Body
+                Constraint::Length(2), // Footer / key hints
+            ])
+            .split(area);
+
+        self.render_header(f, chunks[0]);
+        self.render_tabs(f, chunks[1]);
+
+        match self.tab {
+            Tab::Overview => self.render_overview(f, chunks[2]),
+            Tab::IoDevice => self.render_io(f, chunks[2]),
+            Tab::Routing => self.render_routing(f, chunks[2]),
+            Tab::Matrix => self.render_matrix(f, chunks[2]),
+            Tab::PipeWire => self.render_pipewire(f, chunks[2]),
+        }
+
+        self.render_footer(f, chunks[3]);
+
+        if let Some(ref picker) = self.route_picker {
+            self.render_route_picker(f, area, picker);
+        }
+        if self.show_help {
+            self.render_help(f, area);
+        }
+    }
+}
+
+pub fn run_tui(card_override: Option<u32>, opts: RenderOpts) -> io::Result<()> {
+    enable_raw_mode()?;
+    let mut stdout = io::stdout();
+    if let Err(e) = execute!(stdout, EnterAlternateScreen) {
+        let _ = disable_raw_mode();
+        return Err(e);
+    }
+    let _guard = TerminalGuard;
+
+    let backend = CrosstermBackend::new(stdout);
+    let mut terminal = Terminal::new(backend)?;
+
+    log::info(
+        Tui,
+        &format!(
+            "started (scarlett-tui {}, {})",
+            env!("CARGO_PKG_VERSION"),
+            log::card_choice(card_override)
+        ),
+    );
+    let mut app = App::new(card_override, opts);
+    let result = run_loop(&mut terminal, &mut app);
+    drop(app); // closes the card first, so "stopped" is the last line
+    match &result {
+        Ok(()) => log::info(Tui, "stopped"),
+        Err(e) => log::warn(Tui, &format!("stopped on a terminal error: {e}")),
+    }
+    log::shutdown();
+    result
+}
+
+fn run_loop(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    app: &mut App,
+) -> io::Result<()> {
+    while !app.should_quit {
+        app.tick();
+        terminal.draw(|f| app.render(f))?;
+        if event::poll(Duration::from_millis(50))?
+            && let Event::Key(k) = event::read()?
+            && k.kind == KeyEventKind::Press
+        {
+            app.handle_key(k.code, k.modifiers);
+        }
+    }
+    Ok(())
+}

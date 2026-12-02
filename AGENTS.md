@@ -42,7 +42,15 @@ event-driven `--daemon` JSON-lines interface.
 | `src/daemon.rs` | `--json` snapshot, `--list --json` card list, `--meters` peak report, and the event-driven JSON-lines daemon (`poll()` on stdin + ALSA control FDs + optional 20 Hz meter stream) |
 | `src/log.rs` | Event log (`~/.local/state/scarlett-tui/scarlett-tui.log`, `SCARLETT_TUI_LOG=off\|info\|debug`): size cap with one rotated copy, repeat counting, std-only UTC timestamps, the privacy scan test |
 | `src/report.rs` | `--report [--keep-name]`: the plain-text bug report, `alsactl store` under a timeout, and the `Name` blanking |
-| `src/ui.rs` | 5-tab Ratatui TUI using standard ANSI terminal colours |
+| `src/ui/mod.rs` | The 5-tab Ratatui TUI, which uses standard ANSI terminal colours: `App` and its state, `Tab`, connecting and rescanning the card, the event loop and key dispatch, the armed 48V and unity confirms, the frame layout. Each tab's file below holds its state, keys, drawing and tests |
+| `src/ui/overview.rs` | Tab 1, Overview: the meters, peak hold, clip latches, the input tags, and the body shown when the card cannot be opened |
+| `src/ui/io_device.rs` | Tab 2, I/O: the board's rows (`io_rows`), its keys and its drawing |
+| `src/ui/routing.rs` | Tab 3, Device routing: the routing table and the source picker |
+| `src/ui/matrix.rs` | Tab 4, Matrix: the mix grid, its cells and the output each mix feeds |
+| `src/ui/pw_graph.rs` | Tab 5, PipeWire graph: the link list, the `pw-dump` profile and volumes |
+| `src/ui/chrome.rs` | What frames every tab: header, tab bar, footer, the `?` overlay, the too-small message |
+| `src/ui/style.rs` | Shared styles (`secondary`, `decoration`, `badge`), `--no-color` and `--ascii` (`RenderOpts`, `ascii_for`), `truncate`, `window_start` |
+| `src/ui/tests.rs` | Tests that span tabs, the shared test helpers, the README demo (`demo_app`), the screenshot check, the hex-colour scan of `src/ui/`, and the ignored `capture_device_screens` |
 | `src/keys.rs` | The keymap: one `KEYMAP` table of scope, key and action drives the event loop, the footer hints and the `?` overlay, so they cannot drift |
 | `src/alsa_state.rs` | Test-only `alsactl store` parser (state file → `Vec<AlsaControl>`) and the `FIXTURES` expectation table that builds every supported model, its `--json` snapshot and every TUI tab offline |
 | `tests/fixtures/alsa-state/` | 20 verbatim `alsactl store` dumps of real devices from `alsa-scarlett-gui` `demo/`. Data, never edited: its README records the upstream commit, their status and what each multi-block file holds; read it before adding one |
@@ -130,7 +138,7 @@ event-driven `--daemon` JSON-lines interface.
     field or command added under a higher `JSON_PROTOCOL`
     (`src/daemon.rs`, docs/JSON.md "Version and protocol"); a test fails if
     it is above the binary's.
-- **ANSI palette colours only in `src/ui.rs`.** Avoid hardcoded RGB hex colours
+- **ANSI palette colours only in `src/ui/`.** Avoid hardcoded RGB hex colours
   in the TUI so it follows whichever terminal theme is active.
 - **DarkGray is decoration only.** Use `Color::DarkGray` for borders, the empty
   meter track and `·`, never for text a user must read; secondary text is
@@ -161,7 +169,7 @@ event-driven `--daemon` JSON-lines interface.
   draws, run `make screenshots` and commit `design/` in the same pull request.
   `make test` fails when `design/tui-*.svg` are stale, because a README that
   shows an old UI misleads users. To show a new state, change the `model_demo`
-  fixture in `src/model.rs` or `demo_app` in `src/ui.rs`, never edit the
+  fixture in `src/model.rs` or `demo_app` in `src/ui/tests.rs`, never edit the
   images. The demo must stay a plausible real device: real control names, no
   invented features.
 - **Privacy & cleanliness:** Never commit device serial numbers, `/home/<user>`
