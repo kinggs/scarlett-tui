@@ -69,7 +69,9 @@ section_body() {
 has_section() { # <section>: a heading with at least one non-blank line under it
   local body
   body=$(section_body "$1") || return 1
-  printf '%s\n' "$body" | grep -q '[^[:space:]]'
+  # A here-string, not a pipe: grep -q exits at its first match, and under
+  # pipefail a writer that had not finished then fails with "Broken pipe".
+  grep -q '[^[:space:]]' <<<"$body"
 }
 
 cmd=${1:-}
@@ -166,7 +168,7 @@ glibc)
   # Only glibc's own libraries, libgcc's unwinder and ALSA's: libasound is
   # linked dynamically, never statically (AGENTS.md).
   needed=$(readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
-  printf '%s\n' "$needed" | grep -qx 'libasound\.so\.2' || refuse "$bin does not link libasound.so.2 dynamically"
+  grep -qx 'libasound\.so\.2' <<<"$needed" || refuse "$bin does not link libasound.so.2 dynamically"
   other=$(printf '%s\n' "$needed" | grep -Evx 'lib(c|m|pthread|dl|rt)\.so\.[0-9]+|libgcc_s\.so\.1|libasound\.so\.2|ld-linux[-a-z0-9_.]*\.so\.[0-9]+' || true)
   [ -z "$other" ] || refuse "$bin links more than glibc, libgcc_s and libasound: $(echo "$other" | xargs)"
   echo "glibc ok: asks for GLIBC_$top at most (floor $floor); links $(echo "$needed" | xargs)"
@@ -201,7 +203,8 @@ archive)
   # {name}-{target}-v{version}/{bin}.
   tops=$(tar -tzf "$out/$name.tar.gz" | cut -d/ -f1 | sort -u)
   [ "$tops" = "$name" ] || refuse "$name.tar.gz does not hold exactly one top-level folder $name"
-  tar -tzf "$out/$name.tar.gz" | grep -qx "$name/scarlett-tui" || refuse "$name.tar.gz has no $name/scarlett-tui"
+  listing=$(tar -tzf "$out/$name.tar.gz")
+  grep -qx "$name/scarlett-tui" <<<"$listing" || refuse "$name.tar.gz has no $name/scarlett-tui"
   echo "archive ok: $out/$name.tar.gz"
   tar -tvzf "$out/$name.tar.gz"
   ;;

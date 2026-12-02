@@ -16,8 +16,22 @@
 set -euo pipefail
 
 dir=target/steps
-now() { date +%s%3N; }
-secs() { printf '%d.%d s' $(($1 / 1000)) $(($1 % 1000 / 100)); }
+# Milliseconds from a clock that never goes backwards: the kernel's uptime
+# (hundredths of a second). The wall clock did: a CI runner set its time
+# during a run and steps were reported as "0.-5 s". A machine without
+# /proc/uptime falls back to the wall clock, and a negative time reads 0.
+now() {
+  local up
+  if read -r up _ 2>/dev/null </proc/uptime && [[ $up =~ ^[0-9]+\.[0-9][0-9]$ ]]; then
+    echo "$((10#${up/./} * 10))"
+  else
+    date +%s%3N
+  fi
+}
+secs() {
+  local ms=$(($1 < 0 ? 0 : $1))
+  printf '%d.%d s' $((ms / 1000)) $((ms % 1000 / 100))
+}
 
 case ${1:-} in
 reset)
