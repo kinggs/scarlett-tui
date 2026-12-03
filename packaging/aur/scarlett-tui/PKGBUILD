@@ -1,6 +1,6 @@
 # Maintainer: Kenny Inggs <https://github.com/kinggs>
 #
-# DRAFT for the v0.1.0 release (3 December 2026). Steps on the day:
+# For v0.1.0 (3 December 2026); not yet published to the AUR. Steps:
 # packaging/aur/README.md in https://github.com/kinggs/scarlett-tui.
 # Built from the release's source tarball, following
 # https://wiki.archlinux.org/title/Rust_package_guidelines.
@@ -22,9 +22,9 @@ optdepends=(
   'alsa-utils: the alsactl store dump in --report'
 )
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-# PLACEHOLDER. The v0.1.0 tarball does not exist until the tag is pushed.
-# Replace with `updpkgsums` on the day; never publish with SKIP.
-sha256sums=('SKIP')
+# The v0.1.0 tarball's sum, filled in with `updpkgsums` on 3 December 2026.
+# Run `updpkgsums` again for a new version; never publish with SKIP.
+sha256sums=('ff95f397b3417df7661c305613e927608b5d9e62758901718ad64bb4bd8ddb80')
 
 prepare() {
   cd "$pkgname-$pkgver"

@@ -14,8 +14,18 @@ why). The Omarchy bar panel is not packaged: `omarchy plugin add`
 installs it.
 
 These files are the source of truth; the AUR repositories hold copies.
-Both carry `SKIP` checksums until the release exists, and must never be
-published with them. No `.SRCINFO` is kept here: it is generated from the
+Both carry the real checksums of `v0.1.0`, and must never be published
+with `SKIP`.
+
+**Status, 3 December 2026: built, not published.** Both were built against
+the published `v0.1.0` on one x86_64 Arch machine: `scarlett-tui-bin` with
+`makepkg -f` (its binary byte for byte the release's), `scarlett-tui` with
+`makepkg -f -d` and `RUSTUP_TOOLCHAIN` set to the installed toolchain
+(Cargo there comes from rustup), its tests passing. Neither name was taken
+on the AUR. Publishing waits on an AUR account: new registrations were
+closed that day ("temporarily closed", for everyone), with updates promised
+on the aur-general list and the Arch news feed. ⚠ `namcap` has not run;
+neither was built for `aarch64`. No `.SRCINFO` is kept here: it is generated from the
 PKGBUILD on the day.
 
 ## The maintainer's steps, once `v0.1.0` is published
