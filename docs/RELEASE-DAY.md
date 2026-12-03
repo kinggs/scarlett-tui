@@ -95,6 +95,11 @@ naming its own window and the README restructure (`rc.6`).
    mv ~/.local/bin/scarlett-tui ~/.local/bin/scarlett-tui.before
    ```
 
+   Then restart the panel's service, or it keeps running the daemon it
+   already started from the moved file and shows nothing wrong:
+   `omarchy-shell shell rescanPlugins` (not `make reload`, which installs
+   the binary again). Seen on 3 December 2026.
+
    Open the panel: "scarlett-tui is not installed". Click **Install TUI**
    and watch "Downloading…", "Checking the SHA-256…", "Checking that it
    starts…", "Installed…"; then `scarlett-tui --version` prints
@@ -148,12 +153,13 @@ naming its own window and the README restructure (`rc.6`).
 
 ## 7. Merge this branch
 
-15. **`docs/release-day` into `main`** (maintainer merges; agent may open
-    the pull request when asked): first delete the README bullet for any
-    route not published (the AUR one, the Cargo one), move the copies of
-    the PKGBUILDs with their real sums into `packaging/aur/`, and run
-    `make verify`. Squash and merge. Visitors see `stable`'s README until
-    the next release.
+15. **`docs/release-day` into `main`** (maintainer merges). Squash and
+    merge. Visitors see `stable`'s README until the next release.
+    - Correction, 3 December 2026: as drafted, this branch also added the
+      README's AUR and Cargo install routes, to be deleted here for any
+      route not published. They were taken out of the branch instead: a
+      route goes into the README in the pull request that follows its
+      publication, with the PKGBUILDs' real sums.
 
 ## 8. The marketplace
 
@@ -211,9 +217,10 @@ naming its own window and the README restructure (`rc.6`).
     hardware (`ubuntu-24.04-arm`); what is missing is a device.
 - `cargo binstall scarlett-tui` has never been tried (the crate is not on
   crates.io yet).
-- The **Install TUI** success path has never been seen from a click: its
-  progress and failure lines in the panel are unseen (the script itself ran
-  against `v0.1.0-rc.1`).
+- The **Install TUI** success path: cleared on 3 December 2026. The click
+  installed a file byte for byte the `v0.1.0` release binary, and the panel
+  showed the interface again. Kenny saw its progress lines briefly and
+  they read sensibly; their exact words were not noted.
 - Agents other than Codex were never started by **Ask agent** through
   Omarchy's launcher; their flags are read from `omarchy-agent`, not run
   ([AGENT-SANDBOXES.md](AGENT-SANDBOXES.md)).
@@ -221,8 +228,9 @@ naming its own window and the README restructure (`rc.6`).
   changes `.github/workflows/` (RELEASING.md, "Why it is built this way").
 - GitHub's default-branch behaviours in RELEASING.md's table, until
   `stable` is the default.
-- `gh release download` with no tag (README's route) takes the Latest
-  release; there is none before `v0.1.0`.
+- `gh release download` with no tag (README's route): cleared on
+  3 December 2026. Run as written after `v0.1.0` was published, it
+  downloaded, checked and installed `scarlett-tui 0.1.0`.
 - The AUR packages were built only against `v0.1.0-rc.4`, on one x86_64
   Arch machine: `makepkg -f` for `-bin`; `makepkg -f -d` for the source
   package (Cargo there comes from rustup, not pacman), with

@@ -12,8 +12,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `scarlett-tui-bin` (the release archive) under `packaging/aur/`, with the
   maintainer's steps. Both install `/usr/bin/scarlett-tui` and a plain
   terminal desktop entry; the Omarchy panel stays with `omarchy plugin add`.
-- README: the AUR and Cargo install routes (`cargo binstall`,
-  `cargo install`).
 - `docs/LISTING.md`, the Omarchy plugin marketplace listing as drafted, and
   `docs/RELEASE-DAY.md`, the release day checklist.
 - `docs/RELEASING.md`: the marketplace step of each release (the

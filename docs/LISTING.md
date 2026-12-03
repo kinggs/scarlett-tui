@@ -1,9 +1,21 @@
 # The Omarchy plugin marketplace listing
 
-**Status: a draft for release day, 3 December 2026. Nothing has been
-submitted.** The order of the steps is in
-[RELEASE-DAY.md](RELEASE-DAY.md); only the maintainer opens the
-submission.
+**Status: submitted by the maintainer on 3 December 2026, as
+[omacom/omarchy-plugin-marketplace#16675](https://github.com/omacom/omarchy-plugin-marketplace/issues/16675);
+awaiting a marketplace maintainer's review.** The tags sent were Bar,
+Media and System, with Audio suggested. The bot answered within a minute:
+
+- Validation: all five checks passed, "Quattro compatibility passed at
+  commit `27f6f8b`", "Ready for listing review".
+- Automated security baseline: "Manual review required", no findings, the
+  capabilities `privilege`, `remote-build` and `installer`, as the local
+  run below had said.
+
+Until it is approved, no full release is cut
+([RELEASING.md](RELEASING.md#the-omarchy-marketplace-and-each-release)).
+The rest of this page is the draft as written before the submission. The
+order of the steps is in [RELEASE-DAY.md](RELEASE-DAY.md); only the
+maintainer opens the submission.
 
 The marketplace is
 [omacom/omarchy-plugin-marketplace](https://github.com/omacom/omarchy-plugin-marketplace)
@@ -180,7 +192,7 @@ same result). The bot's run on the issue is the one that counts. ⚠ The scanner
 | `installer` | Capability | **Detected**: `scripts/install-binary.sh`, `scripts/install-binary-test.sh` (by name) |
 | `remote-build` | Capability | **Detected**: README's `git clone https://github.com/kinggs/scarlett-tui.git` (this repository) |
 | `privilege` | Capability | **Detected**: README sentences saying the project never runs `sudo` or `pkexec`, and the lines of `scripts/check-plugin.sh` that forbid them. The scanner's negation rule did not exclude these sentences |
-| `package-manager` | Capability | Not on `27f6f8b`. **This branch adds it**: the README's `cargo install --locked scarlett-tui` and the Remove line. It applies to the first listing update after this branch merges |
+| `package-manager` | Capability | Not on `27f6f8b`. A README line such as `cargo install --locked scarlett-tui` adds it (seen when this branch carried one, since taken out). It will apply to the first listing update after the Cargo or AUR routes go into the README |
 | `bundled-executable-binary` | Capability | Not found (no ELF in the repository) |
 | `service-management` | Capability | Not found |
 | `sudoers-modification` | Capability | Not found |

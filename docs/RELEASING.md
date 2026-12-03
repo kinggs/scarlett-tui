@@ -73,12 +73,27 @@ are the maintainer's.
 4. Check: `gh repo view kinggs/scarlett-tui --json defaultBranchRef` says
    `stable`; a fresh `git clone` lands on the release commit; an open pull
    request still has `main` as its base.
+   - **Check which branches each ruleset now covers.** A ruleset whose
+     target is "Default" follows the default branch. On 3 December 2026
+     the "Protect main" ruleset targeted it: at the switch `main` lost its
+     protection, and `stable` gained "pull request required", which would
+     have stopped the next release moving it. Fixed the same hour by
+     targeting `main` by name.
+     `gh api repos/kinggs/scarlett-tui/rules/branches/main` and the same
+     for `stable` list the rules that apply: `main` has `deletion`,
+     `non_fast_forward`, `pull_request` and `required_status_checks`;
+     `stable` has `deletion` and `non_fast_forward` only.
 5. Check Dependabot's next pull request has `main` as its base.
 6. Local clones: `git remote set-head origin --auto` updates
    `origin/HEAD`. Nothing here reads it: the fast gate compares against
    `origin/main` by name.
 
 To undo: make `main` the default branch again. Nothing else depends on it.
+
+Done on 3 December 2026, after `v0.1.0`: the default branch is `stable`, a
+fresh clone landed on the release commit, the open pull request kept
+`main` as its base, and `omarchy plugin validate` passed in that clone.
+⚠ Step 5 (Dependabot) waits for its next pull request.
 
 ## This may change
 
@@ -443,7 +458,9 @@ the marketplace has checked the new commit. How the listing was first
 made is in [LISTING.md](LISTING.md).
 
 ⚠ Read from the marketplace's own documents on 2 December 2026 (its commit
-`3366124`: `SUBMISSION.md`, `VERIFICATION.md`). Not yet done once; correct
+`3366124`: `SUBMISSION.md`, `VERIFICATION.md`). The first row was seen on
+3 December 2026: the submission's validation named the head of `stable`.
+The second row, a release after listing, is not yet done once; correct
 this section the first time it is.
 
 | When | What happens | What to do |

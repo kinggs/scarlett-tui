@@ -139,16 +139,6 @@ are for `x86_64` and `aarch64` Linux with glibc 2.35 or newer.
   ([what it checks](docs/PANEL.md#install-the-binary-from-the-panel)):
   `bash scripts/install-binary.sh` from a checkout or the panel's plugin
   folder.
-- **Arch Linux, from the AUR:**
-  [`scarlett-tui-bin`](https://aur.archlinux.org/packages/scarlett-tui-bin)
-  installs the release binary;
-  [`scarlett-tui`](https://aur.archlinux.org/packages/scarlett-tui) builds
-  it from the release's source. Both install `/usr/bin/scarlett-tui` and a
-  plain desktop entry, with your AUR helper or `makepkg`.
-- **With Cargo, from crates.io:** `cargo binstall scarlett-tui` fetches the
-  release binary ([cargo-binstall](https://github.com/cargo-bins/cargo-binstall));
-  `cargo install --locked scarlett-tui` builds it, and needs the build
-  tools listed under "From a checkout".
 - **From a checkout**, built with the pinned Rust. It needs Rust 1.88 or
   newer (the minimum, `rust-version` in `Cargo.toml`, tested in CI;
   development uses the pin in `rust-toolchain.toml` and `mise.toml`), a C
@@ -493,8 +483,7 @@ open; the TUI runs no background process.
 
 ### Remove
 
-A package (the AUR, or `cargo install`) is removed by the tool that
-installed it. From a checkout, `make uninstall` removes the binary, the desktop entry and
+From a checkout, `make uninstall` removes the binary, the desktop entry and
 a plugin link made by `make install-plugin`. A panel added with
 `omarchy plugin add` is removed with:
 
