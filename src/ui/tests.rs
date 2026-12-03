@@ -359,3 +359,29 @@ fn demo_shows_the_states_the_readme_promises() {
         assert!(matrix.contains(needle), "matrix lacks {needle:?}");
     }
 }
+
+#[test]
+fn window_title_is_saved_set_and_given_back_with_exact_bytes() {
+    // The panel's TUI button and the desktop entry (`Panel.qml`, `Makefile`)
+    // find an open TUI by this title; change all three together.
+    assert_eq!(WINDOW_TITLE, "io.github.kinggs.scarlett-tui");
+    let mut enter = Vec::new();
+    enter_title(&mut enter).expect("write to a buffer");
+    assert_eq!(
+        enter, b"\x1b[22;0t\x1b]0;io.github.kinggs.scarlett-tui\x07",
+        "push the title stack (XTWINOPS 22;0), then OSC 0"
+    );
+    let mut leave = Vec::new();
+    leave_title(&mut leave).expect("write to a buffer");
+    assert_eq!(leave, b"\x1b[23;0t", "pop the title stack (XTWINOPS 23;0)");
+}
+
+#[test]
+fn window_title_only_on_a_terminal_with_a_window() {
+    assert!(sets_title(true, Some("foot")));
+    assert!(sets_title(true, Some("xterm-256color")));
+    assert!(sets_title(true, None));
+    assert!(!sets_title(false, Some("xterm-256color")), "stdout piped");
+    assert!(!sets_title(true, Some("linux")), "the Linux console");
+    assert!(!sets_title(true, Some("dumb")));
+}

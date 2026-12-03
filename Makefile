@@ -185,15 +185,23 @@ screenshots: check-toolchain ## Re-render design/tui-*.svg and the PNGs from the
 # matches the whole class against a fixed list, so no id of our own is on it.
 # What let other programs take this launcher was the focus half:
 # `omarchy-launch-or-focus-tui --app-id=TUI.float` focuses any window whose
-# class is TUI.float. So the window gets a title of its own (LAUNCH_ID; the
-# TUI never sets one), and the launcher focuses by that title. The launch
-# command is what omarchy-launch-tui runs, plus --title (issue #60).
+# class is TUI.float. So the window gets a title of its own (LAUNCH_ID), and
+# the launcher focuses by that title. The launch command is what
+# omarchy-launch-tui runs, plus --title (issue #60).
+#
+# The TUI also sets that title itself when it starts (WINDOW_TITLE in
+# src/ui/mod.rs), so a TUI opened another way, such as Omarchy's
+# `omarchy-tui-install` entry, is focused too rather than opened twice.
+# omarchy-launch-or-focus matches its pattern as a case-insensitive regex
+# anywhere in a class or title; the leading ^ (LAUNCH_PATTERN) keeps a shell
+# whose title shows the plugin's folder from matching.
 LAUNCH_ID := $(PLUGIN_ID)
+LAUNCH_PATTERN := ^$(LAUNCH_ID)
 install: build ## Binary to ~/.local/bin and the desktop entry (PREFIX=~/.local)
 	install -Dm755 target/release/scarlett-tui "$(BINDIR)/scarlett-tui"
 	@mkdir -p "$(APPDIR)"
 	@if command -v omarchy-launch-or-focus >/dev/null 2>&1 && command -v xdg-terminal-exec >/dev/null 2>&1 && command -v uwsm-app >/dev/null 2>&1; then \
-	  exec_line='Exec=omarchy-launch-or-focus $(LAUNCH_ID) "uwsm-app -- xdg-terminal-exec --app-id=TUI.float --title=$(LAUNCH_ID) -e $(BINDIR)/scarlett-tui"'; \
+	  exec_line='Exec=omarchy-launch-or-focus $(LAUNCH_PATTERN) "uwsm-app -- xdg-terminal-exec --app-id=TUI.float --title=$(LAUNCH_ID) -e $(BINDIR)/scarlett-tui"'; \
 	  term_line='Terminal=false'; \
 	else \
 	  exec_line='Exec=$(BINDIR)/scarlett-tui'; \

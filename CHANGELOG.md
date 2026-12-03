@@ -10,6 +10,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [0.1.0] - 2026-12-03
 
 ### Added
+- The TUI names its terminal window `io.github.kinggs.scarlett-tui` while
+  it runs, and gives the terminal its old title back on exit where the
+  terminal keeps a title stack, so the panel's **TUI** button and the
+  desktop entry focus a TUI opened any other way (such as Omarchy's
+  `omarchy-tui-install` entry, seen opening a second window on 3 December
+  2026) instead of opening another. Their pattern is now anchored (`^`),
+  so a shell whose title shows the plugin's folder never matches.
 - README: install routes for the release (the checked archive with
   `sha256sum -c` and `gh attestation verify`, the install script, a
   checkout), and a troubleshooting entry for an application on PipeWire's
