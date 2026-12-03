@@ -10,9 +10,9 @@ hardware routing, the mix matrix and live hardware level meters, in one
 terminal window. Written in Rust with Ratatui, it talks straight to the
 mainline Linux kernel's `scarlett2` / FCP ALSA driver through `libasound`.
 
-**Install:** build it from a checkout ([Install](#install)). There is no
-packaged release yet; a one-line install goes here with the first release
-([#50](https://github.com/kinggs/scarlett-tui/issues/50)).
+**Install:** the checked binary from the
+[latest release](https://github.com/kinggs/scarlett-tui/releases/latest),
+or a checkout: every route is under [Install](#install).
 
 The terminal UI runs on any Linux distro, in any terminal. An optional bar
 panel is included for [Omarchy](https://omarchy.org) desktops. One compiled
@@ -304,22 +304,47 @@ flowchart LR
 
 ### Install the binary
 
-Build it from a checkout. This is the one way today; there is no packaged
-release yet.
+Pick one route. Each puts one `scarlett-tui` on your `PATH`, and
+`scarlett-tui --version` prints the version you have. The release builds
+are for `x86_64` and `aarch64` Linux with glibc 2.35 or newer.
 
-```sh
-git clone https://github.com/kinggs/scarlett-tui.git
-cd scarlett-tui
-mise install      # optional: installs the pinned Rust
-make install      # release build -> ~/.local/bin/scarlett-tui, plus a desktop entry
-```
+- **The release archive, checked.** In a new, empty folder, with the
+  GitHub CLI (`gh`):
 
-`make install` also writes `Scarlett TUI.desktop`: a plain `Terminal=true`
-entry, or Omarchy's floating terminal window where
-`omarchy-launch-or-focus` exists. `PREFIX=/some/dir` installs elsewhere.
+  ```sh
+  gh release download --repo kinggs/scarlett-tui --pattern "scarlett-tui-$(uname -m)-*" --pattern SHA256SUMS
+  sha256sum -c --ignore-missing SHA256SUMS
+  gh attestation verify scarlett-tui-*.tar.gz --repo kinggs/scarlett-tui
+  tar -xzf scarlett-tui-*.tar.gz
+  install -Dm755 scarlett-tui-*/scarlett-tui ~/.local/bin/scarlett-tui
+  ```
 
-To update, run `git pull` and `make install` again in the same checkout.
-`scarlett-tui --version` prints the installed version.
+  `sha256sum -c` checks the download against the release's checksums;
+  `gh attestation verify` (needs `gh auth login`) checks that this
+  repository's release workflow built it. Without `gh`, download the same
+  two files from the
+  [release page](https://github.com/kinggs/scarlett-tui/releases/latest)
+  and run the same lines from `sha256sum` on.
+- **The install script**, which does the same download and checks for you
+  and is what the panel's **Install TUI** button runs
+  ([what it checks](#install-the-binary-from-the-panel)):
+  `bash scripts/install-binary.sh` from a checkout or the panel's plugin
+  folder.
+- **From a checkout**, built with the pinned Rust:
+
+  ```sh
+  git clone https://github.com/kinggs/scarlett-tui.git
+  cd scarlett-tui
+  mise install      # optional: installs the pinned Rust
+  make install      # release build -> ~/.local/bin/scarlett-tui, plus a desktop entry
+  ```
+
+  `make install` also writes `Scarlett TUI.desktop`: a plain
+  `Terminal=true` entry, or Omarchy's floating terminal window where
+  `omarchy-launch-or-focus` exists. `PREFIX=/some/dir` installs elsewhere.
+
+To update, take the same route again: a newer release, or `git pull` and
+`make install` in the same checkout.
 
 ### Run the TUI (any Linux distro)
 
@@ -461,8 +486,8 @@ omarchy plugin update io.github.kinggs.scarlett-tui   # the panel
 and **Update TUI** in the panel when it asks, or `git pull` with
 `make install` in your binary checkout
 ([Install the binary](#install-the-binary)). The panel follows the default
-branch: `main` today, and the `stable` branch, which moves only at a
-release, once there is one ([docs/RELEASING.md](docs/RELEASING.md)). So the
+branch, `stable`, which moves only at a release
+([docs/RELEASING.md](docs/RELEASING.md)). So the
 panel can be newer than the binary. Update the plugin to get program fixes;
 the panel then offers **Update TUI**, with a small `↑` on its bar icon,
 whenever the binary's version is older than its own. When it needs a newer
@@ -605,6 +630,33 @@ Uninstalling changes no setting on the interface.
   [Requirements for the panel](#requirements-for-the-panel). If the install
   fails, the panel gives the reason; `bash scripts/install-binary.sh` in the
   plugin folder prints the same in a terminal.
+- **An application on PipeWire's JACK (seen with VCV Rack) is silent or
+  will not start playing.** Another stream was already running at a
+  different buffer size (quantum) when it started. In the Pro Audio profile
+  PipeWire keeps a running device's period, and the application's audio
+  library (RtAudio) rejects blocks of another size. This is not a fault of
+  the interface or of `scarlett-tui`.
+  - **See it:** `scarlett-tui --snapshot` prints a `quantum_mismatch`
+    finding naming the application and the size it asks for.
+  - **Fix it now:** `pw-metadata -n settings 0 clock.force-quantum 256`,
+    with the size the application asks for; the same line with `0` undoes
+    it. This woke Rack within seconds, without a restart.
+  - **Fix it for good:** a fixed quantum in PipeWire's configuration, a
+    file such as `~/.config/pipewire/pipewire.conf.d/10-fixed-quantum.conf`
+    holding
+    `context.properties = { default.clock.min-quantum = 256 default.clock.max-quantum = 256 }`
+    (the two values the same), read when PipeWire next starts. Every
+    stream then runs at that size. ⚠ Tried only as the runtime setting
+    (`pw-metadata -n settings 0 clock.max-quantum 256`), not as a file.
+  - **Do not** change the application's block size while it is silent:
+    Rack froze.
+  - Work upstream in RtAudio, both open on 2 December 2026:
+    [thestk/rtaudio#454](https://github.com/thestk/rtaudio/pull/454)
+    (callbacks for a changed buffer size and sample rate) and
+    [thestk/rtaudio#497](https://github.com/thestk/rtaudio/pull/497)
+    (JACK: `stopStream()` in step with the process callback).
+  - ⚠ Seen on one machine (Scarlett 4i4 3rd Gen, PipeWire 1.6.9),
+    2 December 2026.
 - **Something else.** Run `scarlett-tui --report > scarlett-report.txt`,
   read it, and attach it to an issue ([Event log and bug
   reports](#event-log-and-bug-reports)).
