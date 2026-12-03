@@ -564,10 +564,14 @@ Panel {
     // The same launcher as the desktop entry (Makefile, issue #60): the
     // window keeps the class TUI.float so Omarchy floats it, and is found
     // again by a title of its own, so this never focuses another program's
-    // floating terminal. Fixed strings only.
+    // floating terminal. The TUI sets that title itself (WINDOW_TITLE in
+    // src/ui/mod.rs), so a TUI opened any other way is found too; --title
+    // names the window before it starts. The pattern is a regex matched
+    // case-insensitively in any title: "^" keeps a shell whose title shows
+    // the plugin's folder from matching. Fixed strings only.
     Quickshell.execDetached([
       "omarchy-launch-or-focus",
-      root.launchId,
+      "^" + root.launchId,
       "uwsm-app -- xdg-terminal-exec --app-id=TUI.float --title=" + root.launchId + " -e scarlett-tui"
     ])
     root.close()

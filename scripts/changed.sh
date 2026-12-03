@@ -14,8 +14,8 @@
 #   - cargo test embeds docs/AGENT-BRIEF.md, docs/JSON.md, the Makefile and
 #     Service.qml, compares design/tui-*.svg, reads tests/fixtures/ and
 #     scans every file in src/ui/ for hex colours;
-#   - check-plugin reads the QML, manifest.json and scripts/, and lints
-#     every scripts/*.sh with ShellCheck;
+#   - check-plugin reads the QML, manifest.json, scripts/ and README.md's
+#     headings, and lints every scripts/*.sh with ShellCheck;
 #   - check-release copies Cargo.*, manifest.json, LICENSE, README.md and
 #     CREDITS.md, and reads the debug binary cargo test builds;
 #   - none reads packaging/ (the AUR PKGBUILDs, checked by makepkg by hand).
@@ -46,7 +46,8 @@ while IFS= read -r f; do
   scripts/release.sh | scripts/release-test.sh) a="release plugin" ;;
   scripts/about.toml | scripts/about.hbs) a="release" ;;
   scripts/ask-agent.sh | scripts/check-plugin.sh | scripts/reload-panel.sh | scripts/render-screenshots.sh) a="plugin" ;;
-  README.md | CREDITS.md | LICENSE) a="release" ;;
+  README.md) a="release plugin" ;; # check-plugin reads its headings
+  CREDITS.md | LICENSE) a="release" ;;
   docs/* | design/* | packaging/* | preview.png | CHANGELOG.md | AGENTS.md | CONTRIBUTING.md | CLAUDE.md | \
     CODE_OF_CONDUCT.md | SECURITY.md | deny.toml | .github/ISSUE_TEMPLATE/* | \
     .github/PULL_REQUEST_TEMPLATE.md | .github/dependabot.yml) a="" ;;

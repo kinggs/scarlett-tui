@@ -23,6 +23,21 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [0.1.0] - 2026-12-03
 
 ### Added
+- The TUI names its terminal window `io.github.kinggs.scarlett-tui` while
+  it runs, and gives the terminal its old title back on exit where the
+  terminal keeps a title stack, so the panel's **TUI** button and the
+  desktop entry focus a TUI opened any other way (such as Omarchy's
+  `omarchy-tui-install` entry, seen opening a second window on 3 December
+  2026) instead of opening another. Their pattern is now anchored (`^`),
+  so a shell whose title shows the plugin's folder never matches.
+- README: install routes for the release (the checked archive with
+  `sha256sum -c` and `gh attestation verify`, the install script, a
+  checkout), and a troubleshooting entry for an application on PipeWire's
+  JACK (seen with VCV Rack) that is silent after another stream started at
+  a different quantum.
+- The plugin's description (`manifest.json`, shown by the Omarchy plugin
+  marketplace) names the `scarlett-tui` program as its prerequisite first
+  (Kenny's ruling, 1 December 2026).
 - `scarlett-tui --snapshot [--follow]`: live readings in files for a
   coding agent whose sandbox cannot open `/dev/snd` or reach PipeWire
   (seen on 2 December 2026 with Codex, which could read only files).
@@ -167,6 +182,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   it shows when a piece is missing, updating, its keys, binding a key to
   toggle it, and what it leaves to Omarchy's Audio panel and the TUI; and
   "What this touches" (issues #53 and #54).
+- README restructured for a first-time reader (Kenny's ruling,
+  3 December 2026): supported hardware, then Install near the top, then
+  using the TUI, the panel, asking an agent, troubleshooting and removal.
+  The panel's detail moved to a new `docs/PANEL.md` (Omarchy only), each
+  troubleshooting entry in full to a new `docs/TROUBLESHOOTING.md`, and
+  building, testing, developing the panel and the architecture diagram to
+  `CONTRIBUTING.md`. `make check-plugin` fails when `## Install` or
+  `### Event log and bug reports` leaves the README: shipped panels open
+  `#install`, and `docs/JSON.md` links the other.
 - Offline tests for every supported model: 20 `alsactl store` dumps of real
   devices from `alsa-scarlett-gui` build each model, its `--json` snapshot
   and every TUI tab, checked against counts derived from the kernel's port

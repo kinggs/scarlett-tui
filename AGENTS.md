@@ -44,7 +44,7 @@ event-driven `--daemon` JSON-lines interface.
 | `src/report.rs` | `--report [--keep-name]`: the plain-text bug report, `alsactl store` under a timeout, and the `Name` blanking |
 | `src/snapshot.rs` | `--snapshot [--follow]`, `--snapshot-dir`: `state.json`, `meters.json` and `pipewire.json` in `snapshot/` beside the log, for an agent whose sandbox cannot read the device; the `pw-top` and `pw-metadata` parsers, `findings` (quantum mismatch, idle client, driver errors), the serial, home, user and host scrub, atomic 0600 writes (fixtures: `tests/fixtures/pw-top/`, `tests/fixtures/pw-metadata/`) |
 | `tests/snapshot_cli.rs` | Runs the real binary as `--snapshot --card 999` and `--snapshot --follow` in a temporary state folder (no device): the files, their modes and `updated`, no USB serial of any card on the machine in them, a refresh, and exit 0 on stdin EOF and on SIGTERM |
-| `src/ui/mod.rs` | The 5-tab Ratatui TUI, which uses standard ANSI terminal colours: `App` and its state, `Tab`, connecting and rescanning the card, the event loop and key dispatch, the armed 48V and unity confirms, the frame layout. Each tab's file below holds its state, keys, drawing and tests |
+| `src/ui/mod.rs` | The 5-tab Ratatui TUI, which uses standard ANSI terminal colours: `App` and its state, `Tab`, connecting and rescanning the card, the event loop and key dispatch, the armed 48V and unity confirms, the frame layout, the terminal guard and the window title (`WINDOW_TITLE`, set only when stdout is a terminal, pushed and popped on xterm's title stack; the panel's **TUI** button and the desktop entry find the window by it). Each tab's file below holds its state, keys, drawing and tests |
 | `src/ui/overview.rs` | Tab 1, Overview: the meters, peak hold, clip latches, the input tags, and the body shown when the card cannot be opened |
 | `src/ui/io_device.rs` | Tab 2, I/O: the board's rows (`io_rows`), its keys and its drawing |
 | `src/ui/routing.rs` | Tab 3, Device routing: the routing table and the source picker |
@@ -56,7 +56,7 @@ event-driven `--daemon` JSON-lines interface.
 | `src/keys.rs` | The keymap: one `KEYMAP` table of scope, key and action drives the event loop, the footer hints and the `?` overlay, so they cannot drift |
 | `src/alsa_state.rs` | Test-only `alsactl store` parser (state file → `Vec<AlsaControl>`) and the `FIXTURES` expectation table that builds every supported model, its `--json` snapshot and every TUI tab offline |
 | `tests/fixtures/alsa-state/` | 20 verbatim `alsactl store` dumps of real devices from `alsa-scarlett-gui` `demo/`. Data, never edited: its README records the upstream commit, their status and what each multi-block file holds; read it before adding one |
-| `tests/daemon_stdio.rs` | Spawns the real binary as `--daemon --card 999` (no device needed) and checks the disconnected snapshot, a `refresh` split across pipe writes, a stale `set` rejected with an `error`, and exit 0 on stdin EOF; that its event log records those, that `--json` and `SCARLETT_TUI_LOG=off` write none, and `--report` without a card |
+| `tests/daemon_stdio.rs` | Spawns the real binary as `--daemon --card 999` (no device needed) and checks the disconnected snapshot, a `refresh` split across pipe writes, a stale `set` rejected with an `error`, and exit 0 on stdin EOF; that its event log records those, that `--json` and `SCARLETT_TUI_LOG=off` write none, `--report` without a card, and that no mode but the TUI writes an escape sequence |
 | `src/screenshot_svg.rs` | Test-only SVG painter for the README screenshots; the only file with RGB colours |
 | `manifest.json` | Omarchy plugin manifest (`id: io.github.kinggs.scarlett-tui`) at repo root for marketplace compatibility |
 | `Service.qml` | Omarchy `service` entry point, loaded once for the whole shell: owns the one `scarlett-tui --daemon` process, all device state, the version handshake (`requiredProtocol`), the commands, the count of open panels (meters stream while one is open), and the daemon's states (starting, running, restarting with backoff, not installed, stopped after repeated failures) |
@@ -65,7 +65,7 @@ event-driven `--daemon` JSON-lines interface.
 | `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent through Omarchy's own launcher (`omarchy-agent-prompt`) with a fixed prompt, so with Omarchy's flags and none of its own; `--agent` for the panel's probe, `--print` for a dry run |
 | `scripts/install-binary.sh` | The panel's **Install TUI** / **Update TUI** (issue #52), also run by hand: downloads release `v<manifest version>` for `uname -m` from this repository's GitHub releases, checks its SHA-256 against `SHA256SUMS` (and its build attestation when `gh` is logged in), extracts only the binary, checks `--version`, and renames it into `~/.local/bin` in one step. `--print`, `--version`, `--tag` / `SCARLETT_TUI_RELEASE_TAG`, `--bin-dir` / `SCARLETT_TUI_BIN_DIR`, `--force`; exit codes in its header. What it trusts: docs/RELEASING.md "What the one-click install checks" |
 | `scripts/install-binary-test.sh` | `make check-install`: every refusal of `install-binary.sh` (bad hash, unknown machine, cut-off download, missing tools, a newer binary in the way, a link in the archive), with stand-in `curl` and `uname`; no network |
-| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (starts the agent only through `omarchy-agent-prompt`, with the fixed prompt and no flag of its own, also in its `--print` output), `install-binary.sh` (HTTPS from this repository's releases only, one `curl` with `--proto =https`, no `sudo`, `eval` or piping into a shell; the service's fixed command), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), `shellcheck` when installed, and `omarchy plugin validate` |
+| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (starts the agent only through `omarchy-agent-prompt`, with the fixed prompt and no flag of its own, also in its `--print` output), `install-binary.sh` (HTTPS from this repository's releases only, one `curl` with `--proto =https`, no `sudo`, `eval` or piping into a shell; the service's fixed command), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), the README headings live links depend on (`## Install`, which shipped panels open as `#install`, and `### Event log and bug reports`, linked from `docs/JSON.md`), `shellcheck` when installed, and `omarchy plugin validate` |
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
@@ -73,6 +73,11 @@ event-driven `--daemon` JSON-lines interface.
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
 | `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
 | `docs/RELEASING.md` | The release, run for two candidates (`v0.1.0-rc.1`, `rc.2`); a published release is final, so a fault is fixed in the next version and a release is tagged only from a commit a candidate has proven: the `stable` branch plugin users follow, what the workflow refuses and why it is built so, the maintainer's steps for a release candidate and a release, the checks after, versioning |
+| `docs/PANEL.md` | Omarchy only, for the person using the bar panel: its requirements, every state it shows when a piece is missing (with the ⚠ notes), what **Install TUI** does and what its check protects against, updating it, binding a key to it. The README keeps the short version |
+| `docs/TROUBLESHOOTING.md` | For everyone: each README troubleshooting entry in full, one heading each (the README links them), including the PipeWire quantum entry with its ⚠ and upstream links |
+| `docs/LISTING.md` | Omarchy only: the plugin marketplace submission as drafted for `v0.1.0`: each form field and its value, the maintainer notes, and what the marketplace's structure check and Automated Security Baseline say about this repository, with how the scanner was run |
+| `docs/RELEASE-DAY.md` | The checklist used for `v0.1.0`, each step marked maintainer or agent; a record, and the pattern for the next release's day |
+| `packaging/aur/` | The AUR packages `scarlett-tui` (from the release's source) and `scarlett-tui-bin` (the release archive), and the maintainer's steps to publish them. No gate reads them; `makepkg` by hand |
 | `docs/AGENT-SANDBOXES.md` | Per coding agent: whether its default sandbox sees `/dev/snd` and PipeWire, whether it can ask to leave the sandbox, and the setting that lets it; each answer marked verified or ⚠ guess |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
 | `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here, and in `scripts/about.toml` |
@@ -216,7 +221,7 @@ event-driven `--daemon` JSON-lines interface.
 | Pins and versions (`check-toolchain`, `check-versions`) | always | yes | yes (`make verify`) |
 | Formatting | `cargo fmt` rewrites, names each file | `fmt-check`, fixes nothing | yes |
 | Clippy, `cargo test`, release refusals | when `src/`, `tests/`, `docs/JSON.md`, `docs/AGENT-BRIEF.md`, `design/tui-*` or `Service.qml` changed | yes | yes |
-| Plugin check (QML, manifest, `ask-agent.sh`, ShellCheck, `omarchy plugin validate`) | when the QML, `manifest.json` or a script changed | yes | yes, without `qmllint` and `omarchy` |
+| Plugin check (QML, manifest, `ask-agent.sh`, README headings, ShellCheck, `omarchy plugin validate`) | when the QML, `manifest.json`, `README.md` or a script changed | yes | yes, without `qmllint` and `omarchy` |
 | Installer refusals (`check-install`) | when `scripts/install-binary*.sh` changed | yes | yes |
 | Release build | no | yes | yes, then a staged install |
 | `cargo deny`, the MSRV build | no | no | yes (jobs `deny`, `msrv`; need the network) |
@@ -352,6 +357,18 @@ Run `make reload` after any change; nothing reloads by itself.
    - **Close the issue when its pull request merges** (`gh issue close N`
      with a link to the pull request): "Closes #N" stops working once
      `stable` is the default branch (Kenny's ruling, 1 December 2026).
+   - **A release has a marketplace step, and it shapes when to release.**
+     The Omarchy plugin marketplace lists one checked commit. Each full
+     release moves `stable`, and the listing shows "Update unverified"
+     until the maintainer files the marketplace's verification form with
+     the new commit's hash. While a first listing is awaiting approval,
+     no full release is cut. So: group fixes into a release, run the
+     marketplace's scanner on the candidate's commit before the release
+     tag, and say in the pull request when a change adds an install or
+     package-manager command to the README (it changes what the scanner
+     reports). Agents prepare the form's values; only the maintainer
+     files it
+     ([docs/RELEASING.md](docs/RELEASING.md#the-omarchy-marketplace-and-each-release)).
 2. Add or update unit tests in `src/model.rs`, `src/pipewire.rs`, or
    `src/daemon.rs` for any parsing, routing, or model change. A model change
    must keep every row of `FIXTURES` in `src/alsa_state.rs` passing; change a

@@ -328,6 +328,9 @@ are locked and its tag cannot be moved.
    `git ls-remote origin refs/heads/stable 'refs/tags/v0.1.0^{}'` show the
    same commit.
 5. The checks after, below.
+6. Once the plugin is listed in the Omarchy marketplace: the maintainer
+   files its verification form for the new commit
+   ([The Omarchy marketplace and each release](#the-omarchy-marketplace-and-each-release)).
 
 **If the `stable` job fails** and the release is published, move it by hand,
 fast-forward only (never `--force`):
@@ -372,7 +375,8 @@ It builds on these release files.
 ## What the one-click install checks
 
 The panel's **Install TUI** and **Update TUI** run
-[`scripts/install-binary.sh`](../scripts/install-binary.sh). It installs
+[`scripts/install-binary.sh`](../scripts/install-binary.sh) (its steps, for
+the person: [PANEL.md](PANEL.md#install-the-binary-from-the-panel)). It installs
 the release `v<version>`, where `<version>` is `manifest.json`'s, so the
 panel and the binary agree. The release needs nothing new for it, but the
 script depends on these staying as they are:
@@ -430,6 +434,51 @@ published release cannot be replaced. That narrows the "can edit releases"
 row for people without `gh` to a new release, not a changed one.
 `v0.1.0-rc.2` reports `isImmutable: true`; `v0.1.0-rc.1`, published before
 the setting, does not.
+
+## The Omarchy marketplace and each release
+
+The plugin marketplace lists one checked commit of this repository, not
+the repository. So a release is not finished for marketplace users until
+the marketplace has checked the new commit. How the listing was first
+made is in [LISTING.md](LISTING.md).
+
+⚠ Read from the marketplace's own documents on 2 December 2026 (its commit
+`3366124`: `SUBMISSION.md`, `VERIFICATION.md`). Not yet done once; correct
+this section the first time it is.
+
+| When | What happens | What to do |
+|---|---|---|
+| The first submission is open, not yet approved | The bot checked the head of the default branch (`stable`) when the issue opened. If `stable` moves, that check no longer holds and runs again | **Cut no full release.** Candidates (`vX.Y.Z-rc.N`) are safe: they never move `stable` |
+| A full release after the plugin is listed | The release workflow moves `stable`. The marketplace shows the plugin as "Update unverified" until the new commit is checked | The maintainer files the marketplace's "Plugin verification" form, choosing "Verify and publish a newer upstream commit", with the full commit hash below |
+| A candidate, a merge to `main`, a documentation change | Nothing. The marketplace reads only `stable` | Nothing |
+
+The hash the form asks for is the release's commit, all 40 characters:
+
+```sh
+git ls-remote origin refs/heads/stable 'refs/tags/vX.Y.Z^{}'
+```
+
+Both lines print the same hash. An agent may print it and draft the form's
+text; only the maintainer files it.
+
+**Keep the cost down:**
+
+- **One form per release**, with a wait for a marketplace maintainer each
+  time. So group fixes into a release; do not cut one for a change no user
+  would notice. The README visitors see is `stable`'s too, so a
+  documentation fix reaches them only with a release.
+- **Know the scan result before tagging.** The marketplace's Automated
+  Security Baseline reads the README and scripts of the exact commit. Run
+  its scanner on the candidate's commit before the release tag
+  ([LISTING.md](LISTING.md#the-automated-security-baseline) says how it
+  was run): a finding after the tag costs another release.
+- **A new capability needs accepting again.** The listing was accepted
+  with the capabilities `installer`, `remote-build` and `privilege`. A
+  change that adds one (a `cargo install` or package-manager line in the
+  README adds `package-manager`) is still publishable, and a marketplace
+  maintainer must accept the new set. Say so in the form's notes.
+- **Never move `stable` by hand to hurry a listing.** It moves only at a
+  release.
 
 ## Versioning
 

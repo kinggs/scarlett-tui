@@ -6,33 +6,39 @@ agent may run the read-only parts and draft, and the maintainer acts). The
 long form of each release step is in [RELEASING.md](RELEASING.md); this
 page links to it rather than repeating it.
 
-The commit is fixed: `660ee17` ("Add --snapshot: live readings and
-plain-word findings an agent can read (#74)"), proven by `v0.1.0-rc.4`.
+The commit is fixed: `27f6f8b` ("Restructure the README: hardware, then
+Install near the top; detail to docs (#79)"), proven by `v0.1.0-rc.6`.
 Nothing merges into `main` before the tag.
+
+Correction, 3 December 2026: this page was drafted on 2 December for commit
+`660ee17`, proven by `v0.1.0-rc.4`. Three changes then went in before the
+tag, each proven by a further candidate: the README's install routes and
+the plugin description naming its prerequisite (`rc.5`), then the TUI
+naming its own window and the README restructure (`rc.6`).
 
 ## Decisions to make first
 
 - **crates.io: yes or no.** Publishing is permanent: a published version
   can never be removed or replaced, only yanked. A separate, explicit yes.
-- **The marketplace description** cannot name the prerequisite at
-  `660ee17` ([LISTING.md](LISTING.md#kennys-ruling-and-where-it-can-go)):
-  list `v0.1.0` now with the prerequisite in Maintainer notes (A), or hold
-  the listing for the next release (B).
+- **The marketplace description:** settled. As drafted this was a choice
+  between listing without the prerequisite or holding the listing; the
+  description was changed before the tag instead
+  ([LISTING.md](LISTING.md#kennys-ruling-and-where-it-can-go)).
 - **The marketplace tags:** `bar`, `media`, and `quickshell` or `system`.
 - **The AUR:** both packages, one, or none. The `# Maintainer:` line
   names a GitHub profile; add an e-mail if wanted.
 
 ## 1. Before the tag
 
-1. **The commit is still `660ee17`** (agent may prepare):
+1. **The commit is still `27f6f8b`** (agent may prepare):
 
    ```sh
    git ls-remote origin refs/heads/main
-   git rev-parse 'v0.1.0-rc.4^{commit}'
+   git rev-parse 'v0.1.0-rc.6^{commit}'
    ```
 
-   Both print `660ee17844e2c3c28c9a3fd584f3bfd5fb2061a3`. If `main` moved,
-   stop: the tag goes on `660ee17` all the same ([A published release is
+   Both print `27f6f8b65921bbcd585e0a699f30fa412be42454`. If `main` moved,
+   stop: the tag goes on `27f6f8b` all the same ([A published release is
    final](RELEASING.md#a-published-release-is-final)).
 2. **The publish gate** (agent may prepare), on a fresh `main`:
    [RELEASING.md, Cutting a release candidate, step 4](RELEASING.md#cutting-a-release-candidate)
@@ -46,7 +52,7 @@ Nothing merges into `main` before the tag.
    ```sh
    git switch main
    git pull --ff-only
-   git tag -a v0.1.0 660ee17844e2c3c28c9a3fd584f3bfd5fb2061a3 -m "scarlett-tui 0.1.0"
+   git tag -a v0.1.0 27f6f8b65921bbcd585e0a699f30fa412be42454 -m "scarlett-tui 0.1.0"
    git push origin v0.1.0
    ```
 
@@ -59,7 +65,7 @@ Nothing merges into `main` before the tag.
    git ls-remote origin refs/heads/stable 'refs/tags/v0.1.0^{}'
    ```
 
-   Both lines show `660ee17…`. If the `stable` job failed, move it by hand
+   Both lines show `27f6f8b…`. If the `stable` job failed, move it by hand
    (maintainer): [RELEASING.md, "If the stable job fails"](RELEASING.md#cutting-a-release),
    with `bash scripts/release.sh stable v0.1.0 -` for this first release.
 6. **The checks after** (agent may prepare):
@@ -112,7 +118,7 @@ Nothing merges into `main` before the tag.
     gh repo view kinggs/scarlett-tui --json defaultBranchRef
     ```
 
-    Then a fresh `git clone` lands on `660ee17`, and an open pull request
+    Then a fresh `git clone` lands on `27f6f8b`, and an open pull request
     still has `main` as its base.
 
 ## 5. crates.io (only after a separate yes)
@@ -159,12 +165,12 @@ Nothing merges into `main` before the tag.
     omarchy plugin validate .
     ```
 
-    The default branch is `stable`, at `660ee17…`; the validate prints
+    The default branch is `stable`, at `27f6f8b…`; the validate prints
     nothing and exits 0 in a checkout of `stable`.
 17. **The submission** (maintainer only), with the exact title and body in
     [LISTING.md](LISTING.md): `gh issue create --repo omacom/omarchy-plugin-marketplace --title "[Plugin]: Scarlett TUI" --body-file <file>`,
     or the "Submit a plugin" form. The validation comment must name commit
-    `660ee17`; the baseline is expected to say `review-required` with the
+    `27f6f8b`; the baseline is expected to say `review-required` with the
     capabilities `installer`, `remote-build` and `privilege`, and no
     finding (LISTING.md).
 18. **Leave `stable` alone** until the listing is published: a moved head
@@ -195,8 +201,14 @@ Nothing merges into `main` before the tag.
 
 ## Still unverified (⚠) on the morning
 
-- The `aarch64` binary has never run on real arm64 hardware, only in CI;
-  the `-bin` and source PKGBUILDs were never built for `aarch64`.
+- The `aarch64` binary has never read a Focusrite interface on an arm64
+  machine, and the panel has never run on arm64 Omarchy. The release
+  workflow does build it, run every test and start it (`--version`,
+  `--list`, `--agent-brief`) on a native arm64 runner. The `-bin` and
+  source PKGBUILDs were never built for `aarch64`.
+  - Correction, 3 December 2026: this first said the binary "has never run
+    on real arm64 hardware, only in CI". The CI runner is real arm64
+    hardware (`ubuntu-24.04-arm`); what is missing is a device.
 - `cargo binstall scarlett-tui` has never been tried (the crate is not on
   crates.io yet).
 - The **Install TUI** success path has never been seen from a click: its

@@ -60,14 +60,19 @@ Kenny's ruling (1 December 2026): the listing names the `scarlett-tui`
 binary as a prerequisite and gives clear install steps; if the form has no
 such field, the prerequisite goes first in the description.
 
-The description is `manifest.json`'s, at the listed commit, and `v0.1.0`
-is tagged on `660ee17`, whose description is:
+**Settled, 3 December 2026:** the description was changed before the tag
+(pull request #77, proven by `v0.1.0-rc.5`), so the `v0.1.0` listing
+carries the prerequisite first, as ruled. What follows is the record of
+the choice as it stood on 2 December.
+
+The description is `manifest.json`'s, at the listed commit. `v0.1.0` was
+then to be tagged on `660ee17`, whose description was:
 
 > Mixer, routing and live meters for Focusrite Scarlett, Clarett and
 > Vocaster interfaces, in the bar.
 
-So the `v0.1.0` listing cannot carry the prerequisite in its description.
-A decision for the maintainer (RELEASE-DAY.md lists it):
+So that listing could not carry the prerequisite in its description. The
+choice put to the maintainer:
 
 - **A. List `v0.1.0` now**, with the prerequisite first in Maintainer
   notes, and change `manifest.json`'s `description` in the next release,
@@ -77,8 +82,8 @@ A decision for the maintainer (RELEASE-DAY.md lists it):
 - **B. Hold the listing until the next release** carries the new
   description.
 
-A proposed description for that release (298 characters; the limit is
-500):
+The description proposed then, and now in `manifest.json` (298 characters;
+the limit is 500):
 
 > Needs the scarlett-tui program: the panel's Install TUI button downloads
 > the release binary, checks its SHA-256 and installs it to ~/.local/bin.
@@ -157,14 +162,15 @@ A static scan of the exact commit; it never runs the plugin. Outcomes:
 marketplace maintainer accepts them in `approved-and-verified`),
 `needs-fixes` (a finding).
 
-**Run on `660ee17`, the `v0.1.0` commit:** the marketplace's own scanner
+**Run on `27f6f8b`, the `v0.1.0` commit:** the marketplace's own scanner
 (`scripts/security-baseline.mjs` at its commit `3366124`), run on this
 machine against `kinggs/scarlett-tui` at
-`660ee17844e2c3c28c9a3fd584f3bfd5fb2061a3`, read from GitHub. It reported
-**`review-required`, no findings**, three capabilities. The bot's run on
-the issue is the one that counts. ⚠ The scanner may change before then.
+`27f6f8b65921bbcd585e0a699f30fa412be42454`, read from GitHub. It reported
+**`review-required`, no findings**, three capabilities (first run on
+`660ee17` on 2 December; run again on `27f6f8b` on 3 December with the
+same result). The bot's run on the issue is the one that counts. ⚠ The scanner may change before then.
 
-| Pattern | Kind | Result on `660ee17` |
+| Pattern | Kind | Result on `27f6f8b` |
 |---|---|---|
 | `curl-pipe-shell` (a download run by a shell, or run later unverified) | Finding | Not found |
 | `cargo-git-unpinned` (`cargo install --git` without a full `--rev`) | Finding | Not found |
@@ -173,8 +179,8 @@ the issue is the one that counts. ⚠ The scanner may change before then.
 | `privileged-process-control-from-shared-temp` | Finding | Not found |
 | `installer` | Capability | **Detected**: `scripts/install-binary.sh`, `scripts/install-binary-test.sh` (by name) |
 | `remote-build` | Capability | **Detected**: README's `git clone https://github.com/kinggs/scarlett-tui.git` (this repository) |
-| `privilege` | Capability | **Detected**: README lines 19, 254 and 549, each saying the project never runs `sudo` or `pkexec`, and `scripts/check-plugin.sh` lines 121 and 164, which forbid them. The scanner's negation rule did not exclude these sentences |
-| `package-manager` | Capability | Not on `660ee17`. **This branch adds it**: the README's `cargo install --locked scarlett-tui` and the Remove line. It applies to the first listing update after this branch merges |
+| `privilege` | Capability | **Detected**: README sentences saying the project never runs `sudo` or `pkexec`, and the lines of `scripts/check-plugin.sh` that forbid them. The scanner's negation rule did not exclude these sentences |
+| `package-manager` | Capability | Not on `27f6f8b`. **This branch adds it**: the README's `cargo install --locked scarlett-tui` and the Remove line. It applies to the first listing update after this branch merges |
 | `bundled-executable-binary` | Capability | Not found (no ELF in the repository) |
 | `service-management` | Capability | Not found |
 | `sudoers-modification` | Capability | Not found |
@@ -191,11 +197,11 @@ is not proposed.
 
 ## The order on the day
 
-1. `v0.1.0` published; `stable` created at the tag (`660ee17`).
+1. `v0.1.0` published; `stable` created at the tag (`27f6f8b`).
 2. `stable` made the default branch, and checked
    ([RELEASING.md, "The switch"](RELEASING.md#the-switch)).
 3. The submission, by the maintainer. The validation comment must name
-   commit `660ee17`.
+   commit `27f6f8b`.
 4. `stable` does not move until the listing is published.
 
 The full checklist is [RELEASE-DAY.md](RELEASE-DAY.md).
