@@ -291,6 +291,32 @@ if code != 42:
 print(f"version check ok ({len(cases)} cases run in {os.path.basename(qml_tool)}, manifest {version} parses)")
 PY
 
+# README headings that live code links to (Kenny's ruling, 3 December
+# 2026). Panels already installed open the repository URL + "#install"
+# (Panel.qml's Open install page, `O`), and cannot be changed after a
+# release; docs/JSON.md links README.md#event-log-and-bug-reports. GitHub
+# makes each anchor from the heading's words, so these headings keep their
+# words and level. Headings inside fenced code blocks do not count.
+python3 - <<'PY'
+import sys
+from pathlib import Path
+
+REQUIRED = {
+    "## Install": "Panel.qml opens <repository URL>#install",
+    "### Event log and bug reports": "docs/JSON.md links README.md#event-log-and-bug-reports",
+}
+headings, fenced = set(), False
+for line in Path("README.md").read_text(encoding="utf-8").splitlines():
+    if line.lstrip().startswith("```"):
+        fenced = not fenced
+    elif not fenced and line.startswith("#"):
+        headings.add(line.rstrip())
+missing = [f"{h!r} ({why})" for h, why in REQUIRED.items() if h not in headings]
+if missing:
+    sys.exit("README.md: missing heading " + "; ".join(missing))
+print(f"readme check ok ({len(REQUIRED)} headings that live links depend on)")
+PY
+
 if command -v shellcheck >/dev/null 2>&1 && shellcheck --version >/dev/null 2>&1; then
   shellcheck scripts/*.sh
   echo "shellcheck ok"

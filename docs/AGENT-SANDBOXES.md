@@ -28,6 +28,24 @@ code.claude.com/docs/en/sandboxing and /permissions; Antigravity,
 antigravity.google/docs/sandbox and its permissions page; Copilot CLI,
 its built-in help and docs.github.com.
 
+## Why Ask agent starts agents as Omarchy does
+
+The README's [Ask an agent](../README.md#ask-an-agent) says how the
+panel's button starts the agent. In short, for the person reading it:
+
+Why it is so: started plain, Codex's sandbox hid the sound devices and the
+session could not ask to leave it, so the agent could read nothing live
+([below](#correction-2-december-2026-the-launcher-now-starts-agents-as-omarchy-does)).
+Until 2 December 2026 the button started the agent with no permission flag
+at all.
+
+Some agents' sandboxes hide the sound devices. Codex's does: there the
+agent must ask you to run its reads outside the sandbox, and it can ask
+only when Codex trusts the folder it started in (or `approval_policy =
+"on-request"` is set in `~/.codex/config.toml`). Without that it can only
+tell you which keys to press. What is known for each agent is in the
+table above.
+
 ## Codex in an untrusted folder
 
 The second `Ask agent` session (issue #56) started Codex in `~/Work`, a

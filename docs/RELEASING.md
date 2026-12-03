@@ -372,7 +372,8 @@ It builds on these release files.
 ## What the one-click install checks
 
 The panel's **Install TUI** and **Update TUI** run
-[`scripts/install-binary.sh`](../scripts/install-binary.sh). It installs
+[`scripts/install-binary.sh`](../scripts/install-binary.sh) (its steps, for
+the person: [PANEL.md](PANEL.md#install-the-binary-from-the-panel)). It installs
 the release `v<version>`, where `<version>` is `manifest.json`'s, so the
 panel and the binary agree. The release needs nothing new for it, but the
 script depends on these staying as they are:
