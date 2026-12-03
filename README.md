@@ -420,6 +420,14 @@ omarchy bar move io.github.kinggs.scarlett-tui --before omarchy.audio   # option
 Then open the panel and click **Install TUI**, or
 [install the binary](#install-the-binary) by hand first.
 
+A binary installed from the panel or a release archive gets no app-launcher
+entry (only `make install` writes one). Omarchy's own wizard makes one:
+`omarchy-tui-install "Scarlett TUI" scarlett-tui float audio-card`. It opens
+the TUI floating at 113×35 ⚠ (one Omarchy machine, 3 December 2026), and the
+panel's **TUI** button focuses that window rather than opening a second one,
+because the TUI names its window `io.github.kinggs.scarlett-tui` however it
+was started.
+
 ### Install the binary from the panel
 
 Nothing is downloaded until you click **Install TUI** (or **Update TUI**).

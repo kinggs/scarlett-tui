@@ -152,3 +152,42 @@ fn report_without_a_card_still_prints_and_exits_like_json() {
     );
     let _ = fs::remove_dir_all(&state_home);
 }
+
+/// Only the interactive TUI names the terminal window (`WINDOW_TITLE` in
+/// `src/ui/mod.rs`). Every other mode writes no escape sequence at all:
+/// not the title, nor its push or pop. Their stdout is a pipe here; the
+/// title code is reached only from `ui::run_tui`.
+#[test]
+fn non_tui_modes_write_no_escape_sequences() {
+    let bin = env!("CARGO_BIN_EXE_scarlett-tui");
+    let state_home = temp_state_home("notitle");
+    let modes: &[&[&str]] = &[
+        &["--version"],
+        &["--list"],
+        &["--list", "--json"],
+        &["--json", "--card", "999"],
+        &["--daemon", "--card", "999"],
+        &["--meters", "1", "--card", "999"],
+        &["--report", "--card", "999"],
+        &["--snapshot", "--card", "999"],
+        &["--snapshot-dir"],
+        &["--agent-brief"],
+        &["--json-doc"],
+    ];
+    for args in modes {
+        let out = Command::new(bin)
+            .args(*args)
+            .env("XDG_STATE_HOME", &state_home)
+            .env("SCARLETT_TUI_LOG", "off")
+            .stdin(Stdio::null())
+            .output()
+            .expect("run scarlett-tui");
+        for (name, bytes) in [("stdout", &out.stdout), ("stderr", &out.stderr)] {
+            assert!(
+                !bytes.contains(&0x1b),
+                "{args:?} wrote an escape sequence to {name}"
+            );
+        }
+    }
+    let _ = fs::remove_dir_all(&state_home);
+}

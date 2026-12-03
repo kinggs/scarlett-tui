@@ -21,7 +21,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout},
 };
 use std::collections::HashMap;
-use std::io;
+use std::io::{self, IsTerminal};
 use std::time::{Duration, Instant};
 
 mod chrome;
@@ -143,14 +143,67 @@ struct Armed {
     generation: u64,
 }
 
-/// RAII guard that restores raw mode, alternate screen, and cursor even on panic.
-struct TerminalGuard;
+/// The terminal window title the interactive TUI sets while it runs: the
+/// reverse-DNS id the program uses everywhere (the plugin id, the desktop
+/// entry's `--title`). Any window manager or launcher can then find an open
+/// TUI by its title however it was started, from a desktop entry, a
+/// launcher wizard or a shell. On Omarchy the panel's TUI button and the
+/// desktop entry `make install` writes focus it with
+/// `omarchy-launch-or-focus '^io.github.kinggs.scarlett-tui'`; the `^`
+/// keeps a shell whose prompt shows the plugin's folder from matching.
+pub(crate) const WINDOW_TITLE: &str = "io.github.kinggs.scarlett-tui";
+
+/// xterm's "push the icon and window title on the stack" (XTWINOPS 22;0),
+/// so the title the terminal had comes back on exit. Crossterm has
+/// `SetTitle` but no push or pop. Terminals without a title stack ignore
+/// the sequence, as they ignore any `CSI ... t` they do not know.
+struct PushTitle;
+
+impl crossterm::Command for PushTitle {
+    fn write_ansi(&self, f: &mut impl std::fmt::Write) -> std::fmt::Result {
+        f.write_str("\x1b[22;0t")
+    }
+}
+
+/// xterm's "pop the icon and window title from the stack" (XTWINOPS 23;0).
+struct PopTitle;
+
+impl crossterm::Command for PopTitle {
+    fn write_ansi(&self, f: &mut impl std::fmt::Write) -> std::fmt::Result {
+        f.write_str("\x1b[23;0t")
+    }
+}
+
+/// Whether to set the window title: only when stdout is a terminal, and not
+/// on the Linux console or a dumb terminal, which have no window to name.
+fn sets_title(stdout_is_terminal: bool, term: Option<&str>) -> bool {
+    stdout_is_terminal && !matches!(term, Some("linux" | "dumb"))
+}
+
+/// Save the terminal's title, then name the window [`WINDOW_TITLE`].
+fn enter_title(out: &mut impl io::Write) -> io::Result<()> {
+    execute!(out, PushTitle, crossterm::terminal::SetTitle(WINDOW_TITLE))
+}
+
+/// Give the terminal back the title [`enter_title`] saved.
+fn leave_title(out: &mut impl io::Write) -> io::Result<()> {
+    execute!(out, PopTitle)
+}
+
+/// RAII guard that restores raw mode, alternate screen, cursor and window
+/// title even on panic.
+struct TerminalGuard {
+    titled: bool,
+}
 
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
         let _ = disable_raw_mode();
         let mut stdout = io::stdout();
         let _ = execute!(stdout, LeaveAlternateScreen, Show);
+        if self.titled {
+            let _ = leave_title(&mut stdout);
+        }
     }
 }
 
@@ -838,11 +891,16 @@ impl App {
 pub fn run_tui(card_override: Option<u32>, opts: RenderOpts) -> io::Result<()> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
+    let titled = sets_title(stdout.is_terminal(), std::env::var("TERM").ok().as_deref())
+        && enter_title(&mut stdout).is_ok();
     if let Err(e) = execute!(stdout, EnterAlternateScreen) {
         let _ = disable_raw_mode();
+        if titled {
+            let _ = leave_title(&mut stdout);
+        }
         return Err(e);
     }
-    let _guard = TerminalGuard;
+    let _guard = TerminalGuard { titled };
 
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
