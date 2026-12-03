@@ -188,6 +188,11 @@ SHA-256, and puts one file in `~/.local/bin`; no password, no package, and
 never over a newer binary
 ([what it checks](docs/PANEL.md#install-the-binary-from-the-panel)).
 
+A binary installed from the panel or a release archive gets no app-launcher
+entry (only `make install` writes one). Omarchy's own wizard makes one:
+`omarchy-tui-install "Scarlett TUI" scarlett-tui float audio-card`. It opens
+the TUI floating at 113×35 ⚠ (one Omarchy machine, 3 December 2026).
+
 ## Using the TUI
 
 ### The tabs
