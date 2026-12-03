@@ -41,7 +41,9 @@ missing, wrong, confusing or broken:
 4. **Matrix:** do mix levels change what you hear?
 5. **PipeWire:** are the Scarlett's links shown?
 
-Writes need no per-model check: a write to a control the driver marks
+On `scarlett2` models the meters need no hardware check: the driver puts them
+in routing order before userspace reads them (Geoffrey Bennett, by email,
+November 2026). Writes need no per-model check: a write to a control the driver marks
 writable works on every model, and one that fails is a driver bug
 (Geoffrey Bennett, by email, November 2026). Report such a failure anyway, so
 it can be passed on.
