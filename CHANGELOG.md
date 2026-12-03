@@ -10,6 +10,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [0.1.0] - 2026-12-03
 
 ### Added
+- README: install routes for the release (the checked archive with
+  `sha256sum -c` and `gh attestation verify`, the install script, a
+  checkout), and a troubleshooting entry for an application on PipeWire's
+  JACK (seen with VCV Rack) that is silent after another stream started at
+  a different quantum.
+- The plugin's description (`manifest.json`, shown by the Omarchy plugin
+  marketplace) names the `scarlett-tui` program as its prerequisite first
+  (Kenny's ruling, 1 December 2026).
 - `scarlett-tui --snapshot [--follow]`: live readings in files for a
   coding agent whose sandbox cannot open `/dev/snd` or reach PipeWire
   (seen on 2 December 2026 with Codex, which could read only files).
