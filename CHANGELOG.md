@@ -12,13 +12,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `scarlett-tui-bin` (the release archive) under `packaging/aur/`, with the
   maintainer's steps. Both install `/usr/bin/scarlett-tui` and a plain
   terminal desktop entry; the Omarchy panel stays with `omarchy plugin add`.
-- README: install routes for the release (the checked archive with
-  `sha256sum -c` and `gh attestation verify`, the install script, the AUR,
-  `cargo binstall` and `cargo install`), and a troubleshooting entry for an
-  application on PipeWire's JACK (seen with VCV Rack) that is silent after
-  another stream started at a different quantum.
+- README: the AUR and Cargo install routes (`cargo binstall`,
+  `cargo install`).
 - `docs/LISTING.md`, the Omarchy plugin marketplace listing as drafted, and
   `docs/RELEASE-DAY.md`, the release day checklist.
+- `docs/RELEASING.md`: the marketplace step of each release (the
+  verification form for the new commit, no release while a first listing
+  awaits approval, the scan before the tag).
 
 ## [0.1.0] - 2026-12-03
 
