@@ -75,6 +75,9 @@ event-driven `--daemon` JSON-lines interface.
 | `docs/RELEASING.md` | The release, run for two candidates (`v0.1.0-rc.1`, `rc.2`); a published release is final, so a fault is fixed in the next version and a release is tagged only from a commit a candidate has proven: the `stable` branch plugin users follow, what the workflow refuses and why it is built so, the maintainer's steps for a release candidate and a release, the checks after, versioning |
 | `docs/PANEL.md` | Omarchy only, for the person using the bar panel: its requirements, every state it shows when a piece is missing (with the ⚠ notes), what **Install TUI** does and what its check protects against, updating it, binding a key to it. The README keeps the short version |
 | `docs/TROUBLESHOOTING.md` | For everyone: each README troubleshooting entry in full, one heading each (the README links them), including the PipeWire quantum entry with its ⚠ and upstream links |
+| `docs/LISTING.md` | Omarchy only: the plugin marketplace submission as drafted for `v0.1.0`: each form field and its value, the maintainer notes, and what the marketplace's structure check and Automated Security Baseline say about this repository, with how the scanner was run |
+| `docs/RELEASE-DAY.md` | The checklist used for `v0.1.0`, each step marked maintainer or agent; a record, and the pattern for the next release's day |
+| `packaging/aur/` | The AUR packages `scarlett-tui` (from the release's source) and `scarlett-tui-bin` (the release archive), and the maintainer's steps to publish them. No gate reads them; `makepkg` by hand |
 | `docs/AGENT-SANDBOXES.md` | Per coding agent: whether its default sandbox sees `/dev/snd` and PipeWire, whether it can ask to leave the sandbox, and the setting that lets it; each answer marked verified or ⚠ guess |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
 | `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here, and in `scripts/about.toml` |
@@ -354,6 +357,18 @@ Run `make reload` after any change; nothing reloads by itself.
    - **Close the issue when its pull request merges** (`gh issue close N`
      with a link to the pull request): "Closes #N" stops working once
      `stable` is the default branch (Kenny's ruling, 1 December 2026).
+   - **A release has a marketplace step, and it shapes when to release.**
+     The Omarchy plugin marketplace lists one checked commit. Each full
+     release moves `stable`, and the listing shows "Update unverified"
+     until the maintainer files the marketplace's verification form with
+     the new commit's hash. While a first listing is awaiting approval,
+     no full release is cut. So: group fixes into a release, run the
+     marketplace's scanner on the candidate's commit before the release
+     tag, and say in the pull request when a change adds an install or
+     package-manager command to the README (it changes what the scanner
+     reports). Agents prepare the form's values; only the maintainer
+     files it
+     ([docs/RELEASING.md](docs/RELEASING.md#the-omarchy-marketplace-and-each-release)).
 2. Add or update unit tests in `src/model.rs`, `src/pipewire.rs`, or
    `src/daemon.rs` for any parsing, routing, or model change. A model change
    must keep every row of `FIXTURES` in `src/alsa_state.rs` passing; change a

@@ -1,0 +1,79 @@
+# Maintainer: Kenny Inggs <https://github.com/kinggs>
+#
+# For v0.1.0 (3 December 2026); not yet published to the AUR. Steps:
+# packaging/aur/README.md in https://github.com/kinggs/scarlett-tui.
+# Built from the release's source tarball, following
+# https://wiki.archlinux.org/title/Rust_package_guidelines.
+
+pkgname=scarlett-tui
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Keyboard-first terminal UI for Focusrite Scarlett, Clarett and Vocaster USB audio interfaces'
+arch=('x86_64' 'aarch64')
+url='https://github.com/kinggs/scarlett-tui'
+license=('MIT')
+# What the binary links: glibc, libgcc_s and libasound.so.2, and nothing
+# else (scripts/release.sh "glibc" refuses a release binary that links more).
+depends=('alsa-lib' 'glibc' 'libgcc')
+makedepends=('cargo')
+# The programs scarlett-tui runs when they are there; it works without them.
+optdepends=(
+  'pipewire: PipeWire graph tab, profile and volumes (pw-link, pw-dump), --snapshot (pw-metadata, pw-top)'
+  'alsa-utils: the alsactl store dump in --report'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# The v0.1.0 tarball's sum, filled in with `updpkgsums` on 3 December 2026.
+# Run `updpkgsums` again for a new version; never publish with SKIP.
+sha256sums=('ff95f397b3417df7661c305613e927608b5d9e62758901718ad64bb4bd8ddb80')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  # The source pins its development toolchain in rust-toolchain.toml;
+  # RUSTUP_TOOLCHAIN overrides it for rustup users. The minimum is 1.88.
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  # No device needed: the tests build every supported model from the
+  # alsactl state files in tests/fixtures/, which the tag's tarball holds.
+  cargo test --frozen
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 target/release/scarlett-tui "$pkgdir/usr/bin/scarlett-tui"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md CHANGELOG.md CREDITS.md -t "$pkgdir/usr/share/doc/$pkgname/"
+
+  # A plain desktop entry: the TUI in the desktop's default terminal. It is
+  # the entry `make install` writes where Omarchy is absent. The Omarchy
+  # variant (a floating window through omarchy-launch-or-focus) is not
+  # shipped: a system package must work on any desktop. The file has the
+  # same name as the one `make install` writes, so a per-user entry in
+  # ~/.local/share/applications takes its place for that user.
+  # The Omarchy bar panel is not packaged: `omarchy plugin add` installs it.
+  install -dm755 "$pkgdir/usr/share/applications"
+  printf '%s\n' \
+    '[Desktop Entry]' \
+    'Version=1.0' \
+    'Name=Scarlett TUI' \
+    'Comment=Focusrite Scarlett mixer, routing matrix, live meters, and PipeWire links' \
+    'Exec=scarlett-tui' \
+    'Terminal=true' \
+    'Type=Application' \
+    'Icon=audio-card' \
+    'Categories=AudioVideo;Audio;Mixer;' \
+    > "$pkgdir/usr/share/applications/Scarlett TUI.desktop"
+  chmod 644 "$pkgdir/usr/share/applications/Scarlett TUI.desktop"
+}

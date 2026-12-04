@@ -17,7 +17,8 @@
 #   - check-plugin reads the QML, manifest.json, scripts/ and README.md's
 #     headings, and lints every scripts/*.sh with ShellCheck;
 #   - check-release copies Cargo.*, manifest.json, LICENSE, README.md and
-#     CREDITS.md, and reads the debug binary cargo test builds.
+#     CREDITS.md, and reads the debug binary cargo test builds;
+#   - none reads packaging/ (the AUR PKGBUILDs, checked by makepkg by hand).
 set -euo pipefail
 
 base=${1:-origin/main}
@@ -47,7 +48,7 @@ while IFS= read -r f; do
   scripts/ask-agent.sh | scripts/check-plugin.sh | scripts/reload-panel.sh | scripts/render-screenshots.sh) a="plugin" ;;
   README.md) a="release plugin" ;; # check-plugin reads its headings
   CREDITS.md | LICENSE) a="release" ;;
-  docs/* | design/* | preview.png | CHANGELOG.md | AGENTS.md | CONTRIBUTING.md | CLAUDE.md | \
+  docs/* | design/* | packaging/* | preview.png | CHANGELOG.md | AGENTS.md | CONTRIBUTING.md | CLAUDE.md | \
     CODE_OF_CONDUCT.md | SECURITY.md | deny.toml | .github/ISSUE_TEMPLATE/* | \
     .github/PULL_REQUEST_TEMPLATE.md | .github/dependabot.yml) a="" ;;
   *) a="all" ;; # the Makefile, Cargo's files, the pins, CI, these scripts, anything new

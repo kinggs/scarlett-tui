@@ -7,6 +7,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- AUR packages `scarlett-tui` (built from the release's source) and
+  `scarlett-tui-bin` (the release archive) under `packaging/aur/`, with the
+  maintainer's steps. Both install `/usr/bin/scarlett-tui` and a plain
+  terminal desktop entry; the Omarchy panel stays with `omarchy plugin add`.
+- `docs/LISTING.md`, the Omarchy plugin marketplace listing as drafted, and
+  `docs/RELEASE-DAY.md`, the release day checklist.
+- `docs/RELEASING.md`: the marketplace step of each release (the
+  verification form for the new commit, no release while a first listing
+  awaits approval, the scan before the tag).
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

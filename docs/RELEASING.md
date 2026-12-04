@@ -73,12 +73,27 @@ are the maintainer's.
 4. Check: `gh repo view kinggs/scarlett-tui --json defaultBranchRef` says
    `stable`; a fresh `git clone` lands on the release commit; an open pull
    request still has `main` as its base.
+   - **Check which branches each ruleset now covers.** A ruleset whose
+     target is "Default" follows the default branch. On 3 December 2026
+     the "Protect main" ruleset targeted it: at the switch `main` lost its
+     protection, and `stable` gained "pull request required", which would
+     have stopped the next release moving it. Fixed the same hour by
+     targeting `main` by name.
+     `gh api repos/kinggs/scarlett-tui/rules/branches/main` and the same
+     for `stable` list the rules that apply: `main` has `deletion`,
+     `non_fast_forward`, `pull_request` and `required_status_checks`;
+     `stable` has `deletion` and `non_fast_forward` only.
 5. Check Dependabot's next pull request has `main` as its base.
 6. Local clones: `git remote set-head origin --auto` updates
    `origin/HEAD`. Nothing here reads it: the fast gate compares against
    `origin/main` by name.
 
 To undo: make `main` the default branch again. Nothing else depends on it.
+
+Done on 3 December 2026, after `v0.1.0`: the default branch is `stable`, a
+fresh clone landed on the release commit, the open pull request kept
+`main` as its base, and `omarchy plugin validate` passed in that clone.
+⚠ Step 5 (Dependabot) waits for its next pull request.
 
 ## This may change
 
@@ -328,6 +343,9 @@ are locked and its tag cannot be moved.
    `git ls-remote origin refs/heads/stable 'refs/tags/v0.1.0^{}'` show the
    same commit.
 5. The checks after, below.
+6. Once the plugin is listed in the Omarchy marketplace: the maintainer
+   files its verification form for the new commit
+   ([The Omarchy marketplace and each release](#the-omarchy-marketplace-and-each-release)).
 
 **If the `stable` job fails** and the release is published, move it by hand,
 fast-forward only (never `--force`):
@@ -431,6 +449,53 @@ published release cannot be replaced. That narrows the "can edit releases"
 row for people without `gh` to a new release, not a changed one.
 `v0.1.0-rc.2` reports `isImmutable: true`; `v0.1.0-rc.1`, published before
 the setting, does not.
+
+## The Omarchy marketplace and each release
+
+The plugin marketplace lists one checked commit of this repository, not
+the repository. So a release is not finished for marketplace users until
+the marketplace has checked the new commit. How the listing was first
+made is in [LISTING.md](LISTING.md).
+
+⚠ Read from the marketplace's own documents on 2 December 2026 (its commit
+`3366124`: `SUBMISSION.md`, `VERIFICATION.md`). The first row was seen on
+3 December 2026: the submission's validation named the head of `stable`.
+The second row, a release after listing, is not yet done once; correct
+this section the first time it is.
+
+| When | What happens | What to do |
+|---|---|---|
+| The first submission is open, not yet approved | The bot checked the head of the default branch (`stable`) when the issue opened. If `stable` moves, that check no longer holds and runs again | **Cut no full release.** Candidates (`vX.Y.Z-rc.N`) are safe: they never move `stable` |
+| A full release after the plugin is listed | The release workflow moves `stable`. The marketplace shows the plugin as "Update unverified" until the new commit is checked | The maintainer files the marketplace's "Plugin verification" form, choosing "Verify and publish a newer upstream commit", with the full commit hash below |
+| A candidate, a merge to `main`, a documentation change | Nothing. The marketplace reads only `stable` | Nothing |
+
+The hash the form asks for is the release's commit, all 40 characters:
+
+```sh
+git ls-remote origin refs/heads/stable 'refs/tags/vX.Y.Z^{}'
+```
+
+Both lines print the same hash. An agent may print it and draft the form's
+text; only the maintainer files it.
+
+**Keep the cost down:**
+
+- **One form per release**, with a wait for a marketplace maintainer each
+  time. So group fixes into a release; do not cut one for a change no user
+  would notice. The README visitors see is `stable`'s too, so a
+  documentation fix reaches them only with a release.
+- **Know the scan result before tagging.** The marketplace's Automated
+  Security Baseline reads the README and scripts of the exact commit. Run
+  its scanner on the candidate's commit before the release tag
+  ([LISTING.md](LISTING.md#the-automated-security-baseline) says how it
+  was run): a finding after the tag costs another release.
+- **A new capability needs accepting again.** The listing was accepted
+  with the capabilities `installer`, `remote-build` and `privilege`. A
+  change that adds one (a `cargo install` or package-manager line in the
+  README adds `package-manager`) is still publishable, and a marketplace
+  maintainer must accept the new set. Say so in the form's notes.
+- **Never move `stable` by hand to hurry a listing.** It moves only at a
+  release.
 
 ## Versioning
 
