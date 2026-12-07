@@ -77,6 +77,7 @@ event-driven `--daemon` JSON-lines interface.
 | `docs/RELEASE-DAY.md` | The checklist used for `v0.1.0`, each step marked maintainer or agent; a record, and the pattern for the next release's day |
 | `packaging/aur/` | The AUR packages `scarlett-tui` (from the release's source) and `scarlett-tui-bin` (the release archive), and the maintainer's steps to publish them. No gate reads them; `makepkg` by hand |
 | `docs/AGENT-SANDBOXES.md` | Per coding agent: whether its default sandbox sees `/dev/snd` and PipeWire, whether it can ask to leave the sandbox, and the setting that lets it; each answer marked verified or ⚠ guess |
+| `docs/ASK-AGENT.md` | Omarchy only: the strategy behind the panel's **Ask agent** button: the philosophy (consent enforced by the agent's own permission system, not promised by a prompt), the history of the three rulings, Kenny's live tests of each started agent, the agents not started and why (from vendor documentation, ⚠ untested), how to add an agent, and the agent's own folder |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
 | `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here, and in `scripts/about.toml` |
 | `.github/workflows/release.yml` | The release, on a `v*` tag: refusals first, then both Linux targets built natively in an `ubuntu:22.04` container (glibc floor 2.35), archives, `SHA256SUMS`, attestations, the GitHub release, and a fast-forward of `stable` for a full release. A dry run on pull requests that touch release files and on a run by hand. `docs/RELEASING.md` has the steps |
@@ -135,6 +136,8 @@ event-driven `--daemon` JSON-lines interface.
       A new or changed row is a ruling for the maintainer, with its
       evidence in
       [docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode).
+      The reasoning, the live tests and the steps to propose a row are
+      in [docs/ASK-AGENT.md](docs/ASK-AGENT.md#how-to-add-an-agent).
     - **Say `starts <agent> in its ask-first mode`**, never "it asks before
       every change": agents run what they class as read-only without
       asking, and approvals the person saved earlier still apply. The

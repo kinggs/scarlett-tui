@@ -4,10 +4,15 @@ Omarchy only. This is the reasoning and the evidence behind the bar
 panel's **Ask agent** button. What a press does, for the person using the
 panel, is in [PANEL.md](PANEL.md) and the README.
 
-**This document merges after pull request
-[#83](https://github.com/kinggs/scarlett-tui/pull/83).** It describes the
-rule #83 brings in, as of its final commit `56fa673` (7 December 2026).
-Nothing links here yet; the maintainer adds the links afterwards.
+It describes the rule pull request
+[#83](https://github.com/kinggs/scarlett-tui/pull/83) brought in, as of
+its final commit `56fa673`.
+
+Note, 7 December 2026: this document was written to merge after #83, and
+said then that nothing linked here yet. #83 merged as described at
+`56fa673`, and the rule shipped in v0.1.1. The document is now linked from
+`AGENTS.md`, [PANEL.md](PANEL.md),
+[AGENT-SANDBOXES.md](AGENT-SANDBOXES.md) and the README.
 
 ## The philosophy
 

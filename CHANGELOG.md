@@ -7,6 +7,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+- `docs/ASK-AGENT.md`, the strategy and live tests behind **Ask agent**, is
+  now linked from `AGENTS.md` (and listed in its map), `docs/PANEL.md`,
+  `docs/AGENT-SANDBOXES.md` and the README.
+
 ### Fixed
 - `make reload` (and `make install-plugin`) restarts the panel's daemon
   again after a binary-only change: on Omarchy 4.6.0 a plugin rescan only

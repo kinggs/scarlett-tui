@@ -423,7 +423,8 @@ starts most agents in their "do not stop to ask" mode):
 Some agents' sandboxes hide the sound devices. Why the button starts agents
 this way, how each command was checked, and what is known for each agent,
 is in
-[docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode).
+[docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode);
+the reasoning and the live tests are in [docs/ASK-AGENT.md](docs/ASK-AGENT.md).
 
 ### When the agent cannot read the interface
 

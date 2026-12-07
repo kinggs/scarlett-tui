@@ -234,6 +234,9 @@ person's approval in the agent itself; it no longer launches through
 Omarchy's launcher.** This replaces the 2 December ruling, as that one
 replaced the issue #40 ruling; both are kept above.
 
+The strategy behind this ruling and the record of the live tests, kept up
+to date as agents are added, are in [ASK-AGENT.md](ASK-AGENT.md).
+
 ### The allow-list
 
 `scripts/ask-agent.sh` starts only these agents, each with exactly this
