@@ -229,7 +229,7 @@ The terminal UI, on any Linux:
 - **Tab 4 — Matrix:** dynamic 2D dB grid (`Mix A..Z × In 01..NN`); each mix
   column names the output it feeds.
 - **Tab 5 — PipeWire graph:** live `pw-link` view filtered to Scarlett nodes
-  first (toggle `a` for all nodes) so software loopbacks stand out beside
+  first (toggle `f` for all nodes) so software loopbacks stand out beside
   hardware routing, with `x` to disconnect. These links are software and are
   not stored on the interface. With `pw-dump` available, the tab also names
   the card's PipeWire profile and shows any software volume that is not
@@ -266,12 +266,12 @@ A key means one thing on every tab; the full table is in
 | `Space` | Toggle a switch; 48V needs `Space` twice |
 | `Enter` | Open the route picker; set the source |
 | `x` | Disconnect: route off, or remove a PipeWire link |
-| `a` | Show all PipeWire links (Tab 5) |
+| `f` | Show all PipeWire links (Tab 5; `a` until 0.1.1) |
 | `C` | Clear clip latches |
 | `c` | Switch card (when multiple Focusrite interfaces are connected) |
 | `r` | Rescan ALSA & PipeWire state |
 | `?` | Help overlay |
-| `A` | Copy the agent prompt ([Ask an agent](#ask-an-agent)) |
+| `a` / `A` | Copy the agent prompt ([Ask an agent](#ask-an-agent)) |
 | `q` / `Ctrl+C` | Quit |
 
 ### CLI modes
@@ -390,7 +390,7 @@ Tell it to run `scarlett-tui --agent-brief` and follow it. The brief, in
 The brief is instructions, not enforcement. Where your agent has permission
 prompts switched on, they are the first brake.
 
-In the TUI, `A` copies that prompt for you to paste into an agent you
+In the TUI, `a` (or `A`) copies that prompt for you to paste into an agent you
 start yourself. It starts nothing. It sends the prompt to the terminal's
 clipboard (the OSC 52 escape), which some terminals ignore, so `?` also
 shows the prompt as text to select.

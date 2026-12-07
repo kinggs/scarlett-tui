@@ -4,7 +4,7 @@ Omarchy only. This is the reasoning and the evidence behind the bar
 panel's **Ask agent** button. What a press does, for the person using the
 panel, is in [PANEL.md](PANEL.md) and the README.
 One section is general Linux, added 7 December 2026:
-[the TUI's `A`](#the-tuis-a-the-clipboard-route-on-any-linux).
+[the TUI's `a` and `A`](#the-tuis-a-and-a-the-clipboard-route-on-any-linux).
 
 It describes the rule pull request
 [#83](https://github.com/kinggs/scarlett-tui/pull/83) brought in, as of
@@ -69,12 +69,12 @@ instruction to ask was the only brake.
 The sessions, tables and reasons behind each ruling are in
 [AGENT-SANDBOXES.md](AGENT-SANDBOXES.md).
 
-## The TUI's `A`: the clipboard route, on any Linux
+## The TUI's `a` and `A`: the clipboard route, on any Linux
 
 Added 7 December 2026, at Kenny's request: a way to copy the prompt from
 the TUI itself, with nothing Omarchy-specific in it.
 
-- **`A` in the TUI copies the same fixed prompt** the panel uses
+- **`a` or `A` in the TUI copies the same fixed prompt** the panel uses
   (`AGENT_PROMPT` in `src/brief.rs`; a test keeps it equal to `PROMPT` in
   `scripts/ask-agent.sh`). It works on every tab and in the `?` overlay,
   with or without an interface.
@@ -91,8 +91,11 @@ the TUI itself, with nothing Omarchy-specific in it.
   the prompt as plain text to select by hand.
 - **Seen working in foot:** Kenny pressed `A` and the paste gave the exact
   prompt (7 December 2026, one machine). ⚠ No other terminal checked.
-- **Every tab's footer shows `A agent prompt`**, before `? help`. Kenny, 7
+- **Every tab's footer shows `a agent prompt`**, before `? help`. Kenny, 7
   December 2026: with the key only inside `?`, it was not easy to find.
+- **Both cases** (Kenny's ruling, 7 December 2026), as in the panel. The
+  key was `A` only until then; the PipeWire graph's all-links toggle moved
+  from `a` to `f` to free it ([DESIGN.md](DESIGN.md#agent-prompt)).
 
 ## Tested examples
 

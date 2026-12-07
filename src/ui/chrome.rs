@@ -574,7 +574,7 @@ mod tests {
                 for w in [80, 95, 160] {
                     let hints = row_text(&render_to_buffer(&app, w, 30), 29);
                     assert!(
-                        hints.trim_end().ends_with("  A agent prompt  ? help"),
+                        hints.trim_end().ends_with("  a agent prompt  ? help"),
                         "{w} cols, {}: {hints:?}",
                         tab.title()
                     );
@@ -586,7 +586,7 @@ mod tests {
         let app = App::for_test(Some(model_4i4()));
         let buf = render_to_buffer(&app, 95, 30);
         let row = row_text(&buf, 29);
-        let x = row[..row.find("A agent prompt").unwrap()].chars().count() as u16;
+        let x = row[..row.find("a agent prompt").unwrap()].chars().count() as u16;
         assert!(buf[(x, 29)].modifier.contains(Modifier::BOLD));
         assert!(buf[(x + 2, 29)].modifier.contains(Modifier::DIM));
         assert_eq!(buf[(x + 2, 29)].fg, Color::Reset);

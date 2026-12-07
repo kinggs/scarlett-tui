@@ -457,17 +457,31 @@ fn copy_prompt_key_needs_no_card_and_writes_nothing_to_it() {
         });
         for tab in Tab::ALL {
             app.tab = tab;
-            press(&mut app, KeyCode::Char('A'));
-            assert_eq!(app.status_msg, COPY_SENT);
-            assert!(app.take_clipboard().is_some(), "{}", tab.title());
-            assert!(app.take_clipboard().is_none(), "one write per press");
+            for k in ['a', 'A'] {
+                app.status_msg.clear();
+                press(&mut app, KeyCode::Char(k));
+                assert_eq!(app.status_msg, COPY_SENT);
+                assert!(app.take_clipboard().is_some(), "{} {k}", tab.title());
+                assert!(app.take_clipboard().is_none(), "one write per press");
+            }
+            // `a` no longer toggles the PipeWire graph's links (now `f`).
+            assert!(!app.pw_show_all, "{}", tab.title());
         }
-        press(&mut app, KeyCode::Char('?'));
-        app.status_msg.clear();
-        press(&mut app, KeyCode::Char('A'));
-        assert!(app.show_help, "A leaves the overlay open");
-        assert_eq!(app.status_msg, COPY_SENT);
-        assert!(app.take_clipboard().is_some());
+        for k in ['a', 'A'] {
+            press(&mut app, KeyCode::Char('?'));
+            app.status_msg.clear();
+            press(&mut app, KeyCode::Char(k));
+            assert!(app.show_help, "{k} leaves the overlay open");
+            assert_eq!(app.status_msg, COPY_SENT);
+            assert!(app.take_clipboard().is_some());
+            press(&mut app, KeyCode::Esc);
+        }
+        app.tab = Tab::PipeWire;
+        press(&mut app, KeyCode::Char('f'));
+        assert!(app.pw_show_all, "f toggles all links");
+        assert!(app.take_clipboard().is_none());
+        press(&mut app, KeyCode::Char('f'));
+        assert!(!app.pw_show_all);
         let after: Vec<(u32, Vec<i64>)> = app.model.as_ref().map_or(Vec::new(), |m| {
             let mut v: Vec<_> = m
                 .controls

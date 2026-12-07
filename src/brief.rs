@@ -205,9 +205,9 @@ pub fn tui_section() -> String {
     s.push_str(&item(
         "-",
         &format!(
-            "`{}`, on any tab, is the person's key, not yours: it copies the fixed \
-             prompt that starts a session like this one to the terminal's clipboard, \
-             to paste into an agent. It changes nothing on the interface.",
+            "`{}` or `A`, on any tab, is the person's key, not yours: it copies the \
+             fixed prompt that starts a session like this one to the terminal's \
+             clipboard, to paste into an agent. It changes nothing on the interface.",
             key(Scope::Global, Action::CopyPrompt),
         ),
     ));
@@ -456,13 +456,15 @@ mod tests {
     fn the_prompt_key_is_named_as_the_persons() {
         let flat = text().split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(
-            flat.contains("`A`, on any tab, is the person's key, not yours"),
+            flat.contains("`a` or `A`, on any tab, is the person's key, not yours"),
             "{flat}"
         );
-        assert_eq!(
-            keys::lookup(Scope::Io, K::Char('A')),
-            Some(Action::CopyPrompt)
-        );
+        for k in ['a', 'A'] {
+            assert_eq!(
+                keys::lookup(Scope::Io, K::Char(k)),
+                Some(Action::CopyPrompt)
+            );
+        }
         assert!(!Action::CopyPrompt.is_navigation());
     }
 

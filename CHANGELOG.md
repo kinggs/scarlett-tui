@@ -8,14 +8,16 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
-- `A` in the TUI copies the fixed agent prompt (the panel's) for you to
-  paste into an agent you start yourself; every tab's footer shows
-  `A agent prompt` before `? help`, and the `?` overlay shows the prompt
+- `a` or `A` in the TUI copies the fixed agent prompt (the panel's) for
+  you to paste into an agent you start yourself; every tab's footer shows
+  `a agent prompt` before `? help`, and the `?` overlay shows the prompt
   as text. It sends the prompt to the terminal's clipboard with the OSC 52
   escape, starts nothing, and works on any terminal that honours OSC 52
   (pasted in foot; ⚠ other terminals not checked).
 
 ### Changed
+- The PipeWire graph's "all links / Scarlett only" toggle is `f`; it was
+  `a` in 0.1.0 and 0.1.1, which is now the agent prompt key on every tab.
 - `docs/ASK-AGENT.md`, the strategy and live tests behind **Ask agent**, is
   now linked from `AGENTS.md` (and listed in its map), `docs/PANEL.md`,
   `docs/AGENT-SANDBOXES.md` and the README.

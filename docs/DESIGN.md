@@ -234,7 +234,7 @@ a tab does nothing there.
 | `Space` | Toggle a switch | Air, Pad, mute, 48V (twice) | — | — | — |
 | `Enter` | Open or commit | same as Space, but never 48V | open the source picker | — | — |
 | `x` | Disconnect | — | route off | — | disconnect link (`Del` too) |
-| `a` | All links / Scarlett only | — | — | — | toggle |
+| `f` | All links / Scarlett only | — | — | — | toggle |
 
 `=` is a silent alias for `+`, and `[` / `]` for `-` / `+`, so Shift makes
 the same key bigger. The Matrix also has `PgUp` / `PgDn` (page rows) and
@@ -250,7 +250,7 @@ the same key bigger. The Matrix also has `PgUp` / `PgDn` (page rows) and
 | `c` | Switch card (2+ cards) |
 | `?` | Help overlay |
 | `q`, `Ctrl-C` | Quit |
-| `A` | Copy the agent prompt to the terminal's clipboard (also in the overlay); [Agent prompt](#agent-prompt) |
+| `a`, `A` | Copy the agent prompt to the terminal's clipboard (also in the overlay); [Agent prompt](#agent-prompt) |
 
 **Safety**
 
@@ -352,18 +352,28 @@ Kenny's request, 7 December 2026: "a tiny note somewhere in the main TUI
 with a way to copy the prompt for an agent to interact directly with the
 TUI as well. *Nothing* Omarchy-specific in there."
 
-- **`A` copies the fixed prompt** the panel's **Ask agent** uses, on every
-  tab and in the `?` overlay. Capital, as in the panel; lower-case `a` stays
-  the PipeWire tab's. It needs no card and changes nothing on one. The
-  overlay is the note, with `A` and the prompt as plain text.
-- **A fixed footer tail on every tab:** `A agent prompt` just before
+- **`a` and `A` copy the fixed prompt** the panel's **Ask agent** uses, on
+  every tab and in the `?` overlay (key column `a A`). It needs no card and
+  changes nothing on one. The overlay is the note, with the keys and the
+  prompt as plain text.
+- **Both cases, and the PipeWire toggle moved to `f`.** Kenny's ruling,
+  7 December 2026: "My gut-feeling is to be consistent, and that we should
+  allow small and large A for Agent", the panel already takes both, and
+  nobody depends on the old key yet. `a` had been the PipeWire graph's
+  "all links / Scarlett only" toggle in 0.1.0 and 0.1.1; it is `f` (for
+  filter) now. Kenny suggested `l`; it was not free: `l` is Right on the
+  I/O and Matrix tabs, and a key means one thing on every tab ("One
+  vocabulary"). History: that morning the key was `A` only, capital as in
+  the panel, so as not to touch the PipeWire toggle.
+- **A fixed footer tail on every tab:** `a agent prompt` just before
   `? help`, and like it never dropped for width. Kenny, 7 December 2026:
   with the key only in `?` it was not easy to find. Until then it had no
   footer hint. The hint comes from `KEYMAP` (`keys::tail_hint`) and shows
-  only where `A` works: not in the route picker, where it is not bound
+  only where the key works: not in the route picker, where it is not bound
   and, while filtering, types a letter; not while a 48V or unity confirm is
-  armed, when the footer is the confirm prompt (`A` there cancels it, then
-  copies). The help overlay keeps its own `A copy agent prompt`.
+  armed, when the footer is the confirm prompt (`a` there cancels it, then
+  copies). The help overlay keeps its own `a copy agent prompt`. The
+  footer shows the lower case, what a person tries first.
   What it costs, with a card (without one the same): at 80 columns the
   I/O tab drops `Space toggle` and the Matrix tab drops `q quit`; at 95
   columns the I/O tab drops `q quit`. The other tabs drop nothing. The

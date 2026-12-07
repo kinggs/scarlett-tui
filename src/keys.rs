@@ -283,12 +283,14 @@ pub const KEYMAP: &[Binding] = &[
         Some("disconnect"),
         &[(K::Char('x'), A::Disconnect), (K::Delete, A::Disconnect)],
     ),
+    // `f`, for filter. It was `a` in 0.1.0 and 0.1.1; `a` became the agent
+    // prompt on every tab (Kenny's ruling, 7 December 2026).
     b(
         Scope::PipeWire,
-        "a",
+        "f",
         "all links / Scarlett only",
         Some("all"),
-        &[(K::Char('a'), A::ShowAll)],
+        &[(K::Char('f'), A::ShowAll)],
     ),
     // Route picker (modal)
     b(Scope::Picker, "j/k", "move", Some("move"), MOVE_ROWS),
@@ -328,10 +330,10 @@ pub const KEYMAP: &[Binding] = &[
     ),
     b(
         Scope::Help,
-        "A",
-        "copy the agent prompt",
+        "a",
+        "copy the agent prompt (also A)",
         Some("copy agent prompt"),
-        &[(K::Char('A'), A::CopyPrompt)],
+        &[(K::Char('a'), A::CopyPrompt), (K::Char('A'), A::CopyPrompt)],
     ),
     // Safety: documented here, handled by the armed-action logic.
     b(
@@ -400,16 +402,17 @@ pub const KEYMAP: &[Binding] = &[
         Some("quit"),
         &[(K::Char('q'), A::Quit)],
     ),
-    // Last, so the overlay prints the prompt right under it. Capital, as
-    // the panel's Ask agent key; lower-case `a` is the PipeWire tab's.
-    // Its hint is the footer's fixed tail, never dropped for width
-    // (`tail_hint`; Kenny, 7 December 2026: hard to find inside `?` only).
+    // Last, so the overlay prints the prompt right under it. `a` and `A`,
+    // for Agent (Kenny's ruling, 7 December 2026: both cases, consistent;
+    // the panel takes both too). Its hint is the footer's fixed tail, never
+    // dropped for width (`tail_hint`; Kenny, the same day: hard to find
+    // inside `?` only). The tail shows the label's first key, `a`.
     b(
         Scope::Global,
-        "A",
+        "a A",
         "copy this agent prompt:",
         Some("agent prompt"),
-        &[(K::Char('A'), A::CopyPrompt)],
+        &[(K::Char('a'), A::CopyPrompt), (K::Char('A'), A::CopyPrompt)],
     ),
 ];
 
@@ -465,7 +468,10 @@ pub fn tail_hint(scope: Scope) -> Option<(&'static str, &'static str)> {
         .iter()
         .filter(|b| is_tail(b))
         .find(|b| b.keys.iter().all(|&(k, a)| lookup(scope, k) == Some(a)))
-        .and_then(|b| b.hint.map(|h| (b.label, h)))
+        .and_then(|b| {
+            let key = b.label.split(' ').next().unwrap_or(b.label);
+            b.hint.map(|h| (key, h))
+        })
 }
 
 #[cfg(test)]
@@ -532,15 +538,20 @@ mod tests {
         assert_eq!(lookup(Scope::Picker, K::Char('q')), Some(Action::Cancel));
         assert_eq!(lookup(Scope::Picker, K::Char('1')), None);
         assert_eq!(lookup(Scope::Help, K::Char('r')), None);
-        // The agent prompt key works everywhere, the help overlay included.
+        // The agent prompt keys work everywhere, the help overlay included;
+        // the PipeWire toggle is `f`, and only there (it was `a` to 0.1.1).
         for scope in SCOPES.into_iter().filter(|s| *s != Scope::Picker) {
-            assert_eq!(
-                lookup(scope, K::Char('A')),
-                Some(Action::CopyPrompt),
-                "{scope:?}"
-            );
+            for k in ['a', 'A'] {
+                assert_eq!(
+                    lookup(scope, K::Char(k)),
+                    Some(Action::CopyPrompt),
+                    "{scope:?} {k}"
+                );
+            }
+            let f = (scope == Scope::PipeWire).then_some(Action::ShowAll);
+            assert_eq!(lookup(scope, K::Char('f')), f, "{scope:?}");
         }
-        assert_eq!(lookup(Scope::PipeWire, K::Char('a')), Some(Action::ShowAll));
+        assert_eq!(lookup(Scope::Picker, K::Char('a')), None);
     }
 
     /// docs/DESIGN.md "One vocabulary": a key means one thing on every tab.
@@ -637,7 +648,7 @@ mod tests {
             (Scope::Routing, K::Char('j')),
             (Scope::Matrix, K::PageDown),
             (Scope::Matrix, K::Home),
-            (Scope::PipeWire, K::Char('a')),
+            (Scope::PipeWire, K::Char('f')),
             (Scope::Picker, K::Char('/')),
             (Scope::Io, K::Char('3')),
             (Scope::Io, K::Char('q')),
@@ -657,13 +668,16 @@ mod tests {
             Scope::Matrix,
             Scope::PipeWire,
         ] {
-            assert_eq!(tail_hint(scope), Some(("A", "agent prompt")), "{scope:?}");
-            assert!(!hints(scope).iter().any(|(k, _)| *k == "A"), "{scope:?}");
+            assert_eq!(tail_hint(scope), Some(("a", "agent prompt")), "{scope:?}");
+            assert!(
+                !hints(scope).iter().any(|(_, w)| w.contains("agent")),
+                "{scope:?}"
+            );
         }
         assert_eq!(lookup(Scope::Picker, K::Char('A')), None);
         assert_eq!(tail_hint(Scope::Picker), None);
         assert_eq!(tail_hint(Scope::Help), None);
-        assert!(hints(Scope::Help).contains(&("A", "copy agent prompt")));
+        assert!(hints(Scope::Help).contains(&("a", "copy agent prompt")));
     }
 
     #[test]

@@ -87,7 +87,7 @@
 <text x="45.6" y="223.5" fill="#449dab" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="54" y="223.5" fill="#a9b1d6" font-weight="bold" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> Home End    </text>
 <text x="163.2" y="223.5" fill="#a9b1d6" textLength="243.59999" lengthAdjust="spacingAndGlyphs" xml:space="preserve">first / last mix             </text>
-<text x="406.8" y="223.5" fill="#a9b1d6" font-weight="bold" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> A           </text>
+<text x="406.8" y="223.5" fill="#a9b1d6" font-weight="bold" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> a A         </text>
 <text x="516" y="223.5" fill="#a9b1d6" textLength="243.59999" lengthAdjust="spacingAndGlyphs" xml:space="preserve">copy this agent prompt:      </text>
 <text x="759.6" y="223.5" fill="#449dab" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
 <text x="801.6" y="223.5" fill="#414868" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│</text>
@@ -184,7 +184,7 @@
 <text x="406.8" y="529.5" fill="#a9b1d6" fill-opacity="0.62" textLength="403.19998" lengthAdjust="spacingAndGlyphs" xml:space="preserve">In 02 Analogue 2 → Mix A (feeds Mon L)  −6.0 dB </text>
 <text x="20.4" y="547.5" fill="#a9b1d6" font-weight="bold" textLength="42" lengthAdjust="spacingAndGlyphs" xml:space="preserve">? Esc</text>
 <text x="62.399998" y="547.5" fill="#a9b1d6" fill-opacity="0.62" textLength="100.799995" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> close help </text>
-<text x="171.59999" y="547.5" fill="#a9b1d6" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">A</text>
+<text x="171.59999" y="547.5" fill="#a9b1d6" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">a</text>
 <text x="180" y="547.5" fill="#a9b1d6" fill-opacity="0.62" textLength="159.59999" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> copy agent prompt </text>
 </g>
 </svg>
