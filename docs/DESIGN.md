@@ -323,9 +323,10 @@ as one "activate", so in the panel Enter also toggles and arms 48V.
   (`● Locked · 48 kHz · Gen 3`); firmware in the tooltip. One `TUI` button,
   and an `Ask agent` button left of it in the same row and style, so the
   header is no taller. `Ask agent` is hidden while Omarchy has no default
-  agent and while `scarlett-tui` is not installed (Rulings); its tooltip names the agent and says it is started as Omarchy starts it and that its brief tells it to ask before each change.
-  It runs `scripts/ask-agent.sh`, which starts the agent through Omarchy's
-  own launcher, with Omarchy's flags (Kenny's ruling, 2 December 2026;
+  agent and while `scarlett-tui` is not installed (Rulings); its tooltip names the agent and says what a press does: start it in its ask-first mode (its brief also tells it to ask before each change), or, for an agent not on the allow-list, copy the prompt for the person to paste.
+  It runs `scripts/ask-agent.sh`, which starts the allow-listed agents in an
+  ask-first mode this project chooses (Kenny's ruling, 7 December 2026;
+  from 2 December, through Omarchy's own launcher with Omarchy's flags;
   before that, with the person's own permission settings and no flag,
   Kenny's ruling on issue #40). In the `?` key list,
   `A` shares the `r / T` row. Sections: INPUTS (meter, then chips, then the 48V row) and OUTPUTS (meter,

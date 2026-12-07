@@ -231,6 +231,10 @@ instead.
 - Agents other than Codex were never started by **Ask agent** through
   Omarchy's launcher; their flags are read from `omarchy-agent`, not run
   ([AGENT-SANDBOXES.md](AGENT-SANDBOXES.md)).
+  - Since 7 December 2026 the button no longer uses Omarchy's launcher; no
+    agent has yet been started by a press with its ask-first command
+    (Codex, Claude Code, Copilot rows read from their `--help`)
+    ([AGENT-SANDBOXES.md](AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode)).
 - Whether the release workflow's token may create `stable` at a commit that
   changes `.github/workflows/` (RELEASING.md, "Why it is built this way").
 - GitHub's default-branch behaviours in RELEASING.md's table, until

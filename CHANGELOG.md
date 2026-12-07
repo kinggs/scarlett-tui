@@ -7,6 +7,19 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+- Bar panel **Ask agent** starts the agent in its ask-first mode, chosen
+  by this project, and no longer through Omarchy's `omarchy-agent-prompt`
+  (which starts most agents in their "do not stop to ask" mode). Codex,
+  Claude Code and GitHub Copilot are started, each with one fixed command
+  (`codex --sandbox read-only --ask-for-approval on-request`,
+  `claude --permission-mode manual`, `copilot` with no allow flag); for
+  any other agent the button puts the prompt on the clipboard and starts
+  nothing. Ask-first does not mean every step is asked: agents run what
+  they class as read-only, and saved approvals still apply. The brief
+  stays the second safeguard. Kenny's ruling, 7 December 2026, after a
+  marketplace review.
+
 ### Added
 - AUR packages `scarlett-tui` (built from the release's source) and
   `scarlett-tui-bin` (the release archive) under `packaging/aur/`, with the

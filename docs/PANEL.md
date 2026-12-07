@@ -90,6 +90,38 @@ writes `target/` into it, which may make the panel reload over and over.
 [Developing the panel](../CONTRIBUTING.md#developing-the-panel) is not
 affected, because the watcher does not follow the link.
 
+## Ask agent
+
+**Ask agent** (or `A`) runs `scripts/ask-agent.sh` from the plugin's
+folder. It starts your default agent (`omarchy default agent <name>`) in
+its ask-first mode, with one fixed prompt to run
+`scarlett-tui --agent-brief`. The command is this project's, not Omarchy's
+agent key's, which starts most agents without asking:
+
+| Default agent | What a press does |
+|---|---|
+| Codex | Starts `codex --sandbox read-only --ask-for-approval on-request` in a terminal |
+| Claude Code | Starts `claude --permission-mode manual` in a terminal |
+| GitHub Copilot | Starts `copilot` with no allow flag (and `COPILOT_ALLOW_ALL` cleared) in a terminal |
+| Any other | Starts nothing: puts the prompt on the clipboard, and a notification tells you to start the agent yourself and paste it |
+
+The button's tooltip says which of the two a press does. The terminal
+opens in `~/Work` when it exists, as Omarchy's own agent key does, with the
+account Omarchy has selected for Codex or Claude Code.
+
+**What ask-first does not promise:** each agent runs the commands it
+classes as read-only without asking, and approvals you saved before ("don't
+ask again", an allow rule in its settings) still apply. A Copilot
+`defaultPermissionMode` of `assisted` or `allow-all` in your settings also
+still applies. The brief, which tells the agent to ask before each change
+and never to switch on 48V or raise a level, is the second safeguard.
+
+`bash scripts/ask-agent.sh --print` shows each command exactly, and
+`--print <agent>` the one for that agent. How each was checked:
+[AGENT-SANDBOXES.md](AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode).
+⚠ No press of the button has started an agent this way yet (7 December
+2026); the commands were read from each agent's `--help`.
+
 ## Update the panel
 
 The panel and the binary update separately:

@@ -129,54 +129,121 @@ summary = ", ".join(f"{name} {n} Text" for name, n in counts.items())
 print(f"plugin check ok ({summary} verified PlainText; motion, Color qualification & privilege checks clean)")
 PY
 
-# The panel's "Ask agent" launcher starts the agent exactly as Omarchy does
-# (Kenny's ruling, 2 December 2026): through omarchy-agent-prompt, with the
-# fixed prompt and nothing else. Omarchy chooses the agent's flags; this
-# script adds none. Fail on any flag of its own, on starting an agent or a
-# terminal any other way, and on sudo.
-# History: until that ruling this guard enforced "no permission flag, and
-# never omarchy-agent or omarchy-agent-prompt" (issue #40).
+# The panel's "Ask agent" launcher starts the agent in an ask-first mode this
+# project chooses (Kenny's ruling, 7 December 2026): only the allow-listed
+# agents, each with exactly its fixed row, in Omarchy's terminal; any other
+# agent gets the prompt on the clipboard and nothing is started. Fail on
+# Omarchy's agent launcher (its rows are "do not stop to ask"), on any bypass
+# flag or value, on any row but the listed ones, and on sudo.
+# History: from 2 to 7 December 2026 this guard required omarchy-agent-prompt
+# and no flag of its own (Kenny's ruling, 2 December 2026); before that it
+# enforced "no permission flag, and never omarchy-agent or
+# omarchy-agent-prompt" (issue #40).
 python3 - <<'PY'
-import re, subprocess, sys
+import re, shlex, subprocess, sys
 from pathlib import Path
 
 path = "scripts/ask-agent.sh"
 src = Path(path).read_text(encoding="utf-8")
 code = "\n".join("" if l.lstrip().startswith("#") else l for l in src.splitlines())
 
-# Approval and sandbox flags this script must never add itself: Omarchy's
-# launcher's, plus the others in the installed agents' --help (codex 0.172,
-# claude 2.1, agy 1.5, copilot 1.0; read 1 December 2026, issue #56).
-FLAGS = ["--dangerously-skip-permissions", "--allow-all", "--yolo", "--permission-mode",
-         "--approve-for-me", "--auto", "--auto-approve", "--trust-all-tools",
-         "--dangerously-allow-all", "--approval-mode", "--trust",
-         "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust",
-         "--allow-dangerously-skip-permissions", "--allow-all-tools", "--allow-all-paths",
-         "--allow-all-urls", "--allow-tool", "--assisted-approval", "--trust-folder",
-         "--force", "danger-full-access", "--ask-for-approval", "-a", "--sandbox", "-s",
-         "--mode", "--settings", "-c", "--config", "--inline"]
-# Other ways to start an agent or a terminal: only Omarchy's prompt launcher may.
-OTHER = ["omarchy-agent", "omarchy-launch-tui", "xdg-terminal-exec", "uwsm-app",
-         "claude", "codex", "agy", "copilot", "opencode", "eval"]
+m = re.search(r"^readonly PROMPT='([^']*)'$", src, re.M)
+if not m or "scarlett-tui --agent-brief" not in m.group(1):
+    sys.exit(f"{path}: the prompt must stay one fixed string that runs scarlett-tui --agent-brief")
+PROMPT = m.group(1)
+
+# The allow-list: each agent's ask-first row, read from its own --help
+# (docs/AGENT-SANDBOXES.md, "Correction, 7 December 2026"). Changing a row
+# is a ruling for the maintainer.
+ROWS = {
+    "codex": ["codex", "--sandbox", "read-only", "--ask-for-approval", "on-request", "--", PROMPT],
+    "claude": ["claude", "--permission-mode", "manual", "--", PROMPT],
+    "copilot": ["env", "-u", "COPILOT_ALLOW_ALL", "-u", "COPILOT_ASSISTED_APPROVAL",
+                "copilot", "--mode", "interactive", "--interactive", PROMPT],
+}
+# The account Omarchy selected may come first, for these two only.
+ACCOUNT = {"codex": "CODEX_HOME", "claude": "CLAUDE_CONFIG_DIR"}
+TERMINAL = ["omarchy-launch-tui", "--app-id=org.omarchy.agent"]
+
+# Approval-bypass flags and values from the installed agents' --help (codex
+# 0.174, claude 2.1.336, copilot 1.0.120, agy 1.5.24; read 7 December 2026)
+# and from the rows in Omarchy's agent launcher. None may appear in the code.
+BYPASS = ["--dangerously-skip-permissions", "--allow-dangerously-skip-permissions",
+          "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust",
+          "--dangerously-allow-all", "--approve-for-me", "--yolo", "--allow-all",
+          "--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--allow-tool",
+          "--allow-url", "--allowedTools", "--allowed-tools", "--assisted-approval",
+          "--autopilot", "--auto", "--auto-approve", "--trust", "--trust-all-tools",
+          "--trust-folder", "--force", "--approval-mode", "--respect-workspace-trust",
+          "--add-dir", "--settings", "--config", "-c", "-a", "-s", "--enable",
+          "bypassPermissions", "dontAsk", "acceptEdits", "accept-edits", "auto",
+          "danger-full-access", "workspace-write", "never", "dangerous", "assisted",
+          "allow-all", "plan"]
+# Ways to start an agent or a terminal other than the rows above.
+OTHER = ["omarchy-agent", "omarchy-agent-prompt", "omarchy-launch-terminal",
+         "omarchy-launch-floating-terminal-with-presentation", "xdg-terminal-exec",
+         "uwsm-app", "hyprctl", "eval", "sudo", "pkexec", "agy", "opencode", "grok",
+         "cursor-agent", "qwen", "kimi", "amp", "devin", "kilo", "crush", "hermes"]
+# A flag that takes a value may take only the row's value.
+VALUES = {"--sandbox": "read-only", "--ask-for-approval": "on-request",
+          "--permission-mode": "manual", "--mode": "interactive"}
+
+def word(w):
+    return r"(?<![\w-])" + re.escape(w) + r"(?![\w-])"
+
 def bad(text):
-    hits = [f for f in FLAGS if re.search(r"(?<![\w-])" + re.escape(f) + r"(?![\w-])", text)]
-    hits += [w for w in OTHER if re.search(r"(?<![\w-])" + re.escape(w) + r"(?![\w-])", text)]
-    hits += re.findall(r"(?<![\w-])(?:sudo|pkexec)(?![\w-])", text)
+    hits = [w for w in BYPASS + OTHER if re.search(word(w), text)]
+    for flag, allowed in VALUES.items():
+        for v in re.findall(word(flag) + r"(?:=|\s+)(\S+)", text):
+            if v != allowed:
+                hits.append(f"{flag} {v}")
     return hits
 
 if bad(code):
     sys.exit(f"{path}: must not use {sorted(set(bad(code)))}")
-if "LAUNCHER=omarchy-agent-prompt" not in code:
-    sys.exit(f"{path}: must start the agent through omarchy-agent-prompt")
+for agent, row in ROWS.items():
+    line = " ".join('"$PROMPT"' if w == PROMPT else shlex.quote(w) for w in row)
+    if f"  {agent}) row=({line}) ;;" not in code:
+        sys.exit(f"{path}: the {agent} row must be exactly: {agent}) row=({line}) ;;")
+if len(re.findall(r"\brow=\(", code)) != len(ROWS):
+    sys.exit(f"{path}: only the allow-listed rows may be defined ({', '.join(ROWS)})")
 
-# What it would really run: Omarchy's launcher and the fixed prompt, nothing else.
-out = subprocess.run(["bash", path, "--print"], capture_output=True, text=True, check=True).stdout
-import shlex
-words = shlex.split(out)
-if (len(words) != 3 or words[:2] != ["run:", "omarchy-agent-prompt"]
-        or "scarlett-tui --agent-brief" not in words[2] or bad(words[2].replace("--agent-brief", ""))):
-    sys.exit(f"{path} --print: unexpected command:\n{out}")
-print("ask-agent check ok (Omarchy's launcher, the fixed prompt, no flag of its own, no sudo)")
+# What it would really run, for every listed agent and for any other.
+def check_print(args, expect):
+    out = subprocess.run(["bash", path, "--print", *args], capture_output=True, text=True,
+                         check=True).stdout
+    seen = []
+    for line in out.splitlines():
+        if line.startswith("folder: "):
+            continue
+        head, _, rest = line.partition(": ")
+        name, _, mode = head.rpartition(" ")
+        words = shlex.split(rest)
+        if mode == "launch":
+            if name not in ROWS or words[:2] != TERMINAL:
+                sys.exit(f"{path} --print: unexpected launch for {name!r}:\n{line}")
+            words = words[2:]
+            if (name in ACCOUNT and len(words) > 2 and words[0] == "env"
+                    and re.fullmatch(ACCOUNT[name] + r"=/\S*", words[1])):
+                words = words[2:]
+            if words != ROWS[name]:
+                sys.exit(f"{path} --print: {name} must start exactly as its row:\n{line}")
+        elif mode == "clipboard":
+            if name in ROWS or words != ["printf", "%s", PROMPT, "|", "wl-copy"]:
+                sys.exit(f"{path} --print: unexpected clipboard line:\n{line}")
+        else:
+            sys.exit(f"{path} --print: unexpected line:\n{line}")
+        seen.append((name, mode))
+    if seen != expect:
+        sys.exit(f"{path} --print {' '.join(args)}: expected {expect}, got {seen}")
+
+check_print([], [(a, "launch") for a in ROWS] + [("<any other agent>", "clipboard")])
+for a in ROWS:
+    check_print([a], [(a, "launch")])
+for other in ("agy", "opencode", "grok"):
+    check_print([other], [(other, "clipboard")])
+print(f"ask-agent check ok (ask-first rows for {', '.join(ROWS)}, the clipboard for any other; "
+      "no Omarchy agent launcher, no bypass flag, no sudo)")
 PY
 
 # The panel downloads and installs nothing (Kenny's ruling, 7 December 2026,

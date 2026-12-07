@@ -30,6 +30,12 @@ its built-in help and docs.github.com.
 
 ## Why Ask agent starts agents as Omarchy does
 
+Superseded on 7 December 2026: Ask agent now starts the agents it lists in
+an ask-first mode this project chooses, and no longer through Omarchy's
+launcher. What follows is kept as the record of 2 December; the current
+rule is
+[Correction, 7 December 2026](#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode).
+
 The README's [Ask an agent](../README.md#ask-an-agent) says how the
 panel's button starts the agent. In short, for the person reading it:
 
@@ -108,6 +114,15 @@ flags Omarchy gives it and the launcher adds none. This replaces the issue
 
 ## Omarchy decides the flags: where to look, and how to change course
 
+From 7 December 2026 Omarchy no longer decides the flags Ask agent uses:
+this project does
+([below](#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode)).
+This section is kept as the record of 2 to 7 December, and because its
+tables still say where Omarchy keeps the launcher's rows and what they
+were. Ask agent still uses three of Omarchy's pieces: the terminal
+(`omarchy-launch-tui`), the default agent (`omarchy-default-agent`) and
+the selected account (`omarchy-agent-account-home`).
+
 There were two ways to match Omarchy: copy its flags into
 `scripts/ask-agent.sh`, or call its launcher. The launcher calls Omarchy's
 (`omarchy-agent-prompt`), so it always matches and holds no list of its
@@ -172,6 +187,26 @@ resume and how agents are installed, not the flags.
 
 ### When Omarchy changes it
 
+From 7 December 2026 an Omarchy update cannot change the flags Ask agent
+passes: they are this project's rows in `scripts/ask-agent.sh`. What an
+Omarchy change can still touch, and what to do:
+
+1. **`omarchy-launch-tui`, `omarchy-default-agent` or
+   `omarchy-agent-account-home` changes or goes.** The probe hides the
+   button when the terminal launcher or the default agent is missing; an
+   account that is not found falls back to the agent's own default
+   account. Read the commit and adjust `scripts/ask-agent.sh`.
+2. **Omarchy adds an ask-first launch of its own** (pull request #20275,
+   [below](#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode)).
+   Calling it would replace this project's allow-list; that is a new
+   ruling for the maintainer, and its rows must be checked against the
+   table below first.
+3. **An agent update changes what a flag means** (the risk this project
+   now owns). Read the agent's `--help` again for each row, and update
+   the table below and its date.
+
+Until 7 December 2026 this section read:
+
 1. Read the commit upstream (the history link above) and the row for the
    agent on an updated machine.
 2. If the new behaviour is acceptable, update the table above and its
@@ -186,3 +221,79 @@ resume and how agents are installed, not the flags.
 4. A sign it has changed without anyone reading the commit: an `Ask agent`
    session that suddenly asks about every command, or one that can no
    longer read the interface (`scarlett-tui --json` exits 3, above).
+
+## Correction, 7 December 2026: Ask agent starts agents in an ask-first mode
+
+The 2 December ruling left one brake on an agent started by the button:
+the brief's instruction to ask, which nothing enforces. A marketplace
+review on 7 December 2026 raised it.
+
+Kenny's ruling (7 December 2026): **Ask agent starts the agent in an
+ask-first mode chosen by this project, so a state-changing step needs the
+person's approval in the agent itself; it no longer launches through
+Omarchy's launcher.** This replaces the 2 December ruling, as that one
+replaced the issue #40 ruling; both are kept above.
+
+### The allow-list
+
+`scripts/ask-agent.sh` starts only these agents, each with exactly this
+row and the fixed prompt; `scripts/check-plugin.sh` fails on any other row
+and on any approval-bypass flag. Each flag was read from the agent's own
+`--help` on one machine on 7 December 2026; none was tested by starting a
+session through the button.
+
+| Agent | Row | What the flag does, from its `--help` | How verified |
+|---|---|---|---|
+| Codex CLI 0.174 | `codex --sandbox read-only --ask-for-approval on-request -- <prompt>` | `--sandbox read-only`: commands run in a read-only sandbox, so every write, and every device read (the sandbox hides `/dev/snd`), needs a step outside it. `--ask-for-approval on-request`: "The model decides when to ask the user for approval"; the only other value is `never` | `codex --help`. The same approval flag, started by hand from untrusted `~/Work` on 2 December with Codex's default sandbox, asked the person before reading the device outside the sandbox (the table in the 2 December correction). With `--sandbox read-only` added: ⚠ not run |
+| Claude Code 2.1.336 | `claude --permission-mode manual -- <prompt>` | `--permission-mode` lists `acceptEdits`, `auto`, `bypassPermissions`, `manual`, `dontAsk`, `plan`; `manual` is the one that neither approves by itself nor only plans. A flag wins over a `defaultMode` in the person's settings | `claude --help` (run as `mise x claude@2.1.336 -- claude --help`; the `claude` shim had no version set on this machine). ⚠ That `manual` prompts before edits and commands is read from the mode names, not from a session |
+| GitHub Copilot CLI 1.0.120 | `env -u COPILOT_ALLOW_ALL -u COPILOT_ASSISTED_APPROVAL copilot --mode interactive --interactive <prompt>` | No allow flag: `copilot help permissions` says it "asks before it runs shell commands, edits files, … unless a rule or mode already allows the request. Commands it recognizes as read-only run without asking." `--mode interactive`, not `autopilot`. The two variables would approve requests for it (`copilot help environment`), so they are cleared | `copilot --help`, `copilot help permissions`, `copilot help config`, `copilot help environment`. ⚠ A `defaultPermissionMode` of `assisted` or `allow-all` in the person's `~/.copilot/settings.json` still applies: no flag sets the mode back to `manual` (`copilot help config`) |
+
+Not listed, so the prompt goes on the clipboard:
+
+- **Antigravity (`agy` 1.5.24).** `--mode` takes `accept-edits`, `auto`
+  and `plan`; none is documented in `--help` as asking before each
+  command, and `auto` pauses only on what it judges risky. Its docs name a
+  `toolPermission` setting that asks before any command outside its
+  sandbox (table at the top), which `--settings` could pass; ⚠ not
+  confirmed from the installed program, so left off.
+- **Every other agent Omarchy knows.** None is installed here, so no
+  ask-first launch could be read from its own help.
+
+### What the rows keep from Omarchy's launcher
+
+- The terminal: `omarchy-launch-tui --app-id=org.omarchy.agent`, the
+  window class Omarchy gives agent windows.
+- The folder: from `$HOME` to `~/Work` when that exists, as Omarchy does,
+  because agents will not remember trust for `$HOME`.
+- The account: for Codex and Claude Code, `CODEX_HOME` or
+  `CLAUDE_CONFIG_DIR` from `omarchy-agent-account-home <agent>` when it
+  prints a path (it prints nothing for the primary account). Carried in
+  the command, as Omarchy does, because a terminal started through uwsm
+  does not inherit the script's environment. ⚠ Not tested with a second
+  account selected.
+
+### What "ask-first" does not promise
+
+Say "starts <agent> in its ask-first mode", never "it will ask before
+every change":
+
+- Each agent runs what it classes as read-only without asking (Copilot's
+  help says so; Codex decides when to ask; Claude Code allows reads).
+- Approvals the person saved earlier still apply: Copilot's "don't ask
+  again" answers in `~/.copilot/permissions-config.json`, Claude Code's
+  `permissions.allow` rules, Codex's saved execution-policy rules (which
+  the 1 December section above found can let a matching command run
+  outside the sandbox without a prompt).
+- The brief's section 1 (ask before each change; never 48V or a raised
+  level) stays as the second safeguard.
+
+### Upstream, seen 7 December 2026
+
+Omarchy pull request
+[#20275](https://github.com/omacom/omarchy/pull/20275), still open, adds
+an opt-in `--ask-for-approval` to `omarchy-agent` that leaves out each
+agent's bypass flag. If merged it could replace this allow-list. Its Codex
+row is a plain `codex`, though, which is the launch that failed here in an
+untrusted `~/Work` (the session could neither read the interface nor ask);
+the row above adds `--ask-for-approval on-request` for that reason.
+⚠ Whether it will be merged is not known.
