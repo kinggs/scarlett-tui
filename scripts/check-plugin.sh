@@ -131,8 +131,9 @@ PY
 
 # The panel's "Ask agent" launcher starts the agent in an ask-first mode this
 # project chooses (Kenny's ruling, 7 December 2026): only the allow-listed
-# agents, each with exactly its fixed row, in Omarchy's terminal; any other
-# agent gets the prompt on the clipboard and nothing is started. Fail on
+# agents, each with exactly its fixed row, in Omarchy's terminal; Copilot
+# only when its settings ask first; any other agent gets the prompt on the
+# clipboard and nothing is started. Fail on
 # Omarchy's agent launcher (its rows are "do not stop to ask"), on any bypass
 # flag or value, on any row but the listed ones, and on sudo.
 # History: from 2 to 7 December 2026 this guard required omarchy-agent-prompt
@@ -140,7 +141,7 @@ PY
 # enforced "no permission flag, and never omarchy-agent or
 # omarchy-agent-prompt" (issue #40).
 python3 - <<'PY'
-import re, shlex, subprocess, sys
+import os, re, shlex, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 path = "scripts/ask-agent.sh"
@@ -158,10 +159,14 @@ PROMPT = m.group(1)
 ROWS = {
     "codex": ["codex", "--sandbox", "read-only", "--ask-for-approval", "on-request", "--", PROMPT],
     "claude": ["claude", "--permission-mode", "manual", "--", PROMPT],
+    "copilot": ["env", "-u", "COPILOT_ALLOW_ALL", "-u", "COPILOT_ASSISTED_APPROVAL",
+                "copilot", "--mode", "interactive", "--interactive", PROMPT],
+    "agy": ["agy", "--settings", '{"toolPermission":"strict"}', "--prompt-interactive", PROMPT],
 }
-# GitHub Copilot was considered and left off (Kenny's decision, 7 December
-# 2026): its settings' defaultPermissionMode (assisted, allow-all) applies
-# whatever flag is passed, so it gets the clipboard like any other agent.
+# History: Copilot was first left off (its settings' defaultPermissionMode
+# applies whatever flag is passed) and Antigravity too (no ask-first mode
+# confirmed); Kenny's live tests on 7 December 2026 put both on, Copilot
+# only when its settings leave that mode unset or manual.
 # The account Omarchy selected may come first, for these two only.
 ACCOUNT = {"codex": "CODEX_HOME", "claude": "CLAUDE_CONFIG_DIR"}
 TERMINAL = ["omarchy-launch-tui", "--app-id=org.omarchy.agent"]
@@ -176,18 +181,21 @@ BYPASS = ["--dangerously-skip-permissions", "--allow-dangerously-skip-permission
           "--allow-url", "--allowedTools", "--allowed-tools", "--assisted-approval",
           "--autopilot", "--auto", "--auto-approve", "--trust", "--trust-all-tools",
           "--trust-folder", "--force", "--approval-mode", "--respect-workspace-trust",
-          "--add-dir", "--settings", "--config", "-c", "-a", "-s", "--enable", "--mode",
+          "--add-dir", "--config", "-c", "-a", "-s", "--enable",
+          "--continue", "--conversation", "--resume", "proceed-in-sandbox", "always-proceed",
           "bypassPermissions", "dontAsk", "acceptEdits", "accept-edits", "auto",
           "danger-full-access", "workspace-write", "never", "dangerous", "assisted",
           "allow-all", "plan"]
 # Ways to start an agent or a terminal other than the rows above.
 OTHER = ["omarchy-agent", "omarchy-agent-prompt", "omarchy-launch-terminal",
          "omarchy-launch-floating-terminal-with-presentation", "xdg-terminal-exec",
-         "uwsm-app", "hyprctl", "eval", "sudo", "pkexec", "agy", "opencode", "grok",
-         "cursor-agent", "qwen", "kimi", "amp", "devin", "kilo", "crush", "hermes", "copilot"]
-# A flag that takes a value may take only the row's value.
+         "uwsm-app", "hyprctl", "eval", "sudo", "pkexec", "opencode", "grok",
+         "cursor-agent", "qwen", "kimi", "amp", "devin", "kilo", "crush", "hermes"]
+# A flag that takes a value may take only the row's value (as written in the
+# script: the --settings value in its single quotes).
 VALUES = {"--sandbox": "read-only", "--ask-for-approval": "on-request",
-          "--permission-mode": "manual"}
+          "--permission-mode": "manual", "--mode": "interactive",
+          "--settings": "'{\"toolPermission\":\"strict\"}'"}
 
 def word(w):
     return r"(?<![\w-])" + re.escape(w) + r"(?![\w-])"
@@ -198,24 +206,41 @@ def bad(text):
         for v in re.findall(word(flag) + r"(?:=|\s+)(\S+)", text):
             if v != allowed:
                 hits.append(f"{flag} {v}")
+    # Antigravity's toolPermission may only be strict, however it is written.
+    hits += [f"toolPermission {v}" for v in re.findall(r'toolPermission\W+(\w[\w-]*)', text)
+             if v != "strict"]
     return hits
 
 if bad(code):
     sys.exit(f"{path}: must not use {sorted(set(bad(code)))}")
 for agent, row in ROWS.items():
     line = " ".join('"$PROMPT"' if w == PROMPT else shlex.quote(w) for w in row)
-    if f"  {agent}) row=({line}) ;;" not in code:
-        sys.exit(f"{path}: the {agent} row must be exactly: {agent}) row=({line}) ;;")
+    if not re.search(rf"^  {re.escape(agent)}\)[^\n]*(?:\n    [^\n]*)*?row=\({re.escape(line)}\)",
+                     code, re.M):
+        sys.exit(f"{path}: the {agent} row must be exactly: {agent}) row=({line})")
 if len(re.findall(r"\brow=\(", code)) != len(ROWS):
     sys.exit(f"{path}: only the allow-listed rows may be defined ({', '.join(ROWS)})")
 
 # What it would really run, for every listed agent and for any other.
-def check_print(args, expect):
+# Copilot's settings are read from COPILOT_HOME: a scratch folder, one
+# settings file per case (none by default).
+copilot_home = tempfile.mkdtemp()
+def check_print(args, expect, settings=None):
+    settings_file = Path(copilot_home) / "settings.json"
+    settings_file.unlink(missing_ok=True)
+    if settings is not None:
+        settings_file.write_text(settings, encoding="utf-8")
     out = subprocess.run(["bash", path, "--print", *args], capture_output=True, text=True,
-                         check=True).stdout
+                         check=True, env=dict(os.environ, COPILOT_HOME=copilot_home)).stdout
     seen = []
     for line in out.splitlines():
         if line.startswith("folder: "):
+            # The agent's own folder, never $HOME or ~/Work itself.
+            if line not in ("folder: ~/Work/scarlett-tui-agent", "folder: ~/scarlett-tui-agent"):
+                sys.exit(f"{path} --print: unexpected folder:\n{line}")
+            continue
+        if line.startswith("why: "):
+            seen.append(("why", line[len("why: "):]))
             continue
         head, _, rest = line.partition(": ")
         name, _, mode = head.rpartition(" ")
@@ -230,7 +255,7 @@ def check_print(args, expect):
             if words != ROWS[name]:
                 sys.exit(f"{path} --print: {name} must start exactly as its row:\n{line}")
         elif mode == "clipboard":
-            if name in ROWS or words != ["printf", "%s", PROMPT, "|", "wl-copy"]:
+            if (name in ROWS and name != "copilot") or words != ["printf", "%s", PROMPT, "|", "wl-copy"]:
                 sys.exit(f"{path} --print: unexpected clipboard line:\n{line}")
         else:
             sys.exit(f"{path} --print: unexpected line:\n{line}")
@@ -241,10 +266,21 @@ def check_print(args, expect):
 check_print([], [(a, "launch") for a in ROWS] + [("<any other agent>", "clipboard")])
 for a in ROWS:
     check_print([a], [(a, "launch")])
-for other in ("copilot", "agy", "opencode", "grok"):
+for other in ("opencode", "grok", "kimi"):
     check_print([other], [(other, "clipboard")])
-print(f"ask-agent check ok (ask-first rows for {', '.join(ROWS)}, the clipboard for any other; "
-      "no Omarchy agent launcher, no bypass flag, no sudo)")
+# Copilot starts only when its settings leave the permission mode unset or
+# manual; anything else, or settings that do not parse, get the clipboard.
+for settings in ("{}", '{"defaultPermissionMode": "manual", "logLevel": "info"}'):
+    check_print(["copilot"], [("copilot", "launch")], settings)
+for mode in ("allow-all", "assisted"):
+    check_print(["copilot"], [("copilot", "clipboard"), ("why", f"Copilot is set to {mode} in its "
+                "settings, so Ask agent did not start it.")], f'{{"defaultPermissionMode": "{mode}"}}')
+for settings in ("not json", "[]", '{"defaultPermissionMode": 1'):
+    check_print(["copilot"], [("copilot", "clipboard"), ("why", "Copilot's settings could not be "
+                "read, so Ask agent did not start it.")], settings)
+shutil.rmtree(copilot_home)
+print(f"ask-agent check ok (ask-first rows for {', '.join(ROWS)}, Copilot only when its settings "
+      "ask first, the clipboard for any other; no Omarchy agent launcher, no bypass flag, no sudo)")
 PY
 
 # The panel downloads and installs nothing (Kenny's ruling, 7 December 2026,

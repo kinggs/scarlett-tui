@@ -323,7 +323,7 @@ as one "activate", so in the panel Enter also toggles and arms 48V.
   (`● Locked · 48 kHz · Gen 3`); firmware in the tooltip. One `TUI` button,
   and an `Ask agent` button left of it in the same row and style, so the
   header is no taller. `Ask agent` is hidden while Omarchy has no default
-  agent and while `scarlett-tui` is not installed (Rulings); its tooltip names the agent and says what a press does: start it in its ask-first mode (its brief also tells it to ask before each change), or, for an agent not on the allow-list, copy the prompt for the person to paste.
+  agent and while `scarlett-tui` is not installed (Rulings); its tooltip names the agent and its folder and says what a press does: start it in its ask-first mode (its brief also tells it to ask before each change), or, for an agent it does not start, copy the prompt for the person to paste. For such an agent the button reads `Copy prompt for <Agent>` instead (wider; ⚠ not seen in a live panel), and the `?` key list says "copy prompt".
   It runs `scripts/ask-agent.sh`, which starts the allow-listed agents in an
   ask-first mode this project chooses (Kenny's ruling, 7 December 2026;
   from 2 December, through Omarchy's own launcher with Omarchy's flags;

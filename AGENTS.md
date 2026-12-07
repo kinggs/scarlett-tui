@@ -62,8 +62,8 @@ event-driven `--daemon` JSON-lines interface.
 | `Service.qml` | Omarchy `service` entry point, loaded once for the whole shell: owns the one `scarlett-tui --daemon` process, all device state, the version handshake (`requiredProtocol`), the commands, the count of open panels (meters stream while one is open), and the daemon's states (starting, running, restarting with backoff, not installed, stopped after repeated failures) |
 | `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons`: a view of `Service.qml`, read through `bar.shell.serviceFor(...)`, one per monitor |
 | `scripts/reload-panel.sh` | Used by `make reload` and `make install-plugin`: rescans the shell's plugins when only the binary changed, restarts the shell when the QML, manifest or plugin link did |
-| `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent with a fixed prompt in an ask-first mode this project chooses, one fixed row per allow-listed agent (Codex, Claude Code), in Omarchy's terminal (`omarchy-launch-tui`), from `~/Work` and with the account Omarchy selected; any other agent gets the prompt on the clipboard. `--agent` for the panel's probe (`<agent> launch` or `<agent> clipboard`), `--print [NAME]` for a dry run |
-| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (exactly the allow-listed ask-first rows with the fixed prompt, the clipboard for any other agent, never `omarchy-agent` or `omarchy-agent-prompt` and no bypass flag or value, also in its `--print` output), that the panel downloads nothing (no installer script; no `curl`, `wget` or release-download address in the QML or scripts; **Copy install steps** has separate lines, `gh attestation verify` among them, and no pipe into a shell or `tar` and no `sudo`), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), the README headings live links depend on (`## Install`, which shipped panels open as `#install`, and `### Event log and bug reports`, linked from `docs/JSON.md`), `shellcheck` when installed, and `omarchy plugin validate` |
+| `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent with a fixed prompt in an ask-first mode this project chooses, one fixed row per allow-listed agent (Codex, Claude Code, Copilot when its settings ask first, Antigravity), in Omarchy's terminal (`omarchy-launch-tui`), in the agent's own folder (`~/Work/scarlett-tui-agent`, else `~/scarlett-tui-agent`) and with the account Omarchy selected; any other agent gets the prompt on the clipboard. `--agent` for the panel's probe (agent, `launch` or `clipboard`, display name and folder, tab-separated), `--print [NAME]` for a dry run |
+| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (exactly the allow-listed ask-first rows with the fixed prompt, Copilot's settings cases, the clipboard for any other agent, the agent's own folder, never `omarchy-agent` or `omarchy-agent-prompt` and no bypass flag or value, also in its `--print` output), that the panel downloads nothing (no installer script; no `curl`, `wget` or release-download address in the QML or scripts; **Copy install steps** has separate lines, `gh attestation verify` among them, and no pipe into a shell or `tar` and no `sudo`), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), the README headings live links depend on (`## Install`, which shipped panels open as `#install`, and `### Event log and bug reports`, linked from `docs/JSON.md`), `shellcheck` when installed, and `omarchy plugin validate` |
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
@@ -121,20 +121,32 @@ event-driven `--daemon` JSON-lines interface.
     `omarchy-agent` or `omarchy-agent-prompt`. The prompt stays a fixed
     string; nothing read from the device goes into any command line.
     - **An allow-list of fixed rows.** Only agents with an ask-first
-      launch read from their own `--help` are started (Codex, Claude
-      Code), each with exactly its row; any other agent gets the prompt on
-      the clipboard and a notification, and nothing is started. An agent
-      whose settings can switch the asking off in a way no flag overrides
-      is left off: GitHub Copilot, whose `defaultPermissionMode` of
-      `assisted` or `allow-all` still applies (Kenny's decision,
-      7 December 2026).
+      launch read from their own `--help` and seen asking in a live test
+      are started (Codex, Claude Code, Copilot, Antigravity with
+      `toolPermission` `strict`), each with exactly its row; any other
+      agent gets the prompt on the clipboard and a notification, and the
+      button reads `Copy prompt for <Agent>`. Copilot's settings can
+      switch its asking off in a way no flag overrides, so it is started
+      only when they leave `defaultPermissionMode` unset or `manual`, and
+      gets the clipboard otherwise, an unreadable file included.
+      History: that day Copilot was first left off for that reason, and
+      Antigravity for want of a confirmed ask-first mode; Kenny's live
+      tests put both on (7 December 2026).
       A new or changed row is a ruling for the maintainer, with its
       evidence in
       [docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode).
-    - **Say "starts <agent> in its ask-first mode"**, never "it asks before
+    - **Say `starts <agent> in its ask-first mode`**, never "it asks before
       every change": agents run what they class as read-only without
       asking, and approvals the person saved earlier still apply. The
       brief's section 1 stays the second safeguard: never weaken it.
+    - **The agent's own folder.** Every agent the button starts opens in
+      `~/Work/scarlett-tui-agent` (`~/scarlett-tui-agent` without
+      `~/Work`), made at a press with mode 0700, and the script writes
+      nothing else in it: an agent's remembered folder trust then covers
+      nothing else, and these sessions' files stay together (Kenny's
+      ruling, 7 December 2026). Never `$HOME`, never `~/Work` itself, and
+      never `~/Work/scarlett-tui`, where a build from source clones this
+      repository. `--print` shows it.
     - **This project owns the flags now**, so an Omarchy update no longer
       changes them; an agent update can still change what a flag means.
     - History: from 2 to 7 December 2026 the rule was to start the agent

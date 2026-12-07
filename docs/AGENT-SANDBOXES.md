@@ -16,7 +16,7 @@ best guess.
 |---|---|---|---|---|---|---|
 | Codex CLI 0.172 | Yes (bubblewrap + seccomp) | **No** | **No** (socket visible, connect fails) | Depends on folder trust: yes in a trusted folder (`on-request`); **no** in an untrusted one (granular, `sandbox_approval: false`) | Trust the folder, or `approval_policy = "on-request"` in `config.toml` ⚠ | `/dev/snd` and PipeWire: `codex sandbox ls /dev/snd` and `codex sandbox pw-link -l` on this machine. Policy: this machine's session logs and Codex's docs |
 | Claude Code 2.1 | No (`/sandbox` is opt-in) | Yes | Yes | Yes: each command asks under the default permission modes; a sandboxed command may be retried unsandboxed after a prompt | On by default (`sandbox.allowUnsandboxedCommands`) | Unsandboxed: this session's shell (no bwrap, both visible). With `/sandbox` on: ⚠ not documented, not tested |
-| Antigravity `agy` 1.5 | In its default `auto` mode, yes (namespaces) | Yes in the session of issue #56 ⚠ mode unknown | ⚠ Unknown | Yes: auto mode pauses on risky commands outside the sandbox | `toolPermission: "proceed-in-sandbox"` asks before any command outside it | Antigravity's docs; the earlier session's observation |
+| Antigravity `agy` 1.5 | In its default `auto` mode, yes (namespaces) | Yes in the session of issue #56 ⚠ mode unknown | ⚠ Unknown | Yes: auto mode pauses on risky commands outside the sandbox | `toolPermission: "proceed-in-sandbox"` asks before any command outside it. Correction, 7 December 2026: passed with `--settings`, it read the device and wrote a file without asking in Kenny's test; `strict` asked ([below](#the-allow-list)) | Antigravity's docs; the earlier session's observation |
 | GitHub Copilot CLI 1.0 | No (`/sandbox enable` is opt-in) | Yes ⚠ | Yes ⚠ | Yes: it asks before every shell command; a sandboxed command that asks to leave always prompts | Default | `copilot help sandbox`, `copilot help permissions` on this machine; inferred from no sandbox |
 | opencode, Qwen Code, Kiro CLI, Cursor CLI | ⚠ No, per their docs | ⚠ Yes | ⚠ Yes | ⚠ Yes for opencode only with bash set to `ask`; Qwen and Kiro ask by default | — | Their docs only; not installed here |
 | Others Omarchy's launcher knows (Crush, Grok, Amp, Kimi, Devin, Pi, Ori, Muse, OMP, Hermes, Kilo, mcode, dsh, Freebuff, Command Code, OpenClaw) | ⚠ Unknown | ⚠ Unknown | ⚠ Unknown | ⚠ Unknown | — | No official docs found; not installed here |
@@ -238,39 +238,82 @@ replaced the issue #40 ruling; both are kept above.
 
 `scripts/ask-agent.sh` starts only these agents, each with exactly this
 row and the fixed prompt; `scripts/check-plugin.sh` fails on any other row
-and on any approval-bypass flag. Each flag was read from the agent's own
-`--help` on one machine on 7 December 2026; none was tested by starting a
-session through the button.
+and on any approval-bypass flag or value. Each flag was read from the
+agent's own `--help` on one machine on 7 December 2026, and Kenny then
+tested each agent live the same day (results in the table; Copilot's
+condition and the agent's folder came after those tests).
 
-| Agent | Row | What the flag does, from its `--help` | How verified |
+| Agent | Row | What the flag does | How verified |
 |---|---|---|---|
-| Codex CLI 0.174 | `codex --sandbox read-only --ask-for-approval on-request -- <prompt>` | `--sandbox read-only`: commands run in a read-only sandbox, so every write, and every device read (the sandbox hides `/dev/snd`), needs a step outside it. `--ask-for-approval on-request`: "The model decides when to ask the user for approval"; the only other value is `never` | `codex --help`. The same approval flag, started by hand from untrusted `~/Work` on 2 December with Codex's default sandbox, asked the person before reading the device outside the sandbox (the table in the 2 December correction). With `--sandbox read-only` added: ⚠ not run |
-| Claude Code 2.1.336 | `claude --permission-mode manual -- <prompt>` | `--permission-mode` lists `acceptEdits`, `auto`, `bypassPermissions`, `manual`, `dontAsk`, `plan`; `manual` is the one that neither approves by itself nor only plans. A flag wins over a `defaultMode` in the person's settings | `claude --help` (run as `mise x claude@2.1.336 -- claude --help`; the `claude` shim had no version set on this machine). ⚠ That `manual` prompts before edits and commands is read from the mode names, not from a session |
-Considered, left off: the row that was drafted for GitHub Copilot, kept
-with its evidence.
+| Codex CLI 0.174 | `codex --sandbox read-only --ask-for-approval on-request -- <prompt>` | `--sandbox read-only`: commands run in a read-only sandbox, so every write, and every device read (the sandbox hides `/dev/snd`), needs a step outside it. `--ask-for-approval on-request`: "The model decides when to ask the user for approval"; the only other value is `never` | `codex --help`. Live, 7 December: Codex asked before the command and before the file write |
+| Claude Code 2.1.336 | `claude --permission-mode manual -- <prompt>` | `--permission-mode` lists `acceptEdits`, `auto`, `bypassPermissions`, `manual`, `dontAsk`, `plan`; `manual` is the one that neither approves by itself nor only plans. A flag wins over a `defaultMode` in the person's settings | `claude --help` (run as `mise x claude@2.1.336 -- claude --help`; the `claude` shim had no version set on this machine). Live, 7 December: it asked three times; one read-only command ran without asking |
+| GitHub Copilot CLI 1.0.120, **only when its settings ask first** | `env -u COPILOT_ALLOW_ALL -u COPILOT_ASSISTED_APPROVAL copilot --mode interactive --interactive <prompt>` | No allow flag: `copilot help permissions` says it "asks before it runs shell commands, edits files, … unless a rule or mode already allows the request. Commands it recognizes as read-only run without asking." `--mode interactive`, not `autopilot`. The two variables would approve requests for it (`copilot help environment`), so they are cleared. `copilot help config`: `defaultPermissionMode` "defaults to manual unless an eligible organization targets Assisted"; `manual` prompts for write and command requests | `copilot --help`, `copilot help permissions`, `copilot help config`, `copilot help environment`. The condition: see below |
+| Antigravity `agy` 1.5.25 | `agy --settings '{"toolPermission":"strict"}' --prompt-interactive <prompt>` | `--settings`: "Settings for this session only, never saved" (`agy --help`). Antigravity's docs (antigravity.google/docs/cli/reference and /agent-settings): `strict` "prompts before every tool action, including file reads, even if an allow rule matches", and "overrides auto mode", the default since 1.5.7. `--prompt-interactive` is how Omarchy's launcher passes a prompt to `agy` | `agy --help`, the docs, and Kenny's live test (below). `--settings` is absent from the web docs, so that it applies is verified only by that test |
 
-| Agent | Row considered | What the flag does, from its `--help` | How verified | Why left off |
-|---|---|---|---|---|
-| GitHub Copilot CLI 1.0.120 | `env -u COPILOT_ALLOW_ALL -u COPILOT_ASSISTED_APPROVAL copilot --mode interactive --interactive <prompt>` | No allow flag: `copilot help permissions` says it "asks before it runs shell commands, edits files, … unless a rule or mode already allows the request. Commands it recognizes as read-only run without asking." `--mode interactive`, not `autopilot`. The two variables would approve requests for it (`copilot help environment`), so they were to be cleared | `copilot --help`, `copilot help permissions`, `copilot help config`, `copilot help environment` | A `defaultPermissionMode` of `assisted` or `allow-all` in the person's `~/.copilot/settings.json` still applies, and no flag sets the mode back to `manual` (`copilot help config`). So this project cannot start Copilot in an ask-first mode. Kenny's decision, 7 December 2026: it gets the clipboard, as Antigravity does |
+**Copilot's condition.** No flag sets Copilot's permission mode back to
+`manual`, so a `defaultPermissionMode` of `assisted` or `allow-all` in its
+settings would still apply. `scripts/ask-agent.sh` reads
+`${COPILOT_HOME:-~/.copilot}/settings.json` with `jq` and starts Copilot
+only when the file is missing, or parses and leaves
+`defaultPermissionMode` unset or `manual`. Anything else, a file that does
+not parse or a missing `jq` included, gets the clipboard, with a
+notification saying why ("Copilot is set to allow-all in its settings").
+Kenny's `settings.json` leaves the setting unset.
 
-Not listed, so the prompt goes on the clipboard:
+- ⚠ An organisation policy that targets Assisted cannot be seen locally:
+  `copilot help config` says the default is `manual` "unless an eligible
+  organization targets Assisted", and nothing on the machine says whether
+  one does.
+- ⚠ A repository's `.github/copilot/settings.json` is not read; the agent
+  starts in its own folder, which holds none.
+- ⚠ Copilot was not started by a press of the button with the condition
+  in place.
 
-- **GitHub Copilot (`copilot` 1.0.120).** Considered, left off (above).
-- **Antigravity (`agy` 1.5.24).** `--mode` takes `accept-edits`, `auto`
-  and `plan`; none is documented in `--help` as asking before each
-  command, and `auto` pauses only on what it judges risky. Its docs name a
-  `toolPermission` setting that asks before any command outside its
-  sandbox (table at the top), which `--settings` could pass; ⚠ not
-  confirmed from the installed program, so left off.
-- **Every other agent Omarchy knows.** None is installed here, so no
-  ask-first launch could be read from its own help.
+**Antigravity, live, 7 December 2026 (Kenny), one machine:**
 
-### What the rows keep from Omarchy's launcher
+| How `agy` 1.5.25 was started | What it did |
+|---|---|
+| Plainly (`agy <prompt>`), in its default auto mode | Read the device and wrote a file without asking |
+| `agy --settings '{"toolPermission":"proceed-in-sandbox"}'` | The same: read and wrote without asking. (The table at the top took this setting from Antigravity's docs as "asks before any command outside the sandbox"; it did not here) |
+| `agy --settings '{"toolPermission":"strict"}'` | Asked correctly |
+
+`scripts/check-plugin.sh` therefore refuses `proceed-in-sandbox`,
+`always-proceed`, `--mode auto`, `--dangerously-skip-permissions` and any
+`toolPermission` but `strict`.
+
+History of this list, the same day:
+
+- **Copilot was first left off** (Kenny's decision): the settings could
+  switch its asking off and no flag overrides them. It came back on with
+  the condition above, which reads those settings instead.
+- **Antigravity was first left off:** `--mode` takes `accept-edits`,
+  `auto` and `plan`, none documented in `--help` as asking before each
+  command, and the `toolPermission` setting was not confirmed from the
+  installed program. Kenny's live test confirmed `strict`.
+
+Not listed, so the prompt goes on the clipboard and the panel's button
+reads `Copy prompt for <Agent>`: every other agent Omarchy knows. None is
+installed here, so no ask-first launch could be read from its own help.
+
+### What the rows keep from Omarchy's launcher, and the agent's own folder
 
 - The terminal: `omarchy-launch-tui --app-id=org.omarchy.agent`, the
   window class Omarchy gives agent windows.
-- The folder: from `$HOME` to `~/Work` when that exists, as Omarchy does,
-  because agents will not remember trust for `$HOME`.
+- The folder: a folder of its own, `~/Work/scarlett-tui-agent` when
+  `~/Work` exists, else `~/scarlett-tui-agent` (Kenny's ruling,
+  7 December 2026). Every agent the button starts opens there, and the
+  clipboard notification names it.
+  - Why: the trust an agent remembers for its folder (Codex, Claude Code,
+    Antigravity) then covers nothing else in `~/Work`, and these sessions'
+    files and logs stay in one place. Not `$HOME`, whose trust agents will
+    not remember.
+  - Why `-agent`: a build from source in `~/Work` would clone this
+    repository into `~/Work/scarlett-tui`, which Kenny first proposed; the
+    agent's folder must hold nothing else.
+  - Created at a press with `mkdir`, mode 0700; the script writes nothing
+    else in it.
+  - History: until then the button started agents in `~/Work` itself when
+    started from `$HOME`, as Omarchy does.
 - The account: for Codex and Claude Code, `CODEX_HOME` or
   `CLAUDE_CONFIG_DIR` from `omarchy-agent-account-home <agent>` when it
   prints a path (it prints nothing for the primary account). Carried in
@@ -280,15 +323,18 @@ Not listed, so the prompt goes on the clipboard:
 
 ### What "ask-first" does not promise
 
-Say "starts <agent> in its ask-first mode", never "it will ask before
+Say `starts <agent> in its ask-first mode`, never "it will ask before
 every change":
 
 - Each agent runs what it classes as read-only without asking (Codex
-  decides when to ask; Claude Code allows reads).
+  decides when to ask; Claude Code ran one read-only command unasked in
+  Kenny's test; Copilot's help says so). Antigravity's `strict` is
+  documented to ask before reads too.
 - Approvals the person saved earlier still apply: Claude Code's
-  `permissions.allow` rules, Codex's saved execution-policy rules (which
-  the 1 December section above found can let a matching command run
-  outside the sandbox without a prompt).
+  `permissions.allow` rules, Copilot's "don't ask again" answers in
+  `~/.copilot/permissions-config.json`, Codex's saved execution-policy
+  rules (which the 1 December section above found can let a matching
+  command run outside the sandbox without a prompt).
 - The brief's section 1 (ask before each change; never 48V or a raised
   level) stays as the second safeguard.
 

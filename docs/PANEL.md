@@ -102,26 +102,37 @@ agent key's, which starts most agents without asking:
 |---|---|
 | Codex | Starts `codex --sandbox read-only --ask-for-approval on-request` in a terminal |
 | Claude Code | Starts `claude --permission-mode manual` in a terminal |
-| Any other, GitHub Copilot and Antigravity included | Starts nothing: puts the prompt on the clipboard, and a notification tells you to start the agent yourself and paste it |
+| GitHub Copilot | Starts `copilot` with no allow flag (and `COPILOT_ALLOW_ALL` cleared) in a terminal, only when `~/.copilot/settings.json` is missing or leaves `defaultPermissionMode` unset or `manual`; otherwise copies the prompt, and the notification says why |
+| Antigravity | Starts `agy --settings '{"toolPermission":"strict"}'` in a terminal: for this session only, it asks before every tool action |
+| Any other | Starts nothing: the button reads **Copy prompt for** and the agent's name; a press puts the prompt on the clipboard, and a notification says `Start <Agent> in <folder> and paste it (Ctrl+Shift+V).` |
 
-GitHub Copilot is not started because a `defaultPermissionMode` of
-`assisted` or `allow-all` in its settings would still apply, and no flag
-overrides it.
+Copilot's condition is there because no flag can set its permission mode
+back to `manual` once its settings change it. ⚠ An organisation policy
+that makes Copilot's default Assisted cannot be seen from this machine.
 
-The button's tooltip says which of the two a press does. The terminal
-opens in `~/Work` when it exists, as Omarchy's own agent key does, with the
-account Omarchy has selected for Codex or Claude Code.
+**Its folder.** Every agent the button starts opens in a folder of its
+own, `~/Work/scarlett-tui-agent` (or `~/scarlett-tui-agent` when there is
+no `~/Work`), made at the first press with mode 0700. The trust an agent
+remembers for that folder covers nothing else in `~/Work`, and the files a
+session leaves stay there. The tooltip names it; the clipboard
+notification tells you to start the agent there. The account is the one
+Omarchy has selected for Codex or Claude Code.
 
 **What ask-first does not promise:** each agent runs the commands it
-classes as read-only without asking, and approvals you saved before ("don't
-ask again", an allow rule in its settings) still apply. The brief, which tells the agent to ask before each change
-and never to switch on 48V or raise a level, is the second safeguard.
+classes as read-only without asking (Claude Code ran one in Kenny's test),
+and approvals you saved before ("don't ask again", an allow rule in its
+settings) still apply. The brief, which tells the agent to ask before each
+change and never to switch on 48V or raise a level, is the second
+safeguard.
 
-`bash scripts/ask-agent.sh --print` shows each command exactly, and
-`--print <agent>` the one for that agent. How each was checked:
+`bash scripts/ask-agent.sh --print` shows each command and the folder
+exactly, and `--print <agent>` the one for that agent. How each was
+checked:
 [AGENT-SANDBOXES.md](AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode).
-⚠ No press of the button has started an agent this way yet (7 December
-2026); the commands were read from each agent's `--help`.
+On 7 December 2026 Kenny tested Codex and Claude Code from the panel, and
+Antigravity's `strict` setting live; each asked before acting. ⚠ Copilot with its settings
+check, the folder, and the **Copy prompt for** label were not seen in a
+live panel.
 
 ## Update the panel
 

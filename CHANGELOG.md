@@ -10,13 +10,19 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 - Bar panel **Ask agent** starts the agent in its ask-first mode, chosen
   by this project, and no longer through Omarchy's `omarchy-agent-prompt`
-  (which starts most agents in their "do not stop to ask" mode). Codex
-  and Claude Code are started, each with one fixed command
-  (`codex --sandbox read-only --ask-for-approval on-request`,
-  `claude --permission-mode manual`); for any other agent, GitHub Copilot
-  and Antigravity included, the button puts the prompt on the clipboard
-  and starts nothing. Ask-first does not mean every step is asked: agents run what
-  they class as read-only, and saved approvals still apply. The brief
+  (which starts most agents in their "do not stop to ask" mode). Codex,
+  Claude Code, GitHub Copilot and Antigravity are started, each with one
+  fixed command (`codex --sandbox read-only --ask-for-approval
+  on-request`, `claude --permission-mode manual`, `copilot` with no allow
+  flag, `agy --settings '{"toolPermission":"strict"}'`); Copilot only when
+  its settings leave `defaultPermissionMode` unset or `manual`, which no
+  flag can override. For any other agent the button reads **Copy prompt
+  for** and the agent's name, puts the prompt on the clipboard and starts
+  nothing. Every agent it starts opens in a folder of its own,
+  `~/Work/scarlett-tui-agent` (or `~/scarlett-tui-agent`), so its
+  remembered folder trust covers nothing else. Ask-first does not mean
+  every step is asked: agents run what they class as read-only, and saved
+  approvals still apply. The brief
   stays the second safeguard. Kenny's ruling, 7 December 2026, after a
   marketplace review.
 
