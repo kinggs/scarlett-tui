@@ -390,27 +390,40 @@ The brief is instructions, not enforcement. Where your agent has permission
 prompts switched on, they are the first brake.
 
 On Omarchy, the bar panel's **Ask agent** button (or `A`) starts Omarchy's
-default agent in a terminal with that prompt. **It starts the agent exactly
-as Omarchy's own agent key does**, through Omarchy's launcher
-(`omarchy-agent-prompt`):
+default agent in a terminal with that prompt, **in the agent's ask-first
+mode**, chosen by this project rather than by Omarchy's agent key (which
+starts most agents in their "do not stop to ask" mode):
 
-- **The agent runs in Omarchy's unattended mode.** For most agents that is
-  their "do not stop to ask" setting (`codex --approve-for-me`,
-  `claude --permission-mode auto`, and so on), so the agent may read your
-  interface, and act, without a permission prompt. The button adds no flag
-  of its own.
-- **The brief is what makes a change yours to approve.** It tells the agent
-  to ask in the conversation before each change and never to switch on 48V
-  or raise a level itself, whatever it is set to approve.
-- **Want a prompt before every command?** Start your agent yourself, as you
-  normally do, and give it the prompt above.
+- **Codex, Claude Code, GitHub Copilot and Antigravity are started**, each
+  with one fixed command: `codex --sandbox read-only --ask-for-approval
+  on-request`, `claude --permission-mode manual`, `copilot` with no allow
+  flag, and `agy --settings '{"toolPermission":"strict"}'`. A change, or a
+  read outside the agent's sandbox, then waits for your yes in the agent.
+- **Copilot only when its settings ask first.** If `~/.copilot/settings.json`
+  sets `defaultPermissionMode` to anything but `manual` (such as
+  `allow-all`), no flag can undo it, so the button copies the prompt
+  instead and says why.
+- **Any other agent is not started.** The button reads **Copy prompt for**
+  and the agent's name: it puts the prompt on the clipboard, and a
+  notification says to start the agent and paste it (Ctrl+Shift+V).
+- **In a folder of its own:** `~/Work/scarlett-tui-agent` (or
+  `~/scarlett-tui-agent` when there is no `~/Work`), made at the first
+  press. The trust an agent remembers for it covers nothing else, and the
+  files a session leaves are there. The button's tooltip names it.
+- **Ask-first is not "asks before everything".** Each agent runs the
+  commands it classes as read-only without asking, and any approval you
+  saved earlier ("don't ask again", an allow rule in its settings) still
+  applies.
+- **The brief is the second safeguard.** It tells the agent to ask in the
+  conversation before each change and never to switch on 48V or raise a
+  level itself.
 - The button is hidden while no default agent is set
-  (`omarchy default agent <name>`). An agent that takes no starting prompt
-  opens with the prompt on the clipboard to paste.
+  (`omarchy default agent <name>`).
 
 Some agents' sandboxes hide the sound devices. Why the button starts agents
-this way, and what is known for each agent, is in
-[docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#why-ask-agent-starts-agents-as-omarchy-does).
+this way, how each command was checked, and what is known for each agent,
+is in
+[docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode).
 
 ### When the agent cannot read the interface
 

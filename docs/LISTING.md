@@ -141,12 +141,18 @@ sentences saying the project never runs sudo or pkexec, and the check
 script that forbids them.
 
 **Ask agent:** the panel's Ask agent button starts the person's default
-Omarchy agent with a fixed prompt (run `scarlett-tui --agent-brief`),
-through Omarchy's own `omarchy-agent-prompt`, so in Omarchy's unattended
-mode: for most agents, their do-not-stop-to-ask setting. The brief tells
-the agent to ask before each change and never to switch on 48V or raise a
-level itself; that is instructions, not enforcement. The button is hidden
-until a default agent is set.
+Omarchy agent with a fixed prompt (run `scarlett-tui --agent-brief`) in
+that agent's ask-first mode, with a fixed command this project chooses,
+not through Omarchy's `omarchy-agent-prompt`: `codex --sandbox read-only
+--ask-for-approval on-request`, `claude --permission-mode manual`,
+`copilot` with no allow flag (only when its settings leave the permission
+mode at `manual`), or `agy --settings '{"toolPermission":"strict"}'`, in
+a folder of its own (`~/Work/scarlett-tui-agent`). For any other agent it
+starts nothing and puts the prompt on the clipboard. Ask-first is the agent's own mode:
+agents still run what they class as read-only, and saved approvals still
+apply. The brief tells the agent to ask before each change and never to
+switch on 48V or raise a level itself, as a second safeguard. The button
+is hidden until a default agent is set.
 
 **What it writes:** the program in `~/.local/bin` (only on the click), an
 event log under `~/.local/state/scarlett-tui/`, and nothing under `/etc`
