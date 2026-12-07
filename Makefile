@@ -236,7 +236,7 @@ install-plugin: install check-plugin ## make install, then link this checkout in
 # ~/.config/omarchy/plugins with `inotifywait -r`, which does not traverse
 # symbolic links, so a plugin linked in by `make install-plugin` never reloads
 # by itself when its files change. `reload` installs the binary, then
-# rescans the plugins (restarting the daemon) or, when the QML changed,
+# reloads the plugins (restarting the daemon) or, when the QML changed,
 # restarts the shell: scripts/reload-panel.sh says why.
 reload: install ## make install, then reload the live panel; after every pull, merge or edit
 	@if [ -L "$(PLUGIN_DIR)" ] && [ "$$(readlink -f "$(PLUGIN_DIR)")" != "$(CURDIR)" ]; then \

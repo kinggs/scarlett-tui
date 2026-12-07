@@ -7,6 +7,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+- `make reload` (and `make install-plugin`) restarts the panel's daemon
+  again after a binary-only change: on Omarchy 4.6.0 a plugin rescan only
+  re-reads the plugin list, so it now calls `omarchy-shell shell
+  reloadPlugins`, and falls back to `rescanPlugins` on a shell without it
+  (issue #86).
+
 ## [0.1.1] - 2026-12-07
 
 ### Added
