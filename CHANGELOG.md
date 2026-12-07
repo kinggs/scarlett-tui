@@ -9,10 +9,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 - `A` in the TUI copies the fixed agent prompt (the panel's) for you to
-  paste into an agent you start yourself; the `?` overlay shows the prompt
+  paste into an agent you start yourself; every tab's footer shows
+  `A agent prompt` before `? help`, and the `?` overlay shows the prompt
   as text. It sends the prompt to the terminal's clipboard with the OSC 52
   escape, starts nothing, and works on any terminal that honours OSC 52
-  (⚠ no terminal checked by pasting).
+  (pasted in foot; ⚠ other terminals not checked).
 
 ### Changed
 - `docs/ASK-AGENT.md`, the strategy and live tests behind **Ask agent**, is

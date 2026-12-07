@@ -214,8 +214,10 @@ audible a moment earlier).
 One keymap table drives the event loop, the footer hints, the `?` overlay
 and the action keys `--agent-brief` prints (movement and view keys left
 out, `Action::is_navigation`), so they cannot drift. The footer has two rows: transient status and selection
-context on row 1; the active tab's hints on row 2, ending in `? help` and
-`q quit`. Tab, rescan and card keys are in the overlay only: the tab bar
+context on row 1; the active tab's hints on row 2, ending in `q quit`,
+then the fixed tail `A agent prompt` and `? help`. The tail is never
+dropped for width; the tab's own hints, and `q quit`, take what is left,
+lowest value first ([Agent prompt](#agent-prompt)). Tab, rescan and card keys are in the overlay only: the tab bar
 already shows the numbers. Block titles hold names only, never hints.
 
 **One vocabulary.** A key means one thing on every tab. The three families
@@ -352,8 +354,22 @@ TUI as well. *Nothing* Omarchy-specific in there."
 
 - **`A` copies the fixed prompt** the panel's **Ask agent** uses, on every
   tab and in the `?` overlay. Capital, as in the panel; lower-case `a` stays
-  the PipeWire tab's. It needs no card and changes nothing on one. No footer
-  hint: the overlay is the note, with `A` and the prompt as plain text.
+  the PipeWire tab's. It needs no card and changes nothing on one. The
+  overlay is the note, with `A` and the prompt as plain text.
+- **A fixed footer tail on every tab:** `A agent prompt` just before
+  `? help`, and like it never dropped for width. Kenny, 7 December 2026:
+  with the key only in `?` it was not easy to find. Until then it had no
+  footer hint. The hint comes from `KEYMAP` (`keys::tail_hint`) and shows
+  only where `A` works: not in the route picker, where it is not bound
+  and, while filtering, types a letter; not while a 48V or unity confirm is
+  armed, when the footer is the confirm prompt (`A` there cancels it, then
+  copies). The help overlay keeps its own `A copy agent prompt`.
+  What it costs, with a card (without one the same): at 80 columns the
+  I/O tab drops `Space toggle` and the Matrix tab drops `q quit`; at 95
+  columns the I/O tab drops `q quit`. The other tabs drop nothing. The
+  shorter word `agent` was weighed: it saves only `q quit` (Matrix at 80,
+  I/O at 95), not `Space toggle`, and says less, so the hint keeps
+  "agent prompt".
 - **OSC 52, written to the terminal the TUI already draws in**, only when
   stdout is a terminal. Why: it is terminal-general (no Wayland or X11
   clipboard program, nothing Omarchy provides), it starts no helper
@@ -363,7 +379,8 @@ TUI as well. *Nothing* Omarchy-specific in there."
 - **The honest limit.** Nothing tells the TUI whether the terminal honoured
   it. The status line says "Agent prompt sent to the terminal's clipboard;
   ? shows it", never "copied", and the overlay shows the text to select by
-  hand. ⚠ Which terminals honour it was not checked.
+  hand. Seen working in foot (Kenny pasted the exact prompt, 7 December
+  2026, one machine). ⚠ Other terminals not checked.
 
 ## PipeWire graph (Tab 5)
 

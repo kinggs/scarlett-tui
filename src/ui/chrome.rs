@@ -155,7 +155,12 @@ impl App {
         };
         let rows = vec![
             status_line(status, &self.selection_context(), width),
-            hint_line(&keys::hints(scope), scope != Scope::Help, width),
+            hint_line(
+                &keys::hints(scope),
+                keys::tail_hint(scope),
+                scope != Scope::Help,
+                width,
+            ),
         ];
         f.render_widget(Paragraph::new(rows), area);
     }
@@ -392,23 +397,38 @@ fn status_line(status: &str, context: &str, width: usize) -> Line<'static> {
     ])
 }
 
-/// Footer row 2: as many hints as fit, highest value first, then `? help`.
-fn hint_line(hints: &[(&str, &str)], with_help: bool, width: usize) -> Line<'static> {
+/// Footer row 2: as many hints as fit, highest value first, then the fixed
+/// `tail` (the agent prompt key) and `? help`, which are never dropped.
+fn hint_line(
+    hints: &[(&str, &str)],
+    tail: Option<(&str, &str)>,
+    with_help: bool,
+    width: usize,
+) -> Line<'static> {
+    let hint_len =
+        |(key, word): &(&str, &str)| 1 + key.chars().count() + 1 + word.chars().count() + 1;
     let help_len = if with_help { " ? help".len() } else { 0 };
+    let fixed = help_len + tail.as_ref().map_or(0, hint_len);
     let mut spans = Vec::new();
     let mut used = 0;
-    for (key, word) in hints {
-        let len = 1 + key.chars().count() + 1 + word.chars().count() + 1;
-        if used + len + help_len > width {
-            break;
-        }
+    let push = |spans: &mut Vec<Span<'static>>, key: &str, word: &str| {
         spans.push(Span::raw(" "));
         spans.push(Span::styled(
             key.to_string(),
             Style::default().add_modifier(Modifier::BOLD),
         ));
         spans.push(Span::styled(format!(" {word} "), secondary()));
+    };
+    for hint in hints {
+        let len = hint_len(hint);
+        if used + len + fixed > width {
+            break;
+        }
+        push(&mut spans, hint.0, hint.1);
         used += len;
+    }
+    if let Some((key, word)) = tail {
+        push(&mut spans, key, word);
     }
     if with_help {
         spans.push(Span::raw(" "));
@@ -540,6 +560,48 @@ mod tests {
         app.tab = Tab::Matrix;
         let hints = row_text(&render_to_buffer(&app, 95, 30), 29);
         assert!(hints.starts_with(" h j k l move"), "{hints:?}");
+    }
+
+    /// Kenny, 7 December 2026: `A` was hard to find inside `?` only. Its
+    /// hint is the footer's fixed tail on every tab at every width, with or
+    /// without a card; not in the picker, where `A` does nothing.
+    #[test]
+    fn agent_prompt_hint_sits_before_help_on_every_tab_and_width() {
+        for model in [Some(model_4i4()), None] {
+            let mut app = App::for_test(model);
+            for tab in Tab::ALL {
+                app.tab = tab;
+                for w in [80, 95, 160] {
+                    let hints = row_text(&render_to_buffer(&app, w, 30), 29);
+                    assert!(
+                        hints.trim_end().ends_with("  A agent prompt  ? help"),
+                        "{w} cols, {}: {hints:?}",
+                        tab.title()
+                    );
+                    assert_eq!(hints.matches("agent prompt").count(), 1);
+                }
+            }
+        }
+        // The key is bold like every other hint key; its word is dim.
+        let app = App::for_test(Some(model_4i4()));
+        let buf = render_to_buffer(&app, 95, 30);
+        let row = row_text(&buf, 29);
+        let x = row[..row.find("A agent prompt").unwrap()].chars().count() as u16;
+        assert!(buf[(x, 29)].modifier.contains(Modifier::BOLD));
+        assert!(buf[(x + 2, 29)].modifier.contains(Modifier::DIM));
+        assert_eq!(buf[(x + 2, 29)].fg, Color::Reset);
+        // The picker's footer does not offer it: `A` is not bound there.
+        let mut app = App::for_test(Some(model_4i4()));
+        app.tab = Tab::Routing;
+        press(&mut app, KeyCode::Enter);
+        assert!(app.route_picker.is_some());
+        let hints = row_text(&render_to_buffer(&app, 95, 30), 29);
+        assert!(!hints.contains("agent"), "{hints:?}");
+        press(&mut app, KeyCode::Char('A'));
+        assert!(
+            app.take_clipboard().is_none(),
+            "A does nothing in the picker"
+        );
     }
 
     #[test]

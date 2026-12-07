@@ -402,15 +402,21 @@ pub const KEYMAP: &[Binding] = &[
     ),
     // Last, so the overlay prints the prompt right under it. Capital, as
     // the panel's Ask agent key; lower-case `a` is the PipeWire tab's.
-    // No footer hint: the overlay is where the prompt is.
+    // Its hint is the footer's fixed tail, never dropped for width
+    // (`tail_hint`; Kenny, 7 December 2026: hard to find inside `?` only).
     b(
         Scope::Global,
         "A",
         "copy this agent prompt:",
-        None,
+        Some("agent prompt"),
         &[(K::Char('A'), A::CopyPrompt)],
     ),
 ];
+
+/// The footer's fixed tail, before `? help`: the agent prompt key.
+fn is_tail(b: &Binding) -> bool {
+    b.scope == Scope::Global && b.keys.iter().any(|(_, a)| *a == Action::CopyPrompt)
+}
 
 pub fn bindings(scope: Scope) -> impl Iterator<Item = &'static Binding> {
     KEYMAP.iter().filter(move |b| b.scope == scope)
@@ -434,15 +440,32 @@ pub fn lookup(scope: Scope, code: K) -> Option<Action> {
 
 /// Footer hints for `scope` in priority order: the scope's own, then global.
 /// The caller appends `? help` last.
+/// The fixed tail ([`tail_hint`]) is not among them.
 pub fn hints(scope: Scope) -> Vec<(&'static str, &'static str)> {
     let own = bindings(scope).filter_map(|b| b.hint.map(|h| (b.label, h)));
     let global: Vec<_> = match scope {
         Scope::Picker | Scope::Help => Vec::new(),
         _ => bindings(Scope::Global)
+            .filter(|b| !is_tail(b))
             .filter_map(|b| b.hint.map(|h| (b.label, h)))
             .collect(),
     };
     own.chain(global).collect()
+}
+
+/// The hint the footer always shows before `? help`, whatever the width:
+/// only where its key does what it says. Not in the route picker (`A` is
+/// not bound there, and while filtering it types a letter), and not in the
+/// help overlay, whose own `A` binding is among its hints.
+pub fn tail_hint(scope: Scope) -> Option<(&'static str, &'static str)> {
+    if scope == Scope::Help {
+        return None;
+    }
+    KEYMAP
+        .iter()
+        .filter(|b| is_tail(b))
+        .find(|b| b.keys.iter().all(|&(k, a)| lookup(scope, k) == Some(a)))
+        .and_then(|b| b.hint.map(|h| (b.label, h)))
 }
 
 #[cfg(test)]
@@ -623,6 +646,24 @@ mod tests {
             let a = lookup(scope, k).unwrap();
             assert!(a.is_navigation(), "{scope:?} {k:?} {a:?}");
         }
+    }
+
+    #[test]
+    fn the_agent_prompt_is_the_tail_only_where_a_works() {
+        for scope in [
+            Scope::Overview,
+            Scope::Io,
+            Scope::Routing,
+            Scope::Matrix,
+            Scope::PipeWire,
+        ] {
+            assert_eq!(tail_hint(scope), Some(("A", "agent prompt")), "{scope:?}");
+            assert!(!hints(scope).iter().any(|(k, _)| *k == "A"), "{scope:?}");
+        }
+        assert_eq!(lookup(Scope::Picker, K::Char('A')), None);
+        assert_eq!(tail_hint(Scope::Picker), None);
+        assert_eq!(tail_hint(Scope::Help), None);
+        assert!(hints(Scope::Help).contains(&("A", "copy agent prompt")));
     }
 
     #[test]

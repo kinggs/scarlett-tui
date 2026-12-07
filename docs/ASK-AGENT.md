@@ -86,9 +86,13 @@ the TUI itself, with nothing Omarchy-specific in it.
   write-only: the TUI never asks for or reads the clipboard.
 - **It cannot know that it worked.** Some terminals ignore OSC 52, and
   multiplexers may block it (tmux passes it on only with `set-clipboard`
-  on; ⚠ from tmux's manual, not tried). So the status line says the prompt was *sent* to the terminal's
-  clipboard, and the `?` overlay shows the prompt as plain text to select
-  by hand. ⚠ Not checked by pasting in any terminal.
+  on; ⚠ from tmux's manual, not tried). So the status line says the
+  prompt was *sent* to the terminal's clipboard, and the `?` overlay shows
+  the prompt as plain text to select by hand.
+- **Seen working in foot:** Kenny pressed `A` and the paste gave the exact
+  prompt (7 December 2026, one machine). ⚠ No other terminal checked.
+- **Every tab's footer shows `A agent prompt`**, before `? help`. Kenny, 7
+  December 2026: with the key only inside `?`, it was not easy to find.
 
 ## Tested examples
 

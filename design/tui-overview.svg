@@ -182,7 +182,9 @@
 <text x="28.8" y="547.5" fill="#a9b1d6" fill-opacity="0.62" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> clear clips </text>
 <text x="146.4" y="547.5" fill="#a9b1d6" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">q</text>
 <text x="154.79999" y="547.5" fill="#a9b1d6" fill-opacity="0.62" textLength="50.399998" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> quit </text>
-<text x="213.59999" y="547.5" fill="#a9b1d6" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">?</text>
-<text x="221.99998" y="547.5" fill="#a9b1d6" fill-opacity="0.62" textLength="42" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> help</text>
+<text x="213.59999" y="547.5" fill="#a9b1d6" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">A</text>
+<text x="221.99998" y="547.5" fill="#a9b1d6" fill-opacity="0.62" textLength="117.59999" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> agent prompt </text>
+<text x="348" y="547.5" fill="#a9b1d6" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">?</text>
+<text x="356.4" y="547.5" fill="#a9b1d6" fill-opacity="0.62" textLength="42" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> help</text>
 </g>
 </svg>
