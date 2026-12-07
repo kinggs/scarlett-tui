@@ -54,7 +54,7 @@ Panel {
   // repository's release workflow built the archive; `sha256sum -c` alone
   // checks only that the download is whole.
   readonly property string installSteps: "# scarlett-tui, the release binary (https://github.com/kinggs/scarlett-tui#install)\n"
-    + "# In a new, empty folder, with the GitHub CLI (gh), logged in:\n"
+    + "# Needs the GitHub CLI (gh, package github-cli), logged in; without it, the install page (README #install) has a route that does not. In a new, empty folder:\n"
     + "gh release download --repo kinggs/scarlett-tui --pattern \"scarlett-tui-$(uname -m)-*\" --pattern SHA256SUMS\n"
     + "gh attestation verify scarlett-tui-*.tar.gz --repo kinggs/scarlett-tui\n"
     + "sha256sum -c --ignore-missing SHA256SUMS\n"

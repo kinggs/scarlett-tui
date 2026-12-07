@@ -133,11 +133,28 @@ are for `x86_64` and `aarch64` Linux with glibc 2.35 or newer.
   passes only for an archive this repository's release workflow built.
   `sha256sum -c` alone checks only that the download is whole and matches
   the release's own `SHA256SUMS`, which come from the same place as the
-  archive; it says nothing about who made either. Without `gh`, the same
-  files are on the
-  [release page](https://github.com/kinggs/scarlett-tui/releases/latest),
-  but then nothing checks their origin: build from source instead. The
-  panel's **Copy install steps** puts these lines on the clipboard.
+  archive; it says nothing about who made either. The panel's **Copy
+  install steps** puts these lines on the clipboard; `gh` is the
+  `github-cli` package on Arch and Omarchy, which does not install it by
+  default ⚠ (Omarchy 4.6, read from its package list).
+- **The release archive, without `gh`.** From the
+  [latest release](https://github.com/kinggs/scarlett-tui/releases/latest),
+  download in a browser, into a new, empty folder, the archive for your
+  machine (`scarlett-tui-x86_64-unknown-linux-gnu-v<version>.tar.gz` or the
+  `aarch64` one; `uname -m` names yours) and `SHA256SUMS`. Then, in that
+  folder:
+
+  ```sh
+  sha256sum -c --ignore-missing SHA256SUMS
+  tar -xzf scarlett-tui-*.tar.gz
+  install -Dm755 scarlett-tui-*/scarlett-tui ~/.local/bin/scarlett-tui
+  scarlett-tui --version
+  ```
+
+  This checks only that the download is whole, not where it came from:
+  `SHA256SUMS` comes from the same release page as the archive. The check
+  of origin is `gh attestation verify` (the route above), or building from
+  source (below).
 - **From source**, the route that runs only code you can read: a checkout,
   built with the pinned Rust. It needs Rust 1.88 or
   newer (the minimum, `rust-version` in `Cargo.toml`, tested in CI;
