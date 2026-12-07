@@ -209,11 +209,6 @@ impl crossterm::Command for CopyToClipboard<'_> {
     }
 }
 
-/// The status line after `A`. It cannot say the copy worked: only that it
-/// was sent, and where the text is if paste gives nothing.
-const COPY_SENT: &str = "Agent prompt sent to the terminal's clipboard; ? shows it";
-const COPY_NO_TERMINAL: &str = "No terminal to copy to; ? shows the agent prompt";
-
 /// Whether to set the window title: only when stdout is a terminal, and not
 /// on the Linux console or a dumb terminal, which have no window to name.
 fn sets_title(stdout_is_terminal: bool, term: Option<&str>) -> bool {
@@ -291,6 +286,9 @@ pub struct App {
     can_copy: bool,
     /// `A` was pressed: the event loop writes the OSC 52 sequence once.
     copy_pending: bool,
+    /// The "Ask an agent" pop-up is open; `Some(true)` when the prompt was
+    /// sent to the terminal, `Some(false)` when there was none.
+    agent_popup: Option<bool>,
 }
 
 impl App {
@@ -334,6 +332,7 @@ impl App {
             unopened: None,
             can_copy: false,
             copy_pending: false,
+            agent_popup: None,
         };
         app.connect_current();
         app.refresh_pipewire();
@@ -378,18 +377,17 @@ impl App {
             unopened: None,
             can_copy: true,
             copy_pending: false,
+            agent_popup: None,
         }
     }
 
-    /// `A`: ask the event loop to send the agent prompt to the terminal.
-    /// Needs no card and changes nothing on it.
+    /// `a` / `A`: ask the event loop to send the agent prompt to the
+    /// terminal, and open the pop-up that shows it (closing `?` first: one
+    /// modal at a time). Needs no card and changes nothing on it.
     fn copy_prompt(&mut self) {
-        if self.can_copy {
-            self.copy_pending = true;
-            self.set_status(COPY_SENT);
-        } else {
-            self.set_status(COPY_NO_TERMINAL);
-        }
+        self.copy_pending = self.can_copy;
+        self.show_help = false;
+        self.agent_popup = Some(self.can_copy);
     }
 
     /// The OSC 52 sequence to write now, once per press.
@@ -760,6 +758,14 @@ impl App {
             }
         }
 
+        // The agent pop-up swallows every key but its own.
+        if self.agent_popup.is_some() {
+            if keys::lookup(Scope::Agent, code) == Some(Action::Cancel) {
+                self.agent_popup = None;
+            }
+            return;
+        }
+
         if self.show_help {
             match keys::lookup(Scope::Help, code) {
                 Some(Action::Cancel) => self.show_help = false,
@@ -955,6 +961,9 @@ impl App {
         }
         if self.show_help {
             self.render_help(f, area);
+        }
+        if let Some(sent) = self.agent_popup {
+            self.render_agent_popup(f, area, sent);
         }
     }
 }

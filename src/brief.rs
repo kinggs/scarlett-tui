@@ -207,7 +207,9 @@ pub fn tui_section() -> String {
         &format!(
             "`{}` or `A`, on any tab, is the person's key, not yours: it copies the \
              fixed prompt that starts a session like this one to the terminal's \
-             clipboard, to paste into an agent. It changes nothing on the interface.",
+             clipboard, to paste into an agent, and opens a small pop-up that shows \
+             it; while it is open other keys do nothing, and `Esc` closes it. It changes \
+             nothing on the interface.",
             key(Scope::Global, Action::CopyPrompt),
         ),
     ));

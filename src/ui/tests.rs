@@ -440,41 +440,57 @@ fn copy_writes_one_osc52_set_with_the_prompt() {
     assert_eq!(s.matches("\x1b]").count(), 1);
 }
 
-/// `A` needs no card, changes no control, and asks the loop to write once;
-/// it works with the help overlay open, and says so when there is no terminal.
+pub(super) fn control_values(app: &App) -> Vec<(u32, Vec<i64>)> {
+    app.model.as_ref().map_or(Vec::new(), |m| {
+        let mut v: Vec<_> = m
+            .controls
+            .iter()
+            .map(|(k, c)| (*k, c.values.clone()))
+            .collect();
+        v.sort();
+        v
+    })
+}
+
+/// `a` and `A` need no card, change no control, write once per press and
+/// open the pop-up, from every tab and from `?`; each closing key closes
+/// it, and a second `a` closes it without writing again.
 #[test]
-fn copy_prompt_key_needs_no_card_and_writes_nothing_to_it() {
+fn agent_key_opens_the_popup_and_writes_once() {
     for model in [None, Some(model_4i4())] {
         let mut app = App::for_test(model);
-        let before: Vec<(u32, Vec<i64>)> = app.model.as_ref().map_or(Vec::new(), |m| {
-            let mut v: Vec<_> = m
-                .controls
-                .iter()
-                .map(|(k, c)| (*k, c.values.clone()))
-                .collect();
-            v.sort();
-            v
-        });
+        let before = control_values(&app);
         for tab in Tab::ALL {
             app.tab = tab;
             for k in ['a', 'A'] {
-                app.status_msg.clear();
                 press(&mut app, KeyCode::Char(k));
-                assert_eq!(app.status_msg, COPY_SENT);
+                assert_eq!(app.agent_popup, Some(true), "{} {k}", tab.title());
                 assert!(app.take_clipboard().is_some(), "{} {k}", tab.title());
                 assert!(app.take_clipboard().is_none(), "one write per press");
+                press(&mut app, KeyCode::Char(k));
+                assert_eq!(app.agent_popup, None, "{k} again closes it");
+                assert!(app.take_clipboard().is_none(), "and does not resend");
+                assert_eq!(app.tab, tab);
             }
             // `a` no longer toggles the PipeWire graph's links (now `f`).
             assert!(!app.pw_show_all, "{}", tab.title());
         }
+        for close in [KeyCode::Esc, KeyCode::Enter, KeyCode::Char('q')] {
+            press(&mut app, KeyCode::Char('a'));
+            assert!(app.take_clipboard().is_some());
+            press(&mut app, close);
+            assert_eq!(app.agent_popup, None, "{close:?} closes it");
+            assert!(!app.should_quit, "q closes the pop-up, as in ?");
+        }
+        // From `?`: help closes and the pop-up opens, one modal at a time.
         for k in ['a', 'A'] {
             press(&mut app, KeyCode::Char('?'));
-            app.status_msg.clear();
             press(&mut app, KeyCode::Char(k));
-            assert!(app.show_help, "{k} leaves the overlay open");
-            assert_eq!(app.status_msg, COPY_SENT);
+            assert!(!app.show_help, "{k} closes help");
+            assert_eq!(app.agent_popup, Some(true));
             assert!(app.take_clipboard().is_some());
             press(&mut app, KeyCode::Esc);
+            assert!(!app.show_help && app.agent_popup.is_none());
         }
         app.tab = Tab::PipeWire;
         press(&mut app, KeyCode::Char('f'));
@@ -482,35 +498,16 @@ fn copy_prompt_key_needs_no_card_and_writes_nothing_to_it() {
         assert!(app.take_clipboard().is_none());
         press(&mut app, KeyCode::Char('f'));
         assert!(!app.pw_show_all);
-        let after: Vec<(u32, Vec<i64>)> = app.model.as_ref().map_or(Vec::new(), |m| {
-            let mut v: Vec<_> = m
-                .controls
-                .iter()
-                .map(|(k, c)| (*k, c.values.clone()))
-                .collect();
-            v.sort();
-            v
-        });
-        assert_eq!(before, after, "no control changed");
+        assert_eq!(before, control_values(&app), "no control changed");
         assert!(app.armed.is_none() && app.route_picker.is_none());
     }
+    // No terminal: the pop-up says it was not sent, and nothing is written.
     let mut app = App::for_test(None);
     app.can_copy = false;
     press(&mut app, KeyCode::Char('A'));
-    assert_eq!(app.status_msg, COPY_NO_TERMINAL);
+    assert_eq!(app.agent_popup, Some(false));
     assert!(
         app.take_clipboard().is_none(),
         "nothing written off a terminal"
     );
-}
-
-/// The status after `A` never claims the copy worked.
-#[test]
-fn copy_status_says_sent_not_copied() {
-    assert!(COPY_SENT.contains("sent to the terminal's clipboard"));
-    assert!(COPY_SENT.contains("? shows it"));
-    for s in [COPY_SENT, COPY_NO_TERMINAL] {
-        assert!(!s.to_lowercase().contains("copied"), "{s}");
-        assert!(!s.contains("Omarchy"));
-    }
 }

@@ -5,7 +5,7 @@ use super::matrix::{matrix_cell, mix_output};
 use super::style::{badge, decoration, secondary, title_style, truncate};
 use super::{App, Tab};
 use crate::brief::AGENT_PROMPT;
-use crate::keys::{self, Action, Scope};
+use crate::keys::{self, Scope};
 use crate::log;
 use ratatui::{
     Frame,
@@ -146,7 +146,9 @@ impl App {
             } else {
                 ""
             };
-        let scope = if self.show_help {
+        let scope = if self.agent_popup.is_some() {
+            Scope::Agent
+        } else if self.show_help {
             Scope::Help
         } else if self.route_picker.is_some() {
             Scope::Picker
@@ -158,7 +160,7 @@ impl App {
             hint_line(
                 &keys::hints(scope),
                 keys::tail_hint(scope),
-                scope != Scope::Help,
+                !matches!(scope, Scope::Help | Scope::Agent),
                 width,
             ),
         ];
@@ -283,23 +285,8 @@ impl App {
         left.push(heading("Safety"));
         left.extend(keys::bindings(Scope::Safety).map(entry));
 
-        // The overlay's size first: the agent prompt wraps to the right column.
-        let w = 86.min(area.width.saturating_sub(2));
-        let prompt_width = (w.saturating_sub(2) / 2).saturating_sub(2) as usize;
-
         let mut right = vec![heading("Everywhere")];
-        for b in keys::bindings(Scope::Global) {
-            right.push(entry(b));
-            // The prompt `A` copies, as plain text under its key, so it can
-            // be selected by hand where the terminal ignores OSC 52.
-            if b.keys.iter().any(|(_, a)| *a == Action::CopyPrompt) {
-                right.extend(
-                    wrap_words(AGENT_PROMPT, prompt_width)
-                        .into_iter()
-                        .map(|l| Line::from(format!(" {l}"))),
-                );
-            }
-        }
+        right.extend(keys::bindings(Scope::Global).map(entry));
         right.push(Line::from(""));
         right.push(heading("About"));
         let about = |k: &str, v: String| {
@@ -326,10 +313,11 @@ impl App {
             right.push(Line::from(Span::styled(" No device", secondary())));
         }
         // Home-relative or XDG form, never an absolute /home/<user> path.
-        // The agent brief's command is in the prompt under `A` above.
         right.push(about("Log", log::location_hint()));
+        right.push(about("Agent", "scarlett-tui --agent-brief".into()));
 
         let body_h = left.len().max(right.len()) as u16;
+        let w = 86.min(area.width.saturating_sub(2));
         let h = (body_h + 4).min(area.height.saturating_sub(2));
         let rect = Rect::new(
             area.x + area.width.saturating_sub(w) / 2,
@@ -363,7 +351,84 @@ impl App {
             parts[1],
         );
     }
+
+    /// The pop-up `a` opens: what an agent does here, the prompt it just
+    /// sent, whether it was sent, and how to close it (docs/DESIGN.md
+    /// "Agent prompt"). `sent` is false when stdout is not a terminal.
+    pub(super) fn render_agent_popup(&self, f: &mut Frame, area: Rect, sent: bool) {
+        let w = 66.min(area.width.saturating_sub(4));
+        let text_w = w.saturating_sub(4) as usize;
+        let para = |text: &str, style: Style, indent: &str| -> Vec<Line<'static>> {
+            wrap_words(text, text_w.saturating_sub(indent.len()))
+                .into_iter()
+                .map(|l| Line::from(Span::styled(format!(" {indent}{l}"), style)))
+                .collect()
+        };
+        let mut lines = Vec::new();
+        lines.extend(para(AGENT_INTRO, Style::default(), ""));
+        lines.push(Line::from(""));
+        lines.extend(para(AGENT_HOW, Style::default(), ""));
+        lines.push(Line::from(""));
+        lines.extend(para(
+            AGENT_PROMPT,
+            Style::default().add_modifier(Modifier::BOLD),
+            "  ",
+        ));
+        lines.push(Line::from(""));
+        let (said, then) = if sent {
+            (AGENT_SENT, AGENT_SENT_THEN)
+        } else {
+            (AGENT_NOT_SENT, AGENT_NOT_SENT_THEN)
+        };
+        lines.extend(para(said, Style::default(), ""));
+        lines.extend(para(then, secondary(), ""));
+        lines.push(Line::from(""));
+        if let Some(b) = keys::bindings(Scope::Agent).next() {
+            lines.push(Line::from(vec![
+                Span::styled(
+                    format!(" {}", b.label),
+                    Style::default().add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(format!(" {}", b.help), secondary()),
+            ]));
+        }
+
+        let h = (lines.len() as u16 + 2).min(area.height.saturating_sub(2));
+        let rect = Rect::new(
+            area.x + area.width.saturating_sub(w) / 2,
+            area.y + area.height.saturating_sub(h) / 2,
+            w,
+            h,
+        );
+        f.render_widget(Clear, rect);
+        let block = Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Cyan))
+            .title_style(title_style().add_modifier(Modifier::BOLD))
+            .title(" Ask an agent ");
+        let inner = block.inner(rect);
+        f.render_widget(block, rect);
+        let inner = Rect::new(
+            inner.x + 1,
+            inner.y,
+            inner.width.saturating_sub(1),
+            inner.height,
+        );
+        f.render_widget(Paragraph::new(lines), inner);
+    }
 }
+
+/// The pop-up's words. Plain, no agent named, and nothing promised about
+/// how an agent behaves: its own permission settings are the brake.
+pub(super) const AGENT_INTRO: &str = "A coding agent can help set up or debug this interface. It works \
+     through scarlett-tui's own commands (--agent-brief, --json, --meters, --report), \
+     not through this screen.";
+pub(super) const AGENT_HOW: &str =
+    "Start an agent yourself, in a mode that asks before it acts, and paste this prompt:";
+pub(super) const AGENT_SENT: &str = "Sent to the terminal's clipboard.";
+pub(super) const AGENT_SENT_THEN: &str = "If paste gives nothing, select the prompt above.";
+pub(super) const AGENT_NOT_SENT: &str = "Not sent: there is no terminal to send it to.";
+pub(super) const AGENT_NOT_SENT_THEN: &str = "Select the prompt above to copy it by hand.";
 
 /// `text` broken at spaces into lines of at most `width` characters.
 fn wrap_words(text: &str, width: usize) -> Vec<String> {
@@ -632,7 +697,7 @@ mod tests {
         assert!(screen.contains("1235:8212"), "About block shows the USB id");
         assert!(
             screen.contains("scarlett-tui --agent-brief"),
-            "the agent prompt under A names the agent brief"
+            "About block names the agent brief"
         );
         // Keys other than ?/Esc/q do nothing while help is open.
         press(&mut app, KeyCode::Char('2'));
@@ -669,40 +734,132 @@ mod tests {
         assert!(hints.trim_end().ends_with("? help"), "{hints:?}");
     }
 
-    /// The `?` overlay shows `A` and the whole prompt it copies, as plain
-    /// text, with nothing cut off, on every tab at the smallest supported
-    /// size (80×24) and at 95×30, with a card and without.
+    /// The `?` overlay names the agent key on one line and the brief's
+    /// command in About; the prompt itself lives in the pop-up now. It fits
+    /// on every tab at 80×24 and 95×30, with a card and without.
     #[test]
-    fn help_overlay_shows_the_agent_prompt_whole_at_every_size() {
+    fn help_overlay_names_the_agent_key_and_the_brief_and_fits() {
         for model in [Some(model_4i4()), None] {
             let mut app = App::for_test(model);
             app.show_help = true;
             for tab in Tab::ALL {
                 app.tab = tab;
                 for (w, h) in [(80u16, 24u16), (95, 30)] {
-                    let buf = render_to_buffer(&app, w, h);
-                    let rows: Vec<String> = (0..h).map(|y| row_text(&buf, y)).collect();
-                    let screen = rows.join("\n");
-                    let at = |needle: &str| {
-                        rows.iter()
-                            .position(|r| r.contains(needle))
-                            .unwrap_or_else(|| {
-                                panic!("{} {w}x{h}: no {needle:?}\n{screen}", tab.title())
-                            })
-                    };
-                    let key = at("copy this agent prompt:");
-                    let width = ((86.min(w - 2) - 2) / 2 - 2) as usize;
-                    let lines = wrap_words(AGENT_PROMPT, width);
-                    assert_eq!(lines.join(" "), AGENT_PROMPT);
-                    for (i, line) in lines.iter().enumerate() {
-                        assert_eq!(at(line), key + 1 + i, "{} {w}x{h}", tab.title());
-                    }
-                    // Everything below the prompt still fits: the Log row and
-                    // the overlay's own last line.
-                    assert!(at(" Log ") > key + lines.len());
-                    at("so this list cannot drift");
+                    let screen = screen_text(&render_to_buffer(&app, w, h));
+                    let ctx = format!("{} {w}x{h}\n{screen}", tab.title());
+                    assert!(screen.contains("a A"), "{ctx}");
+                    assert!(screen.contains("copy and show the prompt"), "{ctx}");
+                    assert!(
+                        screen.contains("Agent  scarlett-tui --agent-brief"),
+                        "{ctx}"
+                    );
+                    assert!(screen.contains(" Log "), "{ctx}");
+                    assert!(screen.contains("so this list cannot drift"), "{ctx}");
+                    assert!(!screen.contains("follow it"), "no prompt in ?: {ctx}");
                 }
             }
+        }
+    }
+
+    /// The pop-up shows what an agent does here, the whole prompt, whether
+    /// it was sent and how to close it, inside the screen, on every tab at
+    /// 80×24 and 95×30, with a card and without, sent or not.
+    #[test]
+    fn agent_popup_shows_everything_and_fits() {
+        for model in [Some(model_4i4()), None] {
+            let mut app = App::for_test(model);
+            for tab in Tab::ALL {
+                app.tab = tab;
+                for sent in [true, false] {
+                    app.agent_popup = Some(sent);
+                    for (w, h) in [(80u16, 24u16), (95, 30)] {
+                        let buf = render_to_buffer(&app, w, h);
+                        let rows: Vec<String> = (0..h).map(|y| row_text(&buf, y)).collect();
+                        let screen = rows.join("\n");
+                        let ctx = format!("{} {w}x{h} sent={sent}\n{screen}", tab.title());
+                        let at = |needle: &str| {
+                            rows.iter()
+                                .position(|r| r.contains(needle))
+                                .unwrap_or_else(|| panic!("no {needle:?}: {ctx}"))
+                        };
+                        let text_w = (66.min(w - 4) - 4) as usize;
+                        let top = at(" Ask an agent ");
+                        let mut last = top;
+                        let (said, then) = if sent {
+                            (AGENT_SENT, AGENT_SENT_THEN)
+                        } else {
+                            (AGENT_NOT_SENT, AGENT_NOT_SENT_THEN)
+                        };
+                        for (text, width) in [
+                            (AGENT_INTRO, text_w),
+                            (AGENT_HOW, text_w),
+                            (AGENT_PROMPT, text_w - 2),
+                            (said, text_w),
+                            (then, text_w),
+                        ] {
+                            let lines = wrap_words(text, width);
+                            assert_eq!(lines.join(" "), text);
+                            for line in &lines {
+                                // In order: each line below the one before.
+                                last += 1 + rows[last + 1..]
+                                    .iter()
+                                    .position(|r| r.contains(line.as_str()))
+                                    .unwrap_or_else(|| panic!("no {line:?} in order: {ctx}"));
+                            }
+                        }
+                        let close = at(" Esc closes (also Enter, q, a)");
+                        assert!(close > last);
+                        let bottom = rows[close + 1].trim();
+                        assert!(bottom.contains('└') && bottom.contains('┘'), "{ctx}");
+                        assert!(close + 1 < h as usize - 2, "above the footer: {ctx}");
+                        // The footer offers only the pop-up's own key.
+                        let hints = rows[h as usize - 1].trim_end().to_string();
+                        assert_eq!(hints, " Esc close", "{ctx}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The prompt is bold, the rest is not coloured, and DarkGray draws no
+    /// text; under `--ascii` every cell is ASCII.
+    #[test]
+    fn agent_popup_styles_and_ascii() {
+        let mut app = App::for_test(Some(model_4i4()));
+        app.agent_popup = Some(true);
+        let buf = render_to_buffer(&app, 95, 30);
+        let rows: Vec<String> = (0..30).map(|y| row_text(&buf, y)).collect();
+        let y = rows
+            .iter()
+            .position(|r| r.contains("Run `scarlett"))
+            .unwrap();
+        let x = rows[y][..rows[y].find("Run `").unwrap()].chars().count() as u16;
+        assert!(buf[(x, y as u16)].modifier.contains(Modifier::BOLD));
+        assert_eq!(buf[(x, y as u16)].fg, Color::Reset);
+        let y = rows.iter().position(|r| r.contains(AGENT_SENT)).unwrap();
+        let x = rows[y][..rows[y].find(AGENT_SENT).unwrap()].chars().count() as u16;
+        assert_eq!(buf[(x, y as u16)].fg, Color::Reset);
+        for cell in buf.content() {
+            if cell.fg == Color::DarkGray {
+                assert!(cell.symbol().trim().is_empty() || !cell.symbol().is_ascii());
+            }
+        }
+        for s in [
+            AGENT_INTRO,
+            AGENT_HOW,
+            AGENT_SENT,
+            AGENT_SENT_THEN,
+            AGENT_NOT_SENT,
+            AGENT_NOT_SENT_THEN,
+        ] {
+            assert!(!s.to_lowercase().contains("copied"), "{s}");
+            assert!(!s.contains("Omarchy"));
+            assert!(!s.contains("before every"), "promises nothing: {s}");
+        }
+        app.opts.ascii = true;
+        for (w, h) in [(80, 24), (95, 30)] {
+            let buf = render_to_buffer(&app, w, h);
+            assert!(buf.content().iter().all(|c| c.symbol().is_ascii()));
         }
     }
 

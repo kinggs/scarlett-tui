@@ -529,7 +529,9 @@ mod tests {
     use crate::keys::{self, Scope};
     use crate::model::fixtures::model_4i4;
     use crate::ui::Tab;
-    use crate::ui::tests::{armed_action, press, render_to_buffer, row_text, screen_text};
+    use crate::ui::tests::{
+        armed_action, control_values, press, render_to_buffer, row_text, screen_text,
+    };
     use crossterm::event::KeyCode;
     use std::time::{Duration, Instant};
 
@@ -808,5 +810,51 @@ mod tests {
         let bottom = screen_text(&render_to_buffer(&app, 95, 30));
         let label = app.io_rows()[last].label.clone();
         assert!(bottom.contains(&truncate(&label, IO_LABEL_W)), "{bottom}");
+    }
+
+    /// While the pop-up is open no key reaches the tab: Space on the 48V row
+    /// arms nothing, digits switch no tab. An armed action is cancelled by `a`,
+    /// which then opens the pop-up. In the route picker `a` is a letter.
+    #[test]
+    fn agent_popup_swallows_other_keys_and_follows_armed_and_picker_rules() {
+        let mut app = io_app_on_phantom();
+        let before = control_values(&app);
+        press(&mut app, KeyCode::Char('a'));
+        for k in [' ', '3', 'm', '+', 'f', '?', 'r'] {
+            press(&mut app, KeyCode::Char(k));
+            assert!(app.agent_popup.is_some(), "{k:?} leaves it open");
+        }
+        assert!(app.armed.is_none(), "Space did not arm 48V");
+        assert_eq!(app.tab, Tab::IoDevice);
+        assert!(!app.show_help);
+        assert_eq!(before, control_values(&app));
+        press(&mut app, KeyCode::Esc);
+        assert!(app.take_clipboard().is_some());
+        assert!(
+            app.take_clipboard().is_none(),
+            "swallowed keys wrote nothing"
+        );
+
+        // Armed 48V: `a` cancels it, then opens the pop-up.
+        press(&mut app, KeyCode::Char(' '));
+        assert!(armed_action(&app).is_some(), "Space arms 48V once closed");
+        press(&mut app, KeyCode::Char('a'));
+        assert!(app.armed.is_none(), "a cancelled the armed 48V");
+        assert_eq!(app.agent_popup, Some(true));
+        press(&mut app, KeyCode::Esc);
+        assert!(app.take_clipboard().is_some());
+
+        // Route picker: `a` types into the filter, no pop-up.
+        app.tab = Tab::Routing;
+        press(&mut app, KeyCode::Enter);
+        assert!(app.route_picker.is_some());
+        press(&mut app, KeyCode::Char('/'));
+        press(&mut app, KeyCode::Char('a'));
+        assert_eq!(app.agent_popup, None);
+        assert_eq!(
+            app.route_picker.as_ref().map(|p| p.filter.as_str()),
+            Some("a")
+        );
+        assert!(app.take_clipboard().is_none());
     }
 }

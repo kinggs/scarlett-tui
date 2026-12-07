@@ -86,9 +86,13 @@ the TUI itself, with nothing Omarchy-specific in it.
   write-only: the TUI never asks for or reads the clipboard.
 - **It cannot know that it worked.** Some terminals ignore OSC 52, and
   multiplexers may block it (tmux passes it on only with `set-clipboard`
-  on; ⚠ from tmux's manual, not tried). So the status line says the
-  prompt was *sent* to the terminal's clipboard, and the `?` overlay shows
-  the prompt as plain text to select by hand.
+  on; ⚠ from tmux's manual, not tried). So a small pop-up says the
+  prompt was *sent* to the terminal's clipboard, and shows the prompt as
+  plain text to select by hand. It also says that an agent works through
+  `scarlett-tui`'s own commands, and to start one in a mode that asks
+  before it acts; it promises nothing about how the agent behaves (Kenny's
+  request for the pop-up, 7 December 2026). Until then the `?` overlay
+  showed the prompt and a status line said it was sent.
 - **Seen working in foot:** Kenny pressed `A` and the paste gave the exact
   prompt (7 December 2026, one machine). ⚠ No other terminal checked.
 - **Every tab's footer shows `a agent prompt`**, before `? help`. Kenny, 7

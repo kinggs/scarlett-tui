@@ -271,7 +271,7 @@ A key means one thing on every tab; the full table is in
 | `c` | Switch card (when multiple Focusrite interfaces are connected) |
 | `r` | Rescan ALSA & PipeWire state |
 | `?` | Help overlay |
-| `a` / `A` | Copy the agent prompt ([Ask an agent](#ask-an-agent)) |
+| `a` / `A` | Copy the agent prompt and show it ([Ask an agent](#ask-an-agent)) |
 | `q` / `Ctrl+C` | Quit |
 
 ### CLI modes
@@ -391,9 +391,9 @@ The brief is instructions, not enforcement. Where your agent has permission
 prompts switched on, they are the first brake.
 
 In the TUI, `a` (or `A`) copies that prompt for you to paste into an agent you
-start yourself. It starts nothing. It sends the prompt to the terminal's
-clipboard (the OSC 52 escape), which some terminals ignore, so `?` also
-shows the prompt as text to select.
+start yourself, and opens a small pop-up that shows it. It starts nothing.
+It sends the prompt to the terminal's clipboard (the OSC 52 escape), which
+some terminals ignore, so the pop-up's text can also be selected.
 
 On Omarchy, the bar panel's **Ask agent** button (or `A`) starts Omarchy's
 default agent in a terminal with that prompt, **in the agent's ask-first

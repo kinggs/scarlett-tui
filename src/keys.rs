@@ -18,6 +18,8 @@ pub enum Scope {
     PipeWire,
     Picker,
     Help,
+    /// The "Ask an agent" pop-up `a` opens (modal, like `Help`).
+    Agent,
 }
 
 /// What a key does, independent of which key it is.
@@ -328,12 +330,28 @@ pub const KEYMAP: &[Binding] = &[
             (K::Char('q'), A::Cancel),
         ],
     ),
+    // In help, `a` closes help and opens the agent pop-up.
     b(
         Scope::Help,
         "a",
-        "copy the agent prompt (also A)",
-        Some("copy agent prompt"),
+        "agent prompt (also A)",
+        Some("agent prompt"),
         &[(K::Char('a'), A::CopyPrompt), (K::Char('A'), A::CopyPrompt)],
+    ),
+    // The agent pop-up (modal). Every other key is swallowed, so a stray
+    // Space cannot reach the tab underneath; `a` again closes, never resends.
+    b(
+        Scope::Agent,
+        "Esc",
+        "closes (also Enter, q, a)",
+        Some("close"),
+        &[
+            (K::Esc, A::Cancel),
+            (K::Enter, A::Cancel),
+            (K::Char('q'), A::Cancel),
+            (K::Char('a'), A::Cancel),
+            (K::Char('A'), A::Cancel),
+        ],
     ),
     // Safety: documented here, handled by the armed-action logic.
     b(
@@ -410,7 +428,7 @@ pub const KEYMAP: &[Binding] = &[
     b(
         Scope::Global,
         "a A",
-        "copy this agent prompt:",
+        "copy and show the prompt",
         Some("agent prompt"),
         &[(K::Char('a'), A::CopyPrompt), (K::Char('A'), A::CopyPrompt)],
     ),
@@ -436,7 +454,7 @@ fn find(scope: Scope, code: K) -> Option<Action> {
 /// scope is modal.
 pub fn lookup(scope: Scope, code: K) -> Option<Action> {
     find(scope, code).or_else(|| match scope {
-        Scope::Picker | Scope::Help => None,
+        Scope::Picker | Scope::Help | Scope::Agent => None,
         _ => find(Scope::Global, code).or_else(|| find(Scope::Safety, code)),
     })
 }
@@ -447,7 +465,7 @@ pub fn lookup(scope: Scope, code: K) -> Option<Action> {
 pub fn hints(scope: Scope) -> Vec<(&'static str, &'static str)> {
     let own = bindings(scope).filter_map(|b| b.hint.map(|h| (b.label, h)));
     let global: Vec<_> = match scope {
-        Scope::Picker | Scope::Help => Vec::new(),
+        Scope::Picker | Scope::Help | Scope::Agent => Vec::new(),
         _ => bindings(Scope::Global)
             .filter(|b| !is_tail(b))
             .filter_map(|b| b.hint.map(|h| (b.label, h)))
@@ -459,9 +477,10 @@ pub fn hints(scope: Scope) -> Vec<(&'static str, &'static str)> {
 /// The hint the footer always shows before `? help`, whatever the width:
 /// only where its key does what it says. Not in the route picker (`A` is
 /// not bound there, and while filtering it types a letter), and not in the
-/// help overlay, whose own `A` binding is among its hints.
+/// help overlay, whose own `A` binding is among its hints, nor in the
+/// agent pop-up, where `a` closes it.
 pub fn tail_hint(scope: Scope) -> Option<(&'static str, &'static str)> {
-    if scope == Scope::Help {
+    if matches!(scope, Scope::Help | Scope::Agent) {
         return None;
     }
     KEYMAP
@@ -479,7 +498,7 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    const SCOPES: [Scope; 9] = [
+    const SCOPES: [Scope; 10] = [
         Scope::Global,
         Scope::Safety,
         Scope::Overview,
@@ -489,6 +508,7 @@ mod tests {
         Scope::PipeWire,
         Scope::Picker,
         Scope::Help,
+        Scope::Agent,
     ];
 
     #[test]
@@ -540,7 +560,10 @@ mod tests {
         assert_eq!(lookup(Scope::Help, K::Char('r')), None);
         // The agent prompt keys work everywhere, the help overlay included;
         // the PipeWire toggle is `f`, and only there (it was `a` to 0.1.1).
-        for scope in SCOPES.into_iter().filter(|s| *s != Scope::Picker) {
+        for scope in SCOPES
+            .into_iter()
+            .filter(|s| !matches!(s, Scope::Picker | Scope::Agent))
+        {
             for k in ['a', 'A'] {
                 assert_eq!(
                     lookup(scope, K::Char(k)),
@@ -677,7 +700,15 @@ mod tests {
         assert_eq!(lookup(Scope::Picker, K::Char('A')), None);
         assert_eq!(tail_hint(Scope::Picker), None);
         assert_eq!(tail_hint(Scope::Help), None);
-        assert!(hints(Scope::Help).contains(&("a", "copy agent prompt")));
+        assert!(hints(Scope::Help).contains(&("a", "agent prompt")));
+        // In the pop-up `a` closes it; nothing else is bound there.
+        assert_eq!(tail_hint(Scope::Agent), None);
+        for k in [K::Esc, K::Enter, K::Char('q'), K::Char('a'), K::Char('A')] {
+            assert_eq!(lookup(Scope::Agent, k), Some(Action::Cancel), "{k:?}");
+        }
+        for k in [K::Char(' '), K::Char('1'), K::Char('m'), K::Char('?')] {
+            assert_eq!(lookup(Scope::Agent, k), None, "{k:?}");
+        }
     }
 
     #[test]
