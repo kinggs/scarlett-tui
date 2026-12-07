@@ -4,7 +4,8 @@
 use super::matrix::{matrix_cell, mix_output};
 use super::style::{badge, decoration, secondary, title_style, truncate};
 use super::{App, Tab};
-use crate::keys::{self, Scope};
+use crate::brief::AGENT_PROMPT;
+use crate::keys::{self, Action, Scope};
 use crate::log;
 use ratatui::{
     Frame,
@@ -277,8 +278,23 @@ impl App {
         left.push(heading("Safety"));
         left.extend(keys::bindings(Scope::Safety).map(entry));
 
+        // The overlay's size first: the agent prompt wraps to the right column.
+        let w = 86.min(area.width.saturating_sub(2));
+        let prompt_width = (w.saturating_sub(2) / 2).saturating_sub(2) as usize;
+
         let mut right = vec![heading("Everywhere")];
-        right.extend(keys::bindings(Scope::Global).map(entry));
+        for b in keys::bindings(Scope::Global) {
+            right.push(entry(b));
+            // The prompt `A` copies, as plain text under its key, so it can
+            // be selected by hand where the terminal ignores OSC 52.
+            if b.keys.iter().any(|(_, a)| *a == Action::CopyPrompt) {
+                right.extend(
+                    wrap_words(AGENT_PROMPT, prompt_width)
+                        .into_iter()
+                        .map(|l| Line::from(format!(" {l}"))),
+                );
+            }
+        }
         right.push(Line::from(""));
         right.push(heading("About"));
         let about = |k: &str, v: String| {
@@ -305,11 +321,10 @@ impl App {
             right.push(Line::from(Span::styled(" No device", secondary())));
         }
         // Home-relative or XDG form, never an absolute /home/<user> path.
+        // The agent brief's command is in the prompt under `A` above.
         right.push(about("Log", log::location_hint()));
-        right.push(about("Agent", "scarlett-tui --agent-brief".into()));
 
         let body_h = left.len().max(right.len()) as u16;
-        let w = 86.min(area.width.saturating_sub(2));
         let h = (body_h + 4).min(area.height.saturating_sub(2));
         let rect = Rect::new(
             area.x + area.width.saturating_sub(w) / 2,
@@ -343,6 +358,25 @@ impl App {
             parts[1],
         );
     }
+}
+
+/// `text` broken at spaces into lines of at most `width` characters.
+fn wrap_words(text: &str, width: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split(' ') {
+        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
 }
 
 /// Footer row 1: transient status on the left, selection context on the right.
@@ -536,7 +570,7 @@ mod tests {
         assert!(screen.contains("1235:8212"), "About block shows the USB id");
         assert!(
             screen.contains("scarlett-tui --agent-brief"),
-            "About block names the agent brief"
+            "the agent prompt under A names the agent brief"
         );
         // Keys other than ?/Esc/q do nothing while help is open.
         press(&mut app, KeyCode::Char('2'));
@@ -571,6 +605,52 @@ mod tests {
             "{hints:?}"
         );
         assert!(hints.trim_end().ends_with("? help"), "{hints:?}");
+    }
+
+    /// The `?` overlay shows `A` and the whole prompt it copies, as plain
+    /// text, with nothing cut off, on every tab at the smallest supported
+    /// size (80×24) and at 95×30, with a card and without.
+    #[test]
+    fn help_overlay_shows_the_agent_prompt_whole_at_every_size() {
+        for model in [Some(model_4i4()), None] {
+            let mut app = App::for_test(model);
+            app.show_help = true;
+            for tab in Tab::ALL {
+                app.tab = tab;
+                for (w, h) in [(80u16, 24u16), (95, 30)] {
+                    let buf = render_to_buffer(&app, w, h);
+                    let rows: Vec<String> = (0..h).map(|y| row_text(&buf, y)).collect();
+                    let screen = rows.join("\n");
+                    let at = |needle: &str| {
+                        rows.iter()
+                            .position(|r| r.contains(needle))
+                            .unwrap_or_else(|| {
+                                panic!("{} {w}x{h}: no {needle:?}\n{screen}", tab.title())
+                            })
+                    };
+                    let key = at("copy this agent prompt:");
+                    let width = ((86.min(w - 2) - 2) / 2 - 2) as usize;
+                    let lines = wrap_words(AGENT_PROMPT, width);
+                    assert_eq!(lines.join(" "), AGENT_PROMPT);
+                    for (i, line) in lines.iter().enumerate() {
+                        assert_eq!(at(line), key + 1 + i, "{} {w}x{h}", tab.title());
+                    }
+                    // Everything below the prompt still fits: the Log row and
+                    // the overlay's own last line.
+                    assert!(at(" Log ") > key + lines.len());
+                    at("so this list cannot drift");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wrap_words_keeps_words_whole_and_within_width() {
+        let lines = wrap_words(AGENT_PROMPT, 36);
+        assert!(lines.iter().all(|l| l.chars().count() <= 36), "{lines:?}");
+        assert_eq!(lines[0], "Run `scarlett-tui --agent-brief` and");
+        assert_eq!(lines.join(" "), AGENT_PROMPT);
+        assert!(wrap_words("", 10).is_empty());
     }
 
     #[test]

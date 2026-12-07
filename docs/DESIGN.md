@@ -248,6 +248,7 @@ the same key bigger. The Matrix also has `PgUp` / `PgDn` (page rows) and
 | `c` | Switch card (2+ cards) |
 | `?` | Help overlay |
 | `q`, `Ctrl-C` | Quit |
+| `A` | Copy the agent prompt to the terminal's clipboard (also in the overlay); [Agent prompt](#agent-prompt) |
 
 **Safety**
 
@@ -316,9 +317,12 @@ as one "activate", so in the panel Enter also toggles and arms 48V.
   look live at unity (issue #46). The row's `off` and the header's `—` carry
   the state; the dim only quiets it. `·` stays decoration, `?` stays
   Caution, and the cursor cell is never dimmed.
-- **Help overlay About block:** model, USB, firmware, card, then
-  `Agent  scarlett-tui --agent-brief`, so a person can hand the command to a
-  coding agent. Labels are secondary (`Reset + DIM`), values `Reset`.
+- **Help overlay About block:** model, USB, firmware, card, log. Labels are
+  secondary (`Reset + DIM`), values `Reset`. Until 7 December 2026 it ended
+  with `Agent  scarlett-tui --agent-brief`; the agent prompt under `A` (last
+  under Everywhere, wrapped to the column) now names that command, and the
+  row went so the overlay still fits the Matrix tab at 80×24.
+  See [Agent prompt](#agent-prompt).
 - **Panel:** 400 px wide, up to 760 px tall (the shell also stops it at the screen edge; longer content scrolls). Model name on line one; status pills on line two
   (`● Locked · 48 kHz · Gen 3`); firmware in the tooltip. One `TUI` button,
   and an `Ask agent` button left of it in the same row and style, so the
@@ -339,6 +343,27 @@ as one "activate", so in the panel Enter also toggles and arms 48V.
   the device state; each monitor's bar widget and panel draws it. Meters
   stream while any panel is open. Cursor, expanded output, armed 48V and
   the key list belong to each panel.
+
+## Agent prompt
+
+Kenny's request, 7 December 2026: "a tiny note somewhere in the main TUI
+with a way to copy the prompt for an agent to interact directly with the
+TUI as well. *Nothing* Omarchy-specific in there."
+
+- **`A` copies the fixed prompt** the panel's **Ask agent** uses, on every
+  tab and in the `?` overlay. Capital, as in the panel; lower-case `a` stays
+  the PipeWire tab's. It needs no card and changes nothing on one. No footer
+  hint: the overlay is the note, with `A` and the prompt as plain text.
+- **OSC 52, written to the terminal the TUI already draws in**, only when
+  stdout is a terminal. Why: it is terminal-general (no Wayland or X11
+  clipboard program, nothing Omarchy provides), it starts no helper
+  process, and it needs no new crate (crossterm's `osc52` feature would
+  add `base64`; the encoder is a dozen lines with RFC 4648's vectors as its
+  test). Write-only: never the query form.
+- **The honest limit.** Nothing tells the TUI whether the terminal honoured
+  it. The status line says "Agent prompt sent to the terminal's clipboard;
+  ? shows it", never "copied", and the overlay shows the text to select by
+  hand. ⚠ Which terminals honour it was not checked.
 
 ## PipeWire graph (Tab 5)
 

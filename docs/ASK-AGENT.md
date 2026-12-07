@@ -3,6 +3,8 @@
 Omarchy only. This is the reasoning and the evidence behind the bar
 panel's **Ask agent** button. What a press does, for the person using the
 panel, is in [PANEL.md](PANEL.md) and the README.
+One section is general Linux, added 7 December 2026:
+[the TUI's `A`](#the-tuis-a-the-clipboard-route-on-any-linux).
 
 It describes the rule pull request
 [#83](https://github.com/kinggs/scarlett-tui/pull/83) brought in, as of
@@ -66,6 +68,27 @@ instruction to ask was the only brake.
 
 The sessions, tables and reasons behind each ruling are in
 [AGENT-SANDBOXES.md](AGENT-SANDBOXES.md).
+
+## The TUI's `A`: the clipboard route, on any Linux
+
+Added 7 December 2026, at Kenny's request: a way to copy the prompt from
+the TUI itself, with nothing Omarchy-specific in it.
+
+- **`A` in the TUI copies the same fixed prompt** the panel uses
+  (`AGENT_PROMPT` in `src/brief.rs`; a test keeps it equal to `PROMPT` in
+  `scripts/ask-agent.sh`). It works on every tab and in the `?` overlay,
+  with or without an interface.
+- **It starts nothing.** No agent, no process, no clipboard program. It is
+  the clipboard route of [the philosophy](#the-philosophy): the person
+  starts an agent under their own settings and pastes.
+- **How it copies:** the OSC 52 terminal escape, written to the terminal
+  the TUI already draws in, and only when stdout is a terminal. It is
+  write-only: the TUI never asks for or reads the clipboard.
+- **It cannot know that it worked.** Some terminals ignore OSC 52, and
+  multiplexers may block it (tmux passes it on only with `set-clipboard`
+  on; ⚠ from tmux's manual, not tried). So the status line says the prompt was *sent* to the terminal's
+  clipboard, and the `?` overlay shows the prompt as plain text to select
+  by hand. ⚠ Not checked by pasting in any terminal.
 
 ## Tested examples
 

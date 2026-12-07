@@ -52,12 +52,17 @@ pub enum Action {
     Disconnect,
     ClearClips,
     Filter,
+    /// Put the fixed agent prompt on the terminal's clipboard (OSC 52).
+    /// Touches neither the interface nor PipeWire.
+    CopyPrompt,
 }
 
 impl Action {
     /// Moves the cursor, changes the view, or leaves. Everything else writes
-    /// to the device or the PipeWire graph, opens a source to set, or
-    /// clears clip latches; the brief lists only those (`src/brief.rs`).
+    /// to the device or the PipeWire graph, opens a source to set, clears
+    /// clip latches, or copies the agent prompt. The brief lists each tab's
+    /// keys of that kind, and names the global `CopyPrompt` on its own as
+    /// the person's key (`src/brief.rs`).
     pub fn is_navigation(self) -> bool {
         matches!(
             self,
@@ -308,7 +313,8 @@ pub const KEYMAP: &[Binding] = &[
         Some("cancel"),
         &[(K::Esc, A::Cancel), (K::Char('q'), A::Cancel)],
     ),
-    // Help overlay (modal)
+    // Help overlay (modal). `A` works here too: the overlay shows the
+    // prompt it copies.
     b(
         Scope::Help,
         "? Esc",
@@ -319,6 +325,13 @@ pub const KEYMAP: &[Binding] = &[
             (K::Esc, A::Cancel),
             (K::Char('q'), A::Cancel),
         ],
+    ),
+    b(
+        Scope::Help,
+        "A",
+        "copy the agent prompt",
+        Some("copy agent prompt"),
+        &[(K::Char('A'), A::CopyPrompt)],
     ),
     // Safety: documented here, handled by the armed-action logic.
     b(
@@ -386,6 +399,16 @@ pub const KEYMAP: &[Binding] = &[
         "quit (also Ctrl-C)",
         Some("quit"),
         &[(K::Char('q'), A::Quit)],
+    ),
+    // Last, so the overlay prints the prompt right under it. Capital, as
+    // the panel's Ask agent key; lower-case `a` is the PipeWire tab's.
+    // No footer hint: the overlay is where the prompt is.
+    b(
+        Scope::Global,
+        "A",
+        "copy this agent prompt:",
+        None,
+        &[(K::Char('A'), A::CopyPrompt)],
     ),
 ];
 
@@ -486,6 +509,15 @@ mod tests {
         assert_eq!(lookup(Scope::Picker, K::Char('q')), Some(Action::Cancel));
         assert_eq!(lookup(Scope::Picker, K::Char('1')), None);
         assert_eq!(lookup(Scope::Help, K::Char('r')), None);
+        // The agent prompt key works everywhere, the help overlay included.
+        for scope in SCOPES.into_iter().filter(|s| *s != Scope::Picker) {
+            assert_eq!(
+                lookup(scope, K::Char('A')),
+                Some(Action::CopyPrompt),
+                "{scope:?}"
+            );
+        }
+        assert_eq!(lookup(Scope::PipeWire, K::Char('a')), Some(Action::ShowAll));
     }
 
     /// docs/DESIGN.md "One vocabulary": a key means one thing on every tab.

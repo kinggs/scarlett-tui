@@ -385,3 +385,118 @@ fn window_title_only_on_a_terminal_with_a_window() {
     assert!(!sets_title(true, Some("linux")), "the Linux console");
     assert!(!sets_title(true, Some("dumb")));
 }
+
+/// RFC 4648 section 10's test vectors.
+#[test]
+fn base64_matches_the_rfc_vectors() {
+    for (plain, encoded) in [
+        ("", ""),
+        ("f", "Zg=="),
+        ("fo", "Zm8="),
+        ("foo", "Zm9v"),
+        ("foob", "Zm9vYg=="),
+        ("fooba", "Zm9vYmE="),
+        ("foobar", "Zm9vYmFy"),
+    ] {
+        assert_eq!(base64(plain.as_bytes()), encoded, "{plain:?}");
+    }
+    // Every byte value, so the high bit and the last symbols (+, /) are covered.
+    let all: Vec<u8> = (0..=255).collect();
+    let enc = base64(&all);
+    assert!(enc.starts_with("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIj"));
+    assert!(enc.ends_with("+/w=="), "{enc}");
+}
+
+/// Undo [`base64`], for checking the payload in tests.
+fn unbase64(s: &str) -> Vec<u8> {
+    const ABC: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut bits = 0u32;
+    let mut n = 0;
+    let mut out = Vec::new();
+    for c in s.trim_end_matches('=').chars() {
+        bits = bits << 6 | ABC.find(c).expect("base64 symbol") as u32;
+        n += 6;
+        if n >= 8 {
+            n -= 8;
+            out.push((bits >> n) as u8);
+        }
+    }
+    out
+}
+
+/// The exact bytes `A` writes: OSC 52 to the clipboard selection, ended by
+/// ST, never the query form, and the payload is the prompt.
+#[test]
+fn copy_writes_one_osc52_set_with_the_prompt() {
+    let mut out = Vec::new();
+    execute!(out, CopyToClipboard(crate::brief::AGENT_PROMPT)).expect("write to a buffer");
+    let s = String::from_utf8(out).expect("ASCII");
+    let payload = s
+        .strip_prefix("\x1b]52;c;")
+        .and_then(|p| p.strip_suffix("\x1b\\"))
+        .unwrap_or_else(|| panic!("{s:?}"));
+    assert!(!payload.contains('?') && !payload.contains('\x1b'));
+    assert_eq!(unbase64(payload), crate::brief::AGENT_PROMPT.as_bytes());
+    assert_eq!(s.matches("\x1b]").count(), 1);
+}
+
+/// `A` needs no card, changes no control, and asks the loop to write once;
+/// it works with the help overlay open, and says so when there is no terminal.
+#[test]
+fn copy_prompt_key_needs_no_card_and_writes_nothing_to_it() {
+    for model in [None, Some(model_4i4())] {
+        let mut app = App::for_test(model);
+        let before: Vec<(u32, Vec<i64>)> = app.model.as_ref().map_or(Vec::new(), |m| {
+            let mut v: Vec<_> = m
+                .controls
+                .iter()
+                .map(|(k, c)| (*k, c.values.clone()))
+                .collect();
+            v.sort();
+            v
+        });
+        for tab in Tab::ALL {
+            app.tab = tab;
+            press(&mut app, KeyCode::Char('A'));
+            assert_eq!(app.status_msg, COPY_SENT);
+            assert!(app.take_clipboard().is_some(), "{}", tab.title());
+            assert!(app.take_clipboard().is_none(), "one write per press");
+        }
+        press(&mut app, KeyCode::Char('?'));
+        app.status_msg.clear();
+        press(&mut app, KeyCode::Char('A'));
+        assert!(app.show_help, "A leaves the overlay open");
+        assert_eq!(app.status_msg, COPY_SENT);
+        assert!(app.take_clipboard().is_some());
+        let after: Vec<(u32, Vec<i64>)> = app.model.as_ref().map_or(Vec::new(), |m| {
+            let mut v: Vec<_> = m
+                .controls
+                .iter()
+                .map(|(k, c)| (*k, c.values.clone()))
+                .collect();
+            v.sort();
+            v
+        });
+        assert_eq!(before, after, "no control changed");
+        assert!(app.armed.is_none() && app.route_picker.is_none());
+    }
+    let mut app = App::for_test(None);
+    app.can_copy = false;
+    press(&mut app, KeyCode::Char('A'));
+    assert_eq!(app.status_msg, COPY_NO_TERMINAL);
+    assert!(
+        app.take_clipboard().is_none(),
+        "nothing written off a terminal"
+    );
+}
+
+/// The status after `A` never claims the copy worked.
+#[test]
+fn copy_status_says_sent_not_copied() {
+    assert!(COPY_SENT.contains("sent to the terminal's clipboard"));
+    assert!(COPY_SENT.contains("? shows it"));
+    for s in [COPY_SENT, COPY_NO_TERMINAL] {
+        assert!(!s.to_lowercase().contains("copied"), "{s}");
+        assert!(!s.contains("Omarchy"));
+    }
+}

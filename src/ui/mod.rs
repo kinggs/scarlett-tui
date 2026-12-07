@@ -174,6 +174,46 @@ impl crossterm::Command for PopTitle {
     }
 }
 
+/// Standard base64 (RFC 4648, with `=` padding), for [`CopyToClipboard`].
+/// Hand-written so the terminal clipboard needs no new crate (crossterm's
+/// own `osc52` feature pulls in `base64`).
+fn base64(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(char::from(ABC[(n >> (18 - 6 * i)) as usize & 63]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// OSC 52, "set the clipboard" (`ESC ] 52 ; c ; <base64> ESC \`), written to
+/// the terminal the TUI already draws in: terminal-general, no helper
+/// process. Write-only: the query form (`?`) is never sent and the
+/// clipboard is never read. A terminal may ignore it, and nothing comes
+/// back to say whether it did (docs/DESIGN.md "Agent prompt").
+struct CopyToClipboard<'a>(&'a str);
+
+impl crossterm::Command for CopyToClipboard<'_> {
+    fn write_ansi(&self, f: &mut impl std::fmt::Write) -> std::fmt::Result {
+        write!(f, "\x1b]52;c;{}\x1b\\", base64(self.0.as_bytes()))
+    }
+}
+
+/// The status line after `A`. It cannot say the copy worked: only that it
+/// was sent, and where the text is if paste gives nothing.
+const COPY_SENT: &str = "Agent prompt sent to the terminal's clipboard; ? shows it";
+const COPY_NO_TERMINAL: &str = "No terminal to copy to; ? shows the agent prompt";
+
 /// Whether to set the window title: only when stdout is a terminal, and not
 /// on the Linux console or a dumb terminal, which have no window to name.
 fn sets_title(stdout_is_terminal: bool, term: Option<&str>) -> bool {
@@ -247,6 +287,10 @@ pub struct App {
     opts: RenderOpts,
     /// The card was found but its control device would not open: which and why.
     unopened: Option<Unopened>,
+    /// Stdout is a terminal, so `A` can send the agent prompt to it.
+    can_copy: bool,
+    /// `A` was pressed: the event loop writes the OSC 52 sequence once.
+    copy_pending: bool,
 }
 
 impl App {
@@ -288,6 +332,8 @@ impl App {
             should_quit: false,
             opts,
             unopened: None,
+            can_copy: false,
+            copy_pending: false,
         };
         app.connect_current();
         app.refresh_pipewire();
@@ -330,7 +376,26 @@ impl App {
             should_quit: false,
             opts: RenderOpts::default(),
             unopened: None,
+            can_copy: true,
+            copy_pending: false,
         }
+    }
+
+    /// `A`: ask the event loop to send the agent prompt to the terminal.
+    /// Needs no card and changes nothing on it.
+    fn copy_prompt(&mut self) {
+        if self.can_copy {
+            self.copy_pending = true;
+            self.set_status(COPY_SENT);
+        } else {
+            self.set_status(COPY_NO_TERMINAL);
+        }
+    }
+
+    /// The OSC 52 sequence to write now, once per press.
+    fn take_clipboard(&mut self) -> Option<CopyToClipboard<'static>> {
+        std::mem::take(&mut self.copy_pending)
+            .then_some(CopyToClipboard(crate::brief::AGENT_PROMPT))
     }
 
     fn set_status(&mut self, msg: impl Into<String>) {
@@ -696,8 +761,10 @@ impl App {
         }
 
         if self.show_help {
-            if keys::lookup(Scope::Help, code) == Some(Action::Cancel) {
-                self.show_help = false;
+            match keys::lookup(Scope::Help, code) {
+                Some(Action::Cancel) => self.show_help = false,
+                Some(Action::CopyPrompt) => self.copy_prompt(),
+                _ => {}
             }
             return;
         }
@@ -805,6 +872,10 @@ impl App {
                 self.show_help = true;
                 return;
             }
+            Action::CopyPrompt => {
+                self.copy_prompt();
+                return;
+            }
             Action::ClearClips => {
                 self.clips.clear();
                 self.set_status("Clip latches cleared");
@@ -891,7 +962,8 @@ impl App {
 pub fn run_tui(card_override: Option<u32>, opts: RenderOpts) -> io::Result<()> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    let titled = sets_title(stdout.is_terminal(), std::env::var("TERM").ok().as_deref())
+    let is_terminal = stdout.is_terminal();
+    let titled = sets_title(is_terminal, std::env::var("TERM").ok().as_deref())
         && enter_title(&mut stdout).is_ok();
     if let Err(e) = execute!(stdout, EnterAlternateScreen) {
         let _ = disable_raw_mode();
@@ -914,6 +986,7 @@ pub fn run_tui(card_override: Option<u32>, opts: RenderOpts) -> io::Result<()> {
         ),
     );
     let mut app = App::new(card_override, opts);
+    app.can_copy = is_terminal;
     let result = run_loop(&mut terminal, &mut app);
     drop(app); // closes the card first, so "stopped" is the last line
     match &result {
@@ -936,6 +1009,12 @@ fn run_loop(
             && k.kind == KeyEventKind::Press
         {
             app.handle_key(k.code, k.modifiers);
+            // Through the backend that draws the frames, then flushed. The
+            // sequence draws nothing and moves no cursor, so the frame stays
+            // whole; the next pass redraws the status line.
+            if let Some(copy) = app.take_clipboard() {
+                execute!(terminal.backend_mut(), copy)?;
+            }
         }
     }
     Ok(())
