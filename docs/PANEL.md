@@ -154,10 +154,17 @@ own. When it needs a newer protocol than the binary speaks, it shows
 "Update scarlett-tui" (above) instead, without controls, until you update.
 A running panel keeps the daemon it started on the old file: after
 updating, press `r` in the panel (or run `omarchy-shell shell
-rescanPlugins`, or restart the shell with `omarchy-restart-shell`) to start
+reloadPlugins`, or restart the shell with `omarchy-restart-shell`) to start
 the new one, and the `↑` goes. After a panel update,
-restart the shell: a rescan keeps running the panel code the shell has
-already loaded. ⚠ Seen on one machine, 1 December 2026.
+restart the shell: a plugin reload keeps running the panel code the shell
+has already loaded. ⚠ Seen on one machine, 1 December 2026.
+
+Correction (7 December 2026, issue #86): the command above was
+`omarchy-shell shell rescanPlugins`. On Omarchy 4.6.0 a rescan only
+re-reads the plugin list and leaves the running daemon alone;
+`reloadPlugins` starts it again. On an Omarchy without `reloadPlugins`
+(the shell answers "Function not found."), press `r` or restart the shell.
+⚠ Seen on one machine.
 
 ## Bind a key to the panel
 

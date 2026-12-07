@@ -370,7 +370,7 @@ The panel follows the `stable` branch, which moves only at a release, so it
 can be newer than the binary. It then shows a small `↑` and the install
 steps; update the binary the way you installed it, then press `r` in the
 panel. After a panel update, restart the shell
-(`omarchy-restart-shell`). Package managers, rescans and the details:
+(`omarchy-restart-shell`). Package managers, plugin reloads and the details:
 [docs/PANEL.md](docs/PANEL.md#update-the-panel).
 
 ## Ask an agent

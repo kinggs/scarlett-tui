@@ -107,6 +107,11 @@ instead.
    `omarchy-shell shell rescanPlugins` (not `make reload`, which installs
    the binary again). Seen on 3 December 2026.
 
+   Note (7 December 2026, issue #86): on Omarchy 4.6.0 `rescanPlugins` no
+   longer restarts the service, and the old daemon keeps running from the
+   moved file. Use `omarchy-shell shell reloadPlugins` there. ⚠ Seen on
+   one machine.
+
    Open the panel: "scarlett-tui is not installed". Click **Install TUI**
    and watch "Downloading…", "Checking the SHA-256…", "Checking that it
    starts…", "Installed…"; then `scarlett-tui --version` prints
