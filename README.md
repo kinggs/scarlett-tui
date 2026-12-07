@@ -229,7 +229,7 @@ The terminal UI, on any Linux:
 - **Tab 4 — Matrix:** dynamic 2D dB grid (`Mix A..Z × In 01..NN`); each mix
   column names the output it feeds.
 - **Tab 5 — PipeWire graph:** live `pw-link` view filtered to Scarlett nodes
-  first (toggle `a` for all nodes) so software loopbacks stand out beside
+  first (toggle `f` for all nodes) so software loopbacks stand out beside
   hardware routing, with `x` to disconnect. These links are software and are
   not stored on the interface. With `pw-dump` available, the tab also names
   the card's PipeWire profile and shows any software volume that is not
@@ -266,11 +266,12 @@ A key means one thing on every tab; the full table is in
 | `Space` | Toggle a switch; 48V needs `Space` twice |
 | `Enter` | Open the route picker; set the source |
 | `x` | Disconnect: route off, or remove a PipeWire link |
-| `a` | Show all PipeWire links (Tab 5) |
+| `f` | Show all PipeWire links (Tab 5; `a` until 0.1.1) |
 | `C` | Clear clip latches |
 | `c` | Switch card (when multiple Focusrite interfaces are connected) |
 | `r` | Rescan ALSA & PipeWire state |
 | `?` | Help overlay |
+| `a` / `A` | Copy the agent prompt and show it ([Ask an agent](#ask-an-agent)) |
 | `q` / `Ctrl+C` | Quit |
 
 ### CLI modes
@@ -389,6 +390,11 @@ Tell it to run `scarlett-tui --agent-brief` and follow it. The brief, in
 The brief is instructions, not enforcement. Where your agent has permission
 prompts switched on, they are the first brake.
 
+In the TUI, `a` (or `A`) copies that prompt for you to paste into an agent you
+start yourself, and opens a small pop-up that shows it. It starts nothing.
+It sends the prompt to the terminal's clipboard (the OSC 52 escape), which
+some terminals ignore, so the pop-up's text can also be selected.
+
 On Omarchy, the bar panel's **Ask agent** button (or `A`) starts Omarchy's
 default agent in a terminal with that prompt, **in the agent's ask-first
 mode**, chosen by this project rather than by Omarchy's agent key (which
@@ -423,7 +429,8 @@ starts most agents in their "do not stop to ask" mode):
 Some agents' sandboxes hide the sound devices. Why the button starts agents
 this way, how each command was checked, and what is known for each agent,
 is in
-[docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode).
+[docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode);
+the reasoning and the live tests are in [docs/ASK-AGENT.md](docs/ASK-AGENT.md).
 
 ### When the agent cannot read the interface
 

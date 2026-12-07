@@ -214,8 +214,10 @@ audible a moment earlier).
 One keymap table drives the event loop, the footer hints, the `?` overlay
 and the action keys `--agent-brief` prints (movement and view keys left
 out, `Action::is_navigation`), so they cannot drift. The footer has two rows: transient status and selection
-context on row 1; the active tab's hints on row 2, ending in `? help` and
-`q quit`. Tab, rescan and card keys are in the overlay only: the tab bar
+context on row 1; the active tab's hints on row 2, ending in `q quit`,
+then the fixed tail `A agent prompt` and `? help`. The tail is never
+dropped for width; the tab's own hints, and `q quit`, take what is left,
+lowest value first ([Agent prompt](#agent-prompt)). Tab, rescan and card keys are in the overlay only: the tab bar
 already shows the numbers. Block titles hold names only, never hints.
 
 **One vocabulary.** A key means one thing on every tab. The three families
@@ -232,7 +234,7 @@ a tab does nothing there.
 | `Space` | Toggle a switch | Air, Pad, mute, 48V (twice) | — | — | — |
 | `Enter` | Open or commit | same as Space, but never 48V | open the source picker | — | — |
 | `x` | Disconnect | — | route off | — | disconnect link (`Del` too) |
-| `a` | All links / Scarlett only | — | — | — | toggle |
+| `f` | All links / Scarlett only | — | — | — | toggle |
 
 `=` is a silent alias for `+`, and `[` / `]` for `-` / `+`, so Shift makes
 the same key bigger. The Matrix also has `PgUp` / `PgDn` (page rows) and
@@ -248,6 +250,7 @@ the same key bigger. The Matrix also has `PgUp` / `PgDn` (page rows) and
 | `c` | Switch card (2+ cards) |
 | `?` | Help overlay |
 | `q`, `Ctrl-C` | Quit |
+| `a`, `A` | Copy the agent prompt to the terminal's clipboard and open the "Ask an agent" pop-up (also from the overlay); [Agent prompt](#agent-prompt) |
 
 **Safety**
 
@@ -316,9 +319,14 @@ as one "activate", so in the panel Enter also toggles and arms 48V.
   look live at unity (issue #46). The row's `off` and the header's `—` carry
   the state; the dim only quiets it. `·` stays decoration, `?` stays
   Caution, and the cursor cell is never dimmed.
-- **Help overlay About block:** model, USB, firmware, card, then
+- **Help overlay About block:** model, USB, firmware, card, log, then
   `Agent  scarlett-tui --agent-brief`, so a person can hand the command to a
   coding agent. Labels are secondary (`Reset + DIM`), values `Reset`.
+  Correction (7 December 2026): that day the `Agent` row was removed, when
+  the overlay showed the whole prompt under `A` and the Matrix tab had to
+  fit 80×24, and restored the same day, when the prompt moved to the
+  "Ask an agent" pop-up and the overlay's `a A` entry became one line.
+  See [Agent prompt](#agent-prompt).
 - **Panel:** 400 px wide, up to 760 px tall (the shell also stops it at the screen edge; longer content scrolls). Model name on line one; status pills on line two
   (`● Locked · 48 kHz · Gen 3`); firmware in the tooltip. One `TUI` button,
   and an `Ask agent` button left of it in the same row and style, so the
@@ -339,6 +347,76 @@ as one "activate", so in the panel Enter also toggles and arms 48V.
   the device state; each monitor's bar widget and panel draws it. Meters
   stream while any panel is open. Cursor, expanded output, armed 48V and
   the key list belong to each panel.
+
+## Agent prompt
+
+Kenny's request, 7 December 2026: "a tiny note somewhere in the main TUI
+with a way to copy the prompt for an agent to interact directly with the
+TUI as well. *Nothing* Omarchy-specific in there."
+
+- **`a` and `A` copy the fixed prompt** the panel's **Ask agent** uses, on
+  every tab and in the `?` overlay (key column `a A`, "copy and show the
+  prompt"), and open the "Ask an agent" pop-up. They need no card and
+  change nothing on one.
+- **The pop-up.** Kenny, 7 December 2026: "I also feel like we should do a
+  tiny 'pop-up' like window. That explains that agents can help drive and
+  debug your scarlett by using the tui command lines, and showing the
+  prompt that it just copied." Centred, 66 columns at most, titled "Ask an
+  agent". In order: what an agent does here (through `scarlett-tui`'s own
+  commands, `--agent-brief`, `--json`, `--meters`, `--report`, not this
+  screen); start one yourself, in a mode that asks before it acts, and
+  paste this prompt; the prompt in full, bold, indented; "Sent to the
+  terminal's clipboard." and, dim, "If paste gives nothing, select the
+  prompt above." (with no terminal: "Not sent: there is no terminal to
+  send it to." and how to copy it by hand); then `Esc closes (also Enter,
+  q, a)`. Wording rule: plain, no agent or vendor named, nothing
+  Omarchy, never "copied" as a claim, and nothing promised about how the
+  agent behaves; its own permission settings are the brake.
+- **Its keys.** Modal, like `?`: it has its own scope (`Scope::Agent`), and
+  its footer shows only `Esc close`. `Esc`, `Enter`, `q` and `a`/`A` close
+  it; `q` closes rather than quits, as in `?`. `a` again closes it and
+  never sends a second time. Every other key is swallowed, so a stray
+  `Space` cannot reach the tab underneath. `a` in `?` closes help and
+  opens the pop-up: one modal at a time. While a 48V or unity confirm is
+  armed, `a` cancels it, then opens the pop-up. In the route picker `a`
+  types a letter. The status line no longer repeats what the pop-up says.
+  Until the pop-up (the same day) the `?` overlay showed the wrapped prompt
+  under `A`, and a status line said "Agent prompt sent to the terminal's
+  clipboard; ? shows it".
+- **Both cases, and the PipeWire toggle moved to `f`.** Kenny's ruling,
+  7 December 2026: "My gut-feeling is to be consistent, and that we should
+  allow small and large A for Agent", the panel already takes both, and
+  nobody depends on the old key yet. `a` had been the PipeWire graph's
+  "all links / Scarlett only" toggle in 0.1.0 and 0.1.1; it is `f` (for
+  filter) now. Kenny suggested `l`; it was not free: `l` is Right on the
+  I/O and Matrix tabs, and a key means one thing on every tab ("One
+  vocabulary"). History: that morning the key was `A` only, capital as in
+  the panel, so as not to touch the PipeWire toggle.
+- **A fixed footer tail on every tab:** `a agent prompt` just before
+  `? help`, and like it never dropped for width. Kenny, 7 December 2026:
+  with the key only in `?` it was not easy to find. Until then it had no
+  footer hint. The hint comes from `KEYMAP` (`keys::tail_hint`) and shows
+  only where the key works: not in the route picker, where it is not bound
+  and, while filtering, types a letter; not while a 48V or unity confirm is
+  armed, when the footer is the confirm prompt (`a` there cancels it, then
+  copies). The help overlay keeps its own `a agent prompt`. The footer
+  shows the lower case, what a person tries first.
+  What it costs, with a card (without one the same): at 80 columns the
+  I/O tab drops `Space toggle` and the Matrix tab drops `q quit`; at 95
+  columns the I/O tab drops `q quit`. The other tabs drop nothing. The
+  shorter word `agent` was weighed: it saves only `q quit` (Matrix at 80,
+  I/O at 95), not `Space toggle`, and says less, so the hint keeps
+  "agent prompt".
+- **OSC 52, written to the terminal the TUI already draws in**, only when
+  stdout is a terminal. Why: it is terminal-general (no Wayland or X11
+  clipboard program, nothing Omarchy provides), it starts no helper
+  process, and it needs no new crate (crossterm's `osc52` feature would
+  add `base64`; the encoder is a dozen lines with RFC 4648's vectors as its
+  test). Write-only: never the query form.
+- **The honest limit.** Nothing tells the TUI whether the terminal honoured
+  it. The pop-up says "Sent to the terminal's clipboard.", never "copied",
+  and shows the text to select by hand. Seen working in foot (Kenny pasted the exact prompt, 7 December
+  2026, one machine). ⚠ Other terminals not checked.
 
 ## PipeWire graph (Tab 5)
 

@@ -13,6 +13,12 @@ pub const STATIC: &str = include_str!("../docs/AGENT-BRIEF.md");
 /// The line in docs/AGENT-BRIEF.md where the generated section goes.
 const MARKER: &str = "<!-- generated: `scarlett-tui --agent-brief` prints the tabs, keys and common tasks here, from the TUI's keymap -->\n";
 
+/// The fixed prompt that hands a coding agent this brief. The TUI's `A`
+/// copies it (OSC 52) and the panel's Ask agent passes it
+/// (`scripts/ask-agent.sh`, whose `PROMPT` a test keeps equal). A constant:
+/// nothing read from the device ever goes into it.
+pub const AGENT_PROMPT: &str = "Run `scarlett-tui --agent-brief` and follow it. Start by asking me what I want to fix or set up on my Focusrite interface.";
+
 /// `docs/JSON.md`, printed by `--json-doc`, so the brief needs no network.
 pub const JSON_DOC: &str = include_str!("../docs/JSON.md");
 
@@ -194,6 +200,17 @@ pub fn tui_section() -> String {
             key(rt_s, Action::Dec),
             key(rt_s, Action::Inc),
             key(Scope::Picker, Action::Filter),
+        ),
+    ));
+    s.push_str(&item(
+        "-",
+        &format!(
+            "`{}` or `A`, on any tab, is the person's key, not yours: it copies the \
+             fixed prompt that starts a session like this one to the terminal's \
+             clipboard, to paste into an agent, and opens a small pop-up that shows \
+             it; while it is open other keys do nothing, and `Esc` closes it. It changes \
+             nothing on the interface.",
+            key(Scope::Global, Action::CopyPrompt),
         ),
     ));
 
@@ -421,6 +438,36 @@ mod tests {
             assert!(JSON_DOC.contains(field), "docs/JSON.md lists {field:?}");
         }
         assert!(JSON_DOC.contains(&format!("| `{}` |", snapshot::QUANTUM_MISMATCH)));
+    }
+
+    /// The TUI's `A` and the panel's Ask agent hand over the same prompt.
+    #[test]
+    fn agent_prompt_is_the_panel_scripts_prompt() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/ask-agent.sh");
+        let script = std::fs::read_to_string(path).expect("scripts/ask-agent.sh");
+        let line = script
+            .lines()
+            .find_map(|l| l.strip_prefix("readonly PROMPT='"))
+            .expect("ask-agent.sh sets PROMPT in single quotes");
+        assert_eq!(line.strip_suffix('\''), Some(AGENT_PROMPT));
+        assert!(AGENT_PROMPT.contains("`scarlett-tui --agent-brief`"));
+    }
+
+    /// The brief names the prompt key as the person's, and it is that key.
+    #[test]
+    fn the_prompt_key_is_named_as_the_persons() {
+        let flat = text().split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            flat.contains("`a` or `A`, on any tab, is the person's key, not yours"),
+            "{flat}"
+        );
+        for k in ['a', 'A'] {
+            assert_eq!(
+                keys::lookup(Scope::Io, K::Char(k)),
+                Some(Action::CopyPrompt)
+            );
+        }
+        assert!(!Action::CopyPrompt.is_navigation());
     }
 
     #[test]

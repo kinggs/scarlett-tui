@@ -102,7 +102,7 @@ impl App {
 
         if links.is_empty() {
             let p =
-                Paragraph::new("No matching PipeWire links. Press 'a' to show all graph links.");
+                Paragraph::new("No matching PipeWire links. Press 'f' to show all graph links.");
             f.render_widget(p, body);
             return;
         }

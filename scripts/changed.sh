@@ -13,6 +13,7 @@
 # Which files each check reads, so the rules stay honest:
 #   - cargo test embeds docs/AGENT-BRIEF.md, docs/JSON.md, the Makefile and
 #     Service.qml, compares design/tui-*.svg, reads tests/fixtures/ and
+#     scripts/ask-agent.sh (its PROMPT is the TUI's agent prompt), and
 #     scans every file in src/ui/ for hex colours;
 #   - check-plugin reads the QML, manifest.json, scripts/ and README.md's
 #     headings, and lints every scripts/*.sh with ShellCheck;
@@ -44,7 +45,8 @@ while IFS= read -r f; do
   manifest.json) a="plugin release" ;;
   scripts/release.sh | scripts/release-test.sh) a="release plugin" ;;
   scripts/about.toml | scripts/about.hbs) a="release" ;;
-  scripts/ask-agent.sh | scripts/check-plugin.sh | scripts/reload-panel.sh | scripts/render-screenshots.sh) a="plugin" ;;
+  scripts/ask-agent.sh) a="plugin rust" ;; # src/brief.rs reads its PROMPT
+  scripts/check-plugin.sh | scripts/reload-panel.sh | scripts/render-screenshots.sh) a="plugin" ;;
   README.md) a="release plugin" ;; # check-plugin reads its headings
   CREDITS.md | LICENSE) a="release" ;;
   docs/* | design/* | packaging/* | preview.png | CHANGELOG.md | AGENTS.md | CONTRIBUTING.md | CLAUDE.md | \

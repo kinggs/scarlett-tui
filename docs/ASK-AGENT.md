@@ -3,11 +3,18 @@
 Omarchy only. This is the reasoning and the evidence behind the bar
 panel's **Ask agent** button. What a press does, for the person using the
 panel, is in [PANEL.md](PANEL.md) and the README.
+One section is general Linux, added 7 December 2026:
+[the TUI's `a` and `A`](#the-tuis-a-and-a-the-clipboard-route-on-any-linux).
 
-**This document merges after pull request
-[#83](https://github.com/kinggs/scarlett-tui/pull/83).** It describes the
-rule #83 brings in, as of its final commit `56fa673` (7 December 2026).
-Nothing links here yet; the maintainer adds the links afterwards.
+It describes the rule pull request
+[#83](https://github.com/kinggs/scarlett-tui/pull/83) brought in, as of
+its final commit `56fa673`.
+
+Note, 7 December 2026: this document was written to merge after #83, and
+said then that nothing linked here yet. #83 merged as described at
+`56fa673`, and the rule shipped in v0.1.1. The document is now linked from
+`AGENTS.md`, [PANEL.md](PANEL.md),
+[AGENT-SANDBOXES.md](AGENT-SANDBOXES.md) and the README.
 
 ## The philosophy
 
@@ -61,6 +68,38 @@ instruction to ask was the only brake.
 
 The sessions, tables and reasons behind each ruling are in
 [AGENT-SANDBOXES.md](AGENT-SANDBOXES.md).
+
+## The TUI's `a` and `A`: the clipboard route, on any Linux
+
+Added 7 December 2026, at Kenny's request: a way to copy the prompt from
+the TUI itself, with nothing Omarchy-specific in it.
+
+- **`a` or `A` in the TUI copies the same fixed prompt** the panel uses
+  (`AGENT_PROMPT` in `src/brief.rs`; a test keeps it equal to `PROMPT` in
+  `scripts/ask-agent.sh`). It works on every tab and in the `?` overlay,
+  with or without an interface.
+- **It starts nothing.** No agent, no process, no clipboard program. It is
+  the clipboard route of [the philosophy](#the-philosophy): the person
+  starts an agent under their own settings and pastes.
+- **How it copies:** the OSC 52 terminal escape, written to the terminal
+  the TUI already draws in, and only when stdout is a terminal. It is
+  write-only: the TUI never asks for or reads the clipboard.
+- **It cannot know that it worked.** Some terminals ignore OSC 52, and
+  multiplexers may block it (tmux passes it on only with `set-clipboard`
+  on; ⚠ from tmux's manual, not tried). So a small pop-up says the
+  prompt was *sent* to the terminal's clipboard, and shows the prompt as
+  plain text to select by hand. It also says that an agent works through
+  `scarlett-tui`'s own commands, and to start one in a mode that asks
+  before it acts; it promises nothing about how the agent behaves (Kenny's
+  request for the pop-up, 7 December 2026). Until then the `?` overlay
+  showed the prompt and a status line said it was sent.
+- **Seen working in foot:** Kenny pressed `A` and the paste gave the exact
+  prompt (7 December 2026, one machine). ⚠ No other terminal checked.
+- **Every tab's footer shows `a agent prompt`**, before `? help`. Kenny, 7
+  December 2026: with the key only inside `?`, it was not easy to find.
+- **Both cases** (Kenny's ruling, 7 December 2026), as in the panel. The
+  key was `A` only until then; the PipeWire graph's all-links toggle moved
+  from `a` to `f` to free it ([DESIGN.md](DESIGN.md#agent-prompt)).
 
 ## Tested examples
 

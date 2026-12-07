@@ -133,6 +133,8 @@ On 7 December 2026 Kenny tested Codex and Claude Code from the panel, and
 Antigravity's `strict` setting live; each asked before acting. ⚠ Copilot with its settings
 check, the folder, and the **Copy prompt for** label were not seen in a
 live panel.
+Why it works this way and what was tested:
+[ASK-AGENT.md](ASK-AGENT.md).
 
 ## Update the panel
 

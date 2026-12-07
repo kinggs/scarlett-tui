@@ -34,7 +34,7 @@ event-driven `--daemon` JSON-lines interface.
 |---|---|
 | `src/main.rs` | CLI parsing (`tui`, `--list [--json]`, `--json`, `--daemon`, `--meters [SECS]`, `--report [--keep-name]`, `--snapshot [--follow]`, `--snapshot-dir`, `--card N`, `--no-color`, `--ascii`, `--agent-brief`, `--json-doc`, `--version`); tests that every `scarlett-tui` command in the brief parses |
 | `docs/AGENT-BRIEF.md` | The hand-written part of what `--agent-brief` prints: the safety and approval rules, the read-only commands, whose problem it is, how to report and contribute. Its marker line in section 4 is replaced by the generated TUI section. Written for an agent helping a user, not for contributors (that is this file) |
-| `src/brief.rs` | Builds the brief: embeds `docs/AGENT-BRIEF.md` and `docs/JSON.md` (`--json-doc`), and generates section 4 (each tab's action keys, filtered with `Action::is_navigation`; the keys only the person presses; common tasks) from `Tab::title` and `KEYMAP`; tests that every tab and each tab's non-navigation keys are there and every task key is bound |
+| `src/brief.rs` | Builds the brief: embeds `docs/AGENT-BRIEF.md` and `docs/JSON.md` (`--json-doc`), and generates section 4 (each tab's action keys, filtered with `Action::is_navigation`; the keys only the person presses; the person's `a` / `A`; common tasks) from `Tab::title` and `KEYMAP`; holds `AGENT_PROMPT`, which a test keeps equal to `scripts/ask-agent.sh`'s `PROMPT`; tests that every tab and each tab's non-navigation keys are there and every task key is bound |
 | `tests/agent_brief.rs` | Runs the real binary as `--agent-brief` and `--json-doc` (no device): exit 0, the brief's text around its generated section, and `docs/JSON.md` byte for byte |
 | `src/alsa_ctl.rs` | Safe `libasound` (`snd_ctl_*`) FFI, `/proc/asound` Focusrite discovery (`1235:*`), `/proc/asound/cardN/stream0` rate reader, USB PID generation table |
 | `src/model.rs` | Dynamic model builder (inputs, outputs, routes, `Mix A..Z` matrix, `scarlett2_ports` level-meter order, dB conversions) |
@@ -44,16 +44,16 @@ event-driven `--daemon` JSON-lines interface.
 | `src/report.rs` | `--report [--keep-name]`: the plain-text bug report, `alsactl store` under a timeout, and the `Name` blanking |
 | `src/snapshot.rs` | `--snapshot [--follow]`, `--snapshot-dir`: `state.json`, `meters.json` and `pipewire.json` in `snapshot/` beside the log, for an agent whose sandbox cannot read the device; the `pw-top` and `pw-metadata` parsers, `findings` (quantum mismatch, idle client, driver errors), the serial, home, user and host scrub, atomic 0600 writes (fixtures: `tests/fixtures/pw-top/`, `tests/fixtures/pw-metadata/`) |
 | `tests/snapshot_cli.rs` | Runs the real binary as `--snapshot --card 999` and `--snapshot --follow` in a temporary state folder (no device): the files, their modes and `updated`, no USB serial of any card on the machine in them, a refresh, and exit 0 on stdin EOF and on SIGTERM |
-| `src/ui/mod.rs` | The 5-tab Ratatui TUI, which uses standard ANSI terminal colours: `App` and its state, `Tab`, connecting and rescanning the card, the event loop and key dispatch, the armed 48V and unity confirms, the frame layout, the terminal guard and the window title (`WINDOW_TITLE`, set only when stdout is a terminal, pushed and popped on xterm's title stack; the panel's **TUI** button and the desktop entry find the window by it). Each tab's file below holds its state, keys, drawing and tests |
+| `src/ui/mod.rs` | The 5-tab Ratatui TUI, which uses standard ANSI terminal colours: `App` and its state, `Tab`, connecting and rescanning the card, the event loop and key dispatch, the armed 48V and unity confirms, the frame layout, the terminal guard and the window title (`WINDOW_TITLE`, set only when stdout is a terminal, pushed and popped on xterm's title stack; the panel's **TUI** button and the desktop entry find the window by it), and the OSC 52 copy (`a` or `A`) of the agent prompt (hand-written base64, written by the event loop only when stdout is a terminal). Each tab's file below holds its state, keys, drawing and tests |
 | `src/ui/overview.rs` | Tab 1, Overview: the meters, peak hold, clip latches, the input tags, and the body shown when the card cannot be opened |
 | `src/ui/io_device.rs` | Tab 2, I/O: the board's rows (`io_rows`), its keys and its drawing |
 | `src/ui/routing.rs` | Tab 3, Device routing: the routing table and the source picker |
 | `src/ui/matrix.rs` | Tab 4, Matrix: the mix grid, its cells and the output each mix feeds |
 | `src/ui/pw_graph.rs` | Tab 5, PipeWire graph: the link list, the `pw-dump` profile and volumes |
-| `src/ui/chrome.rs` | What frames every tab: header, tab bar, footer, the `?` overlay, the too-small message |
+| `src/ui/chrome.rs` | What frames every tab: header, tab bar, footer (with the fixed `a agent prompt` tail before `? help`), the `?` overlay, the "Ask an agent" pop-up `a` opens (its words are consts here), the too-small message |
 | `src/ui/style.rs` | Shared styles (`secondary`, `decoration`, `badge`), `--no-color` and `--ascii` (`RenderOpts`, `ascii_for`), `truncate`, `window_start` |
 | `src/ui/tests.rs` | Tests that span tabs, the shared test helpers, the README demo (`demo_app`), the screenshot check, the hex-colour scan of `src/ui/`, and the ignored `capture_device_screens` |
-| `src/keys.rs` | The keymap: one `KEYMAP` table of scope, key and action drives the event loop, the footer hints and the `?` overlay, so they cannot drift |
+| `src/keys.rs` | The keymap: one `KEYMAP` table of scope, key and action drives the event loop, the footer hints and the `?` overlay, so they cannot drift; `a` and `A` (`CopyPrompt`) are global and work in the overlay, the pop-up they open has its own modal scope (`Agent`), and `tail_hint` gives the footer its fixed tail |
 | `src/alsa_state.rs` | Test-only `alsactl store` parser (state file → `Vec<AlsaControl>`) and the `FIXTURES` expectation table that builds every supported model, its `--json` snapshot and every TUI tab offline |
 | `tests/fixtures/alsa-state/` | 20 verbatim `alsactl store` dumps of real devices from `alsa-scarlett-gui` `demo/`. Data, never edited: its README records the upstream commit, their status and what each multi-block file holds; read it before adding one |
 | `tests/daemon_stdio.rs` | Spawns the real binary as `--daemon --card 999` (no device needed) and checks the disconnected snapshot, a `refresh` split across pipe writes, a stale `set` rejected with an `error`, and exit 0 on stdin EOF; that its event log records those, that `--json` and `SCARLETT_TUI_LOG=off` write none, `--report` without a card, and that no mode but the TUI writes an escape sequence |
@@ -77,6 +77,7 @@ event-driven `--daemon` JSON-lines interface.
 | `docs/RELEASE-DAY.md` | The checklist used for `v0.1.0`, each step marked maintainer or agent; a record, and the pattern for the next release's day |
 | `packaging/aur/` | The AUR packages `scarlett-tui` (from the release's source) and `scarlett-tui-bin` (the release archive), and the maintainer's steps to publish them. No gate reads them; `makepkg` by hand |
 | `docs/AGENT-SANDBOXES.md` | Per coding agent: whether its default sandbox sees `/dev/snd` and PipeWire, whether it can ask to leave the sandbox, and the setting that lets it; each answer marked verified or ⚠ guess |
+| `docs/ASK-AGENT.md` | Omarchy only: the strategy behind the panel's **Ask agent** button: the philosophy (consent enforced by the agent's own permission system, not promised by a prompt), the history of the three rulings, Kenny's live tests of each started agent, the agents not started and why (from vendor documentation, ⚠ untested), how to add an agent, and the agent's own folder |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
 | `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here, and in `scripts/about.toml` |
 | `.github/workflows/release.yml` | The release, on a `v*` tag: refusals first, then both Linux targets built natively in an `ubuntu:22.04` container (glibc floor 2.35), archives, `SHA256SUMS`, attestations, the GitHub release, and a fast-forward of `stable` for a full release. A dry run on pull requests that touch release files and on a run by hand. `docs/RELEASING.md` has the steps |
@@ -84,7 +85,7 @@ event-driven `--daemon` JSON-lines interface.
 | `scripts/release-test.sh` | Plants each refusal of `release.sh` in a scratch copy (and a scratch git repository) and shows it refused; `make check-release` |
 | `scripts/about.toml`, `scripts/about.hbs` | `cargo-about` configuration and template for `THIRD-PARTY-LICENSES.txt` in each release archive; `accepted` is `deny.toml`'s allow list |
 | `Makefile` | `help` (the default), `verify-and-fix`, `verify` (= `check`), `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `fmt`, `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `check-release` (`scripts/release-test.sh`), `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean`. Each public target carries a `## description` that `make help` prints |
-| `scripts/changed.sh` | What `make verify-and-fix` runs: the areas a change touches (`rust`, `plugin`, `install`, `release`, `all` or `none`), asked of git against `BASE`; its header lists which files each check reads |
+| `scripts/changed.sh` | What `make verify-and-fix` runs: the areas a change touches (`rust`, `plugin`, `install`, `release`, `all` or `none`), asked of git against `BASE`; its header lists which files each check reads (`scripts/ask-agent.sh` runs the Rust tests too) |
 | `scripts/step.sh` | Times each step of both gates, keeps its output in `target/steps/`, prints the slowest-first table and the closing banner |
 | `rustfmt.toml` | `style_edition = "2024"` only, so a toolchain bump never reformats the tree |
 | `.github/workflows/ci.yml` | CI: `make verify` and a staged install, `cargo deny`, the MSRV build, and the refusal of a pull request into `stable`. Actions pinned by full commit SHA, the version in a comment |
@@ -135,6 +136,8 @@ event-driven `--daemon` JSON-lines interface.
       A new or changed row is a ruling for the maintainer, with its
       evidence in
       [docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode).
+      The reasoning, the live tests and the steps to propose a row are
+      in [docs/ASK-AGENT.md](docs/ASK-AGENT.md#how-to-add-an-agent).
     - **Say `starts <agent> in its ask-first mode`**, never "it asks before
       every change": agents run what they class as read-only without
       asking, and approvals the person saved earlier still apply. The
