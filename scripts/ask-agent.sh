@@ -60,7 +60,7 @@ readonly TERMINAL=omarchy-launch-tui
 readonly APP_ID=org.omarchy.agent
 
 # The allow-list: the agents started, in this order in --print.
-readonly LISTED=(codex claude copilot)
+readonly LISTED=(codex claude)
 
 # One fixed row per listed agent: its ask-first launch. Returns 1 for any
 # other agent. Sets `row`.
@@ -69,14 +69,15 @@ readonly LISTED=(codex claude copilot)
 #            on-request lets Codex ask (in an untrusted folder it otherwise
 #            could not, issue #56).
 #   claude:  --permission-mode manual, the mode that prompts.
-#   copilot: no allow flag (it asks before commands by default); --mode
-#            interactive, not autopilot; and the two variables that would
-#            approve for it are cleared inside the terminal.
+# GitHub Copilot was considered and left off (Kenny's decision, 7 December
+# 2026): a `defaultPermissionMode` of `assisted` or `allow-all` in the
+# person's Copilot settings still applies and no flag overrides it, so this
+# script cannot start it in an ask-first mode. It gets the clipboard, as
+# Antigravity does.
 ask_first_row() {
   case $1 in
   codex) row=(codex --sandbox read-only --ask-for-approval on-request -- "$PROMPT") ;;
   claude) row=(claude --permission-mode manual -- "$PROMPT") ;;
-  copilot) row=(env -u COPILOT_ALLOW_ALL -u COPILOT_ASSISTED_APPROVAL copilot --mode interactive --interactive "$PROMPT") ;;
   *) return 1 ;;
   esac
 }

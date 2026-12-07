@@ -102,8 +102,11 @@ agent key's, which starts most agents without asking:
 |---|---|
 | Codex | Starts `codex --sandbox read-only --ask-for-approval on-request` in a terminal |
 | Claude Code | Starts `claude --permission-mode manual` in a terminal |
-| GitHub Copilot | Starts `copilot` with no allow flag (and `COPILOT_ALLOW_ALL` cleared) in a terminal |
-| Any other | Starts nothing: puts the prompt on the clipboard, and a notification tells you to start the agent yourself and paste it |
+| Any other, GitHub Copilot and Antigravity included | Starts nothing: puts the prompt on the clipboard, and a notification tells you to start the agent yourself and paste it |
+
+GitHub Copilot is not started because a `defaultPermissionMode` of
+`assisted` or `allow-all` in its settings would still apply, and no flag
+overrides it.
 
 The button's tooltip says which of the two a press does. The terminal
 opens in `~/Work` when it exists, as Omarchy's own agent key does, with the
@@ -111,9 +114,7 @@ account Omarchy has selected for Codex or Claude Code.
 
 **What ask-first does not promise:** each agent runs the commands it
 classes as read-only without asking, and approvals you saved before ("don't
-ask again", an allow rule in its settings) still apply. A Copilot
-`defaultPermissionMode` of `assisted` or `allow-all` in your settings also
-still applies. The brief, which tells the agent to ask before each change
+ask again", an allow rule in its settings) still apply. The brief, which tells the agent to ask before each change
 and never to switch on 48V or raise a level, is the second safeguard.
 
 `bash scripts/ask-agent.sh --print` shows each command exactly, and

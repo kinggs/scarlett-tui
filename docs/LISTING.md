@@ -144,8 +144,8 @@ script that forbids them.
 Omarchy agent with a fixed prompt (run `scarlett-tui --agent-brief`) in
 that agent's ask-first mode, with a fixed command this project chooses,
 not through Omarchy's `omarchy-agent-prompt`: `codex --sandbox read-only
---ask-for-approval on-request`, `claude --permission-mode manual`, or
-`copilot` with no allow flag. For any other agent it starts nothing and
+--ask-for-approval on-request` or `claude --permission-mode manual`.
+For any other agent (GitHub Copilot included) it starts nothing and
 puts the prompt on the clipboard. Ask-first is the agent's own mode:
 agents still run what they class as read-only, and saved approvals still
 apply. The brief tells the agent to ask before each change and never to

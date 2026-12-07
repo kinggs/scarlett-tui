@@ -246,10 +246,16 @@ session through the button.
 |---|---|---|---|
 | Codex CLI 0.174 | `codex --sandbox read-only --ask-for-approval on-request -- <prompt>` | `--sandbox read-only`: commands run in a read-only sandbox, so every write, and every device read (the sandbox hides `/dev/snd`), needs a step outside it. `--ask-for-approval on-request`: "The model decides when to ask the user for approval"; the only other value is `never` | `codex --help`. The same approval flag, started by hand from untrusted `~/Work` on 2 December with Codex's default sandbox, asked the person before reading the device outside the sandbox (the table in the 2 December correction). With `--sandbox read-only` added: ⚠ not run |
 | Claude Code 2.1.336 | `claude --permission-mode manual -- <prompt>` | `--permission-mode` lists `acceptEdits`, `auto`, `bypassPermissions`, `manual`, `dontAsk`, `plan`; `manual` is the one that neither approves by itself nor only plans. A flag wins over a `defaultMode` in the person's settings | `claude --help` (run as `mise x claude@2.1.336 -- claude --help`; the `claude` shim had no version set on this machine). ⚠ That `manual` prompts before edits and commands is read from the mode names, not from a session |
-| GitHub Copilot CLI 1.0.120 | `env -u COPILOT_ALLOW_ALL -u COPILOT_ASSISTED_APPROVAL copilot --mode interactive --interactive <prompt>` | No allow flag: `copilot help permissions` says it "asks before it runs shell commands, edits files, … unless a rule or mode already allows the request. Commands it recognizes as read-only run without asking." `--mode interactive`, not `autopilot`. The two variables would approve requests for it (`copilot help environment`), so they are cleared | `copilot --help`, `copilot help permissions`, `copilot help config`, `copilot help environment`. ⚠ A `defaultPermissionMode` of `assisted` or `allow-all` in the person's `~/.copilot/settings.json` still applies: no flag sets the mode back to `manual` (`copilot help config`) |
+Considered, left off: the row that was drafted for GitHub Copilot, kept
+with its evidence.
+
+| Agent | Row considered | What the flag does, from its `--help` | How verified | Why left off |
+|---|---|---|---|---|
+| GitHub Copilot CLI 1.0.120 | `env -u COPILOT_ALLOW_ALL -u COPILOT_ASSISTED_APPROVAL copilot --mode interactive --interactive <prompt>` | No allow flag: `copilot help permissions` says it "asks before it runs shell commands, edits files, … unless a rule or mode already allows the request. Commands it recognizes as read-only run without asking." `--mode interactive`, not `autopilot`. The two variables would approve requests for it (`copilot help environment`), so they were to be cleared | `copilot --help`, `copilot help permissions`, `copilot help config`, `copilot help environment` | A `defaultPermissionMode` of `assisted` or `allow-all` in the person's `~/.copilot/settings.json` still applies, and no flag sets the mode back to `manual` (`copilot help config`). So this project cannot start Copilot in an ask-first mode. Kenny's decision, 7 December 2026: it gets the clipboard, as Antigravity does |
 
 Not listed, so the prompt goes on the clipboard:
 
+- **GitHub Copilot (`copilot` 1.0.120).** Considered, left off (above).
 - **Antigravity (`agy` 1.5.24).** `--mode` takes `accept-edits`, `auto`
   and `plan`; none is documented in `--help` as asking before each
   command, and `auto` pauses only on what it judges risky. Its docs name a
@@ -277,10 +283,9 @@ Not listed, so the prompt goes on the clipboard:
 Say "starts <agent> in its ask-first mode", never "it will ask before
 every change":
 
-- Each agent runs what it classes as read-only without asking (Copilot's
-  help says so; Codex decides when to ask; Claude Code allows reads).
-- Approvals the person saved earlier still apply: Copilot's "don't ask
-  again" answers in `~/.copilot/permissions-config.json`, Claude Code's
+- Each agent runs what it classes as read-only without asking (Codex
+  decides when to ask; Claude Code allows reads).
+- Approvals the person saved earlier still apply: Claude Code's
   `permissions.allow` rules, Codex's saved execution-policy rules (which
   the 1 December section above found can let a matching command run
   outside the sandbox without a prompt).

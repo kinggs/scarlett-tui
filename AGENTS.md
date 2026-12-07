@@ -62,7 +62,7 @@ event-driven `--daemon` JSON-lines interface.
 | `Service.qml` | Omarchy `service` entry point, loaded once for the whole shell: owns the one `scarlett-tui --daemon` process, all device state, the version handshake (`requiredProtocol`), the commands, the count of open panels (meters stream while one is open), and the daemon's states (starting, running, restarting with backoff, not installed, stopped after repeated failures) |
 | `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons`: a view of `Service.qml`, read through `bar.shell.serviceFor(...)`, one per monitor |
 | `scripts/reload-panel.sh` | Used by `make reload` and `make install-plugin`: rescans the shell's plugins when only the binary changed, restarts the shell when the QML, manifest or plugin link did |
-| `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent with a fixed prompt in an ask-first mode this project chooses, one fixed row per allow-listed agent (Codex, Claude Code, Copilot), in Omarchy's terminal (`omarchy-launch-tui`), from `~/Work` and with the account Omarchy selected; any other agent gets the prompt on the clipboard. `--agent` for the panel's probe (`<agent> launch` or `<agent> clipboard`), `--print [NAME]` for a dry run |
+| `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent with a fixed prompt in an ask-first mode this project chooses, one fixed row per allow-listed agent (Codex, Claude Code), in Omarchy's terminal (`omarchy-launch-tui`), from `~/Work` and with the account Omarchy selected; any other agent gets the prompt on the clipboard. `--agent` for the panel's probe (`<agent> launch` or `<agent> clipboard`), `--print [NAME]` for a dry run |
 | `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (exactly the allow-listed ask-first rows with the fixed prompt, the clipboard for any other agent, never `omarchy-agent` or `omarchy-agent-prompt` and no bypass flag or value, also in its `--print` output), that the panel downloads nothing (no installer script; no `curl`, `wget` or release-download address in the QML or scripts; **Copy install steps** has separate lines, `gh attestation verify` among them, and no pipe into a shell or `tar` and no `sudo`), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), the README headings live links depend on (`## Install`, which shipped panels open as `#install`, and `### Event log and bug reports`, linked from `docs/JSON.md`), `shellcheck` when installed, and `omarchy plugin validate` |
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
@@ -121,9 +121,13 @@ event-driven `--daemon` JSON-lines interface.
     `omarchy-agent` or `omarchy-agent-prompt`. The prompt stays a fixed
     string; nothing read from the device goes into any command line.
     - **An allow-list of fixed rows.** Only agents with an ask-first
-      launch read from their own `--help` are started (Codex, Claude Code,
-      GitHub Copilot), each with exactly its row; any other agent gets the
-      prompt on the clipboard and a notification, and nothing is started.
+      launch read from their own `--help` are started (Codex, Claude
+      Code), each with exactly its row; any other agent gets the prompt on
+      the clipboard and a notification, and nothing is started. An agent
+      whose settings can switch the asking off in a way no flag overrides
+      is left off: GitHub Copilot, whose `defaultPermissionMode` of
+      `assisted` or `allow-all` still applies (Kenny's decision,
+      7 December 2026).
       A new or changed row is a ruling for the maintainer, with its
       evidence in
       [docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode).

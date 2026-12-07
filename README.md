@@ -394,15 +394,15 @@ default agent in a terminal with that prompt, **in the agent's ask-first
 mode**, chosen by this project rather than by Omarchy's agent key (which
 starts most agents in their "do not stop to ask" mode):
 
-- **Codex, Claude Code and GitHub Copilot are started**, each with one
-  fixed command: `codex --sandbox read-only --ask-for-approval on-request`,
-  `claude --permission-mode manual`, and `copilot` with no allow flag. A
-  change, or a read outside the agent's sandbox, then waits for your yes
-  in the agent.
-- **Any other agent is not started.** The button puts the prompt on the
-  clipboard and a notification says so: start the agent yourself, as you
-  normally do, and paste it. Its tooltip says which of the two a press
-  does.
+- **Codex and Claude Code are started**, each with one fixed command:
+  `codex --sandbox read-only --ask-for-approval on-request` and
+  `claude --permission-mode manual`. A change, or a read outside the
+  agent's sandbox, then waits for your yes in the agent.
+- **Any other agent is not started**, GitHub Copilot and Antigravity
+  included: no flag of theirs could be shown to start them asking first.
+  The button puts the prompt on the clipboard and a notification says so:
+  start the agent yourself, as you normally do, and paste it. Its tooltip
+  says which of the two a press does.
 - **Ask-first is not "asks before everything".** Each agent runs the
   commands it classes as read-only without asking, and any approval you
   saved earlier ("don't ask again", an allow rule in its settings) still

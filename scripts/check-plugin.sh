@@ -158,9 +158,10 @@ PROMPT = m.group(1)
 ROWS = {
     "codex": ["codex", "--sandbox", "read-only", "--ask-for-approval", "on-request", "--", PROMPT],
     "claude": ["claude", "--permission-mode", "manual", "--", PROMPT],
-    "copilot": ["env", "-u", "COPILOT_ALLOW_ALL", "-u", "COPILOT_ASSISTED_APPROVAL",
-                "copilot", "--mode", "interactive", "--interactive", PROMPT],
 }
+# GitHub Copilot was considered and left off (Kenny's decision, 7 December
+# 2026): its settings' defaultPermissionMode (assisted, allow-all) applies
+# whatever flag is passed, so it gets the clipboard like any other agent.
 # The account Omarchy selected may come first, for these two only.
 ACCOUNT = {"codex": "CODEX_HOME", "claude": "CLAUDE_CONFIG_DIR"}
 TERMINAL = ["omarchy-launch-tui", "--app-id=org.omarchy.agent"]
@@ -175,7 +176,7 @@ BYPASS = ["--dangerously-skip-permissions", "--allow-dangerously-skip-permission
           "--allow-url", "--allowedTools", "--allowed-tools", "--assisted-approval",
           "--autopilot", "--auto", "--auto-approve", "--trust", "--trust-all-tools",
           "--trust-folder", "--force", "--approval-mode", "--respect-workspace-trust",
-          "--add-dir", "--settings", "--config", "-c", "-a", "-s", "--enable",
+          "--add-dir", "--settings", "--config", "-c", "-a", "-s", "--enable", "--mode",
           "bypassPermissions", "dontAsk", "acceptEdits", "accept-edits", "auto",
           "danger-full-access", "workspace-write", "never", "dangerous", "assisted",
           "allow-all", "plan"]
@@ -183,10 +184,10 @@ BYPASS = ["--dangerously-skip-permissions", "--allow-dangerously-skip-permission
 OTHER = ["omarchy-agent", "omarchy-agent-prompt", "omarchy-launch-terminal",
          "omarchy-launch-floating-terminal-with-presentation", "xdg-terminal-exec",
          "uwsm-app", "hyprctl", "eval", "sudo", "pkexec", "agy", "opencode", "grok",
-         "cursor-agent", "qwen", "kimi", "amp", "devin", "kilo", "crush", "hermes"]
+         "cursor-agent", "qwen", "kimi", "amp", "devin", "kilo", "crush", "hermes", "copilot"]
 # A flag that takes a value may take only the row's value.
 VALUES = {"--sandbox": "read-only", "--ask-for-approval": "on-request",
-          "--permission-mode": "manual", "--mode": "interactive"}
+          "--permission-mode": "manual"}
 
 def word(w):
     return r"(?<![\w-])" + re.escape(w) + r"(?![\w-])"
@@ -240,7 +241,7 @@ def check_print(args, expect):
 check_print([], [(a, "launch") for a in ROWS] + [("<any other agent>", "clipboard")])
 for a in ROWS:
     check_print([a], [(a, "launch")])
-for other in ("agy", "opencode", "grok"):
+for other in ("copilot", "agy", "opencode", "grok"):
     check_print([other], [(other, "clipboard")])
 print(f"ask-agent check ok (ask-first rows for {', '.join(ROWS)}, the clipboard for any other; "
       "no Omarchy agent launcher, no bypass flag, no sudo)")
