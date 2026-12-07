@@ -58,6 +58,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   under issue #52). `scripts/check-plugin.sh` now checks that the plugin
   downloads nothing.
 
+### Security
+- `serde_json` 1.0.154 to 1.0.157 in `Cargo.lock`, for RUSTSEC-2026-0650 (a
+  crafted document could overflow the stack while being parsed) and a
+  second advisory on `RawValue`, which this program does not use. The
+  only JSON this program parses is local: `pw-dump`'s output and its own.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added
