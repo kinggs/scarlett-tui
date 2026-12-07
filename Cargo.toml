@@ -1,6 +1,6 @@
 [package]
 name = "scarlett-tui"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.88.0"
 description = "Terminal UI mixer for Focusrite Scarlett, Clarett and Vocaster USB audio interfaces on Linux: routing, mix matrix, live meters and a JSON interface."
