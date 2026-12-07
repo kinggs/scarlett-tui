@@ -31,19 +31,43 @@ Panel {
   }
 
   readonly property string repoUrl: "https://github.com/kinggs/scarlett-tui"
-  // The by-hand route, kept beside the one-click install (Kenny's ruling,
-  // issue #52; the README's "Install the binary" says the same).
-  readonly property string installRoute: "To do it by hand instead, click Open install page (or press O) for the README at " + repoUrl + "."
+  // The panel downloads and installs nothing (Kenny's ruling, 7 December
+  // 2026, which replaced the one-click install of issue #52). While the
+  // program is missing, too old or older than the panel, it shows how to
+  // install it: a link to the README's Install section and a button that
+  // copies the steps. The person runs them.
+  readonly property string installRoute: "The panel does not download it: click Open install page (or press O) for the steps in the README, or Copy install steps (or press I) and run them in a terminal."
   // The link is a button, not rich text: every Text here is PlainText. The
   // address is a fixed string; nothing read from the device goes into it.
-  // After a failed update the link is offered too, because the failure line
-  // then names the by-hand route (docs/DESIGN.md "Update available").
   readonly property bool installLinkOffered: barState === "missing" || barState === "outdated"
-    || (updateAvailable && installState === "failed")
+    || updateAvailable
   function openInstallPage() {
     if (!root.installLinkOffered) return
     Quickshell.execDetached(["xdg-open", root.repoUrl + "#install"])
     root.close()
+  }
+
+  // The README's "The release archive" route, one step a line, to read
+  // before running: no pipe into a shell or tar, and no raised privileges
+  // (scripts/check-plugin.sh checks both). A fixed string: nothing read
+  // from the device goes into it. `gh attestation verify` checks that this
+  // repository's release workflow built the archive; `sha256sum -c` alone
+  // checks only that the download is whole.
+  readonly property string installSteps: "# scarlett-tui, the release binary (https://github.com/kinggs/scarlett-tui#install)\n"
+    + "# In a new, empty folder, with the GitHub CLI (gh), logged in:\n"
+    + "gh release download --repo kinggs/scarlett-tui --pattern \"scarlett-tui-$(uname -m)-*\" --pattern SHA256SUMS\n"
+    + "gh attestation verify scarlett-tui-*.tar.gz --repo kinggs/scarlett-tui\n"
+    + "sha256sum -c --ignore-missing SHA256SUMS\n"
+    + "tar -xzf scarlett-tui-*.tar.gz\n"
+    + "install -Dm755 scarlett-tui-*/scarlett-tui ~/.local/bin/scarlett-tui\n"
+    + "scarlett-tui --version\n"
+  property bool stepsCopied: false
+  // wl-copy with the text as one argument, no shell (as Omarchy's own
+  // network panel copies). It copies; it runs none of the steps.
+  function copyInstallSteps() {
+    if (!root.installLinkOffered) return
+    Quickshell.execDetached(["wl-copy", "--", root.installSteps])
+    root.stepsCopied = true
   }
 
   // Read-only views of the service's state, so the view code below reads as
@@ -109,14 +133,14 @@ Panel {
     if (daemonStatus === "noservice")
       return "This panel needs Omarchy's built-in bar, which starts its scarlett-tui service; under another bar it has no daemon to show. Open the TUI with T."
     if (!daemonOnline && binaryMissing)
-      return "scarlett-tui is not installed. Click Install TUI (or press I): it downloads this plugin's release of scarlett-tui from GitHub, checks its SHA-256 and puts it in ~/.local/bin. No password, no Rust. " + installRoute
+      return "scarlett-tui is not installed. " + installRoute + " The panel looks for it every 3 seconds."
     if (daemonStatus === "failed")
       return "scarlett-tui --daemon stopped " + svc.failures + " times in a row, so the panel stopped restarting it. Run scarlett-tui --report in a terminal to see why."
     if (daemonOnline && daemonOutdated) {
       var have = daemonVersion !== ""
         ? "the installed scarlett-tui " + daemonVersion + " speaks protocol " + daemonProtocol
         : "the installed scarlett-tui is older than the protocol check"
-      return "Update scarlett-tui: this panel needs JSON protocol " + requiredProtocol + ", and " + have + ". Click Update TUI (or press I) to download this plugin's release into ~/.local/bin. " + installRoute
+      return "Update scarlett-tui: this panel needs JSON protocol " + requiredProtocol + ", and " + have + ". Install the newer release the way you installed this one. " + installRoute + " Then press r to start it."
     }
     if (daemonOnline && controlError !== "")
       return controlErrorMessage !== "" ? controlErrorMessage : "Scarlett found, but its controls cannot be opened."
@@ -186,12 +210,12 @@ Panel {
 
   // Shown as plain text only; neither version goes into a command.
   readonly property string updateText: "scarlett-tui " + daemonVersion + " is installed; this panel is "
-    + panelVersion + ". Click Update TUI (or press I) to get the fixes."
+    + panelVersion + ". Install the newer release the way you installed this one (Open install page, or O), then press r to start it."
 
   // The update line comes first, above whatever the state says.
   readonly property string barTooltip: updateAvailable
     ? "Update available: scarlett-tui " + daemonVersion + " is installed, the panel is " + panelVersion
-      + "\nOpen the panel and press I to update\n" + barStateTooltip
+      + "\nOpen the panel for the install steps\n" + barStateTooltip
     : barStateTooltip
 
   readonly property string barStateTooltip: {
@@ -200,7 +224,7 @@ Panel {
     if (barState === "starting") return "Scarlett backend starting\n" + mouse
     if (barState === "failed") return "Scarlett backend stopped after repeated failures\nOpen the panel to start it again"
     if (barState === "noservice") return "Scarlett panel needs Omarchy's built-in bar\n" + mouse
-    if (barState === "missing") return "scarlett-tui not found on PATH\nOpen the panel to install it"
+    if (barState === "missing") return "scarlett-tui not found on PATH\nOpen the panel for the install steps"
     if (barState === "outdated") return "scarlett-tui is too old for this panel\nOpen the panel for how to update it"
     if (barState === "disconnected") return "No Scarlett connected\nPlug in to restore · " + mouse
     if (barState === "unopened") return backendHint + "\n" + mouse
@@ -290,9 +314,10 @@ Panel {
     ["Enter", "open an output's sources · set"],
     ["m", "mute the output under the cursor"],
     ["C", "clear clip latches"],
-    !root.tuiOffered ? ["r / I / O", "look again / install / install page"]
+    !root.tuiOffered ? ["r / I / O", "look again / copy install steps / install page"]
       : root.agentOffered ? ["r / T / A", "refresh / TUI / ask agent"] : ["r / T", "refresh / open the TUI"]
-  ].concat(root.updateAvailable ? [["I", "update scarlett-tui to " + root.panelVersion]] : [],
+  ].concat(root.installLinkOffered && root.tuiOffered
+      ? [["I / O", "copy install steps / install page (then r)"]] : [],
     [["Esc", "collapse, then close"]])
 
   // Stereo pairs: neighbours in the same group share one row with two bars.
@@ -526,38 +551,9 @@ Panel {
 
   // Not offered while scarlett-tui is not installed: the button would start
   // a terminal that cannot run it (Kenny, 1 December 2026, seen in the live
-  // panel). The one-click install (issue #52) puts "Install TUI" here.
+  // panel). Until 7 December 2026 the one-click install's "Install TUI"
+  // stood here; now nothing does (the panel installs nothing).
   readonly property bool tuiOffered: barState !== "missing"
-
-  // One-click install (issue #52): the service runs scripts/install-binary.sh
-  // on this click only, once at a time for every monitor. "Install TUI"
-  // stands where TUI is while scarlett-tui is not installed; "Update TUI"
-  // sits beside Open install page while it is too old, and TUI stays.
-  // "Update TUI" also stands in that row while the program is older than
-  // the panel ("update available"), without Open install page.
-  readonly property bool installOffered: !!svc && svc.installOffered
-    && (barState === "missing" || barState === "outdated" || updateAvailable)
-  readonly property string installState: svc ? svc.installState : ""
-  readonly property bool installRunning: installState === "running"
-  readonly property string installLabel: installRunning ? "Installing…"
-    : (barState === "outdated" || updateAvailable) ? "Update TUI" : "Install TUI"
-  // What the install is doing or did, in plain words; empty before a click.
-  readonly property string installStatusText: {
-    if (!svc || installState === "") return ""
-    if (installState === "failed")
-      // The by-hand route is already in the hint above; not said twice.
-      // The update state has no hint, so there it is said here.
-      return "Could not install: " + svc.installError
-        + (updateAvailable ? " " + installRoute : "")
-    var s = svc.installMessage
-    if (svc.installNote !== "") s += " " + svc.installNote
-    return s
-  }
-
-  function install() {
-    if (!root.installOffered || root.installRunning) return
-    svc.install()
-  }
 
   function openTui() {
     if (!root.tuiOffered) return
@@ -788,7 +784,7 @@ Panel {
       onActivateRequested: root.activateCursor()
       onTextKey: function(t) {
         if ((t === "o" || t === "O") && root.installLinkOffered) root.openInstallPage()
-        if (t === "i" || t === "I") root.install()
+        if (t === "i" || t === "I") root.copyInstallSteps()
         else if (t === "t" || t === "T") root.openTui()
         else if (t === "a" || t === "A") root.askAgent()
         else if (t === "r" || t === "R") root.refresh()
@@ -841,23 +837,6 @@ Panel {
               onClicked: root.openTui()
             }
 
-            // Not installed: Install TUI in the TUI button's place (Kenny's
-            // ruling, issue #52). Disabled while the install runs.
-            Button {
-              id: installBtn
-              visible: !root.tuiOffered && root.installOffered
-              enabled: !root.installRunning
-              text: root.installLabel
-              bordered: true
-              foreground: root.fg
-              fontFamily: root.fontFamily
-              fontSize: Style.font.caption
-              tooltipText: "Download scarlett-tui from this plugin's GitHub release, check it and install it in ~/.local/bin (I)"
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              onClicked: root.install()
-            }
-
             // Same row and size as TUI, so the header is no taller.
             Button {
               id: agentBtn
@@ -878,7 +857,7 @@ Panel {
               id: heroLabels
               anchors.left: heroIcon.right
               anchors.leftMargin: Style.space(12)
-              anchors.right: agentBtn.visible ? agentBtn.left : installBtn.visible ? installBtn.left : tuiBtn.left
+              anchors.right: agentBtn.visible ? agentBtn.left : tuiBtn.visible ? tuiBtn.left : parent.right
               anchors.rightMargin: Style.space(10)
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(2)
@@ -931,40 +910,22 @@ Panel {
             wrapMode: Text.WordWrap
           }
 
-          // The one-click install's progress, or why it stopped (issue #52).
-          // The script's own words, as plain text.
-          Text {
-            visible: root.installStatusText !== "" && (root.installLinkOffered || root.updateAvailable)
-            width: parent.width
-            textFormat: Text.PlainText
-            text: root.installStatusText
-            color: root.installState === "failed" ? root.cautionColor : root.fg
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.caption
-            font.bold: root.installState === "failed"
-            wrapMode: Text.WordWrap
-          }
-
-          // Not installed or too old: the README's install section, in the
-          // browser; too old also gets Update TUI (the TUI button stays,
-          // because the old binary still runs).
-          // Update available: Update TUI alone, with Open install page only
-          // after a failed update.
+          // Not installed, too old, or older than the panel: the README's
+          // install section in the browser, and the steps copied. Neither
+          // runs anything (the TUI button stays while a binary is there).
           Row {
-            visible: root.installLinkOffered || (root.updateAvailable && root.installOffered)
+            visible: root.installLinkOffered
             spacing: Style.space(6)
 
             Button {
-              visible: (root.barState === "outdated" || root.updateAvailable) && root.installOffered
-              enabled: !root.installRunning
-              text: root.installLabel
+              text: "Copy install steps"
               bordered: true
               foreground: root.fg
               fontFamily: root.fontFamily
               fontSize: Style.font.caption
               verticalPadding: Style.space(2)
-              tooltipText: "Download this plugin's release of scarlett-tui, check it and install it in ~/.local/bin (I)"
-              onClicked: root.install()
+              tooltipText: "Put the README's install steps on the clipboard, one a line, to read and run in a terminal (I)"
+              onClicked: root.copyInstallSteps()
             }
 
             Button {
@@ -978,6 +939,18 @@ Panel {
               tooltipText: root.repoUrl + "#install (O)"
               onClicked: root.openInstallPage()
             }
+          }
+
+          // After Copy install steps: what is on the clipboard now.
+          Text {
+            visible: root.stepsCopied && root.installLinkOffered
+            width: parent.width
+            textFormat: Text.PlainText
+            text: "Copied: the install steps are on the clipboard. Paste them into a terminal, read them, and run them one at a time."
+            color: root.fg
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.WordWrap
           }
 
           // The daemon stopped for good: the state's one action (also `r`).

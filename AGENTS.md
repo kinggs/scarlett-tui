@@ -63,9 +63,7 @@ event-driven `--daemon` JSON-lines interface.
 | `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons`: a view of `Service.qml`, read through `bar.shell.serviceFor(...)`, one per monitor |
 | `scripts/reload-panel.sh` | Used by `make reload` and `make install-plugin`: rescans the shell's plugins when only the binary changed, restarts the shell when the QML, manifest or plugin link did |
 | `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent through Omarchy's own launcher (`omarchy-agent-prompt`) with a fixed prompt, so with Omarchy's flags and none of its own; `--agent` for the panel's probe, `--print` for a dry run |
-| `scripts/install-binary.sh` | The panel's **Install TUI** / **Update TUI** (issue #52), also run by hand: downloads release `v<manifest version>` for `uname -m` from this repository's GitHub releases, checks its SHA-256 against `SHA256SUMS` (and its build attestation when `gh` is logged in), extracts only the binary, checks `--version`, and renames it into `~/.local/bin` in one step. `--print`, `--version`, `--tag` / `SCARLETT_TUI_RELEASE_TAG`, `--bin-dir` / `SCARLETT_TUI_BIN_DIR`, `--force`; exit codes in its header. What it trusts: docs/RELEASING.md "What the one-click install checks" |
-| `scripts/install-binary-test.sh` | `make check-install`: every refusal of `install-binary.sh` (bad hash, unknown machine, cut-off download, missing tools, a newer binary in the way, a link in the archive), with stand-in `curl` and `uname`; no network |
-| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (starts the agent only through `omarchy-agent-prompt`, with the fixed prompt and no flag of its own, also in its `--print` output), `install-binary.sh` (HTTPS from this repository's releases only, one `curl` with `--proto =https`, no `sudo`, `eval` or piping into a shell; the service's fixed command), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), the README headings live links depend on (`## Install`, which shipped panels open as `#install`, and `### Event log and bug reports`, linked from `docs/JSON.md`), `shellcheck` when installed, and `omarchy plugin validate` |
+| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (starts the agent only through `omarchy-agent-prompt`, with the fixed prompt and no flag of its own, also in its `--print` output), that the panel downloads nothing (no installer script; no `curl`, `wget` or release-download address in the QML or scripts; **Copy install steps** has separate lines, `gh attestation verify` among them, and no pipe into a shell or `tar` and no `sudo`), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), the README headings live links depend on (`## Install`, which shipped panels open as `#install`, and `### Event log and bug reports`, linked from `docs/JSON.md`), `shellcheck` when installed, and `omarchy plugin validate` |
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
@@ -73,7 +71,7 @@ event-driven `--daemon` JSON-lines interface.
 | `scripts/render-screenshots.sh` | Converts `design/tui-*.svg` to PNG for `make screenshots` |
 | `docs/JSON.md` | The JSON interface: every field of `--json`, `--list --json`, `--meters` and each `--daemon` message, the stdin commands and exit codes. `json_doc_matches_every_message_shape` in `src/daemon.rs` fails when the output drifts from its field lists |
 | `docs/RELEASING.md` | The release, run for two candidates (`v0.1.0-rc.1`, `rc.2`); a published release is final, so a fault is fixed in the next version and a release is tagged only from a commit a candidate has proven: the `stable` branch plugin users follow, what the workflow refuses and why it is built so, the maintainer's steps for a release candidate and a release, the checks after, versioning |
-| `docs/PANEL.md` | Omarchy only, for the person using the bar panel: its requirements, every state it shows when a piece is missing (with the ⚠ notes), what **Install TUI** does and what its check protects against, updating it, binding a key to it. The README keeps the short version |
+| `docs/PANEL.md` | Omarchy only, for the person using the bar panel: its requirements, every state it shows when a piece is missing (with the ⚠ notes), that it installs nothing (its install steps, and the dated correction for the one-click install it had), updating it, binding a key to it. The README keeps the short version |
 | `docs/TROUBLESHOOTING.md` | For everyone: each README troubleshooting entry in full, one heading each (the README links them), including the PipeWire quantum entry with its ⚠ and upstream links |
 | `docs/LISTING.md` | Omarchy only: the plugin marketplace submission as drafted for `v0.1.0`: each form field and its value, the maintainer notes, and what the marketplace's structure check and Automated Security Baseline say about this repository, with how the scanner was run |
 | `docs/RELEASE-DAY.md` | The checklist used for `v0.1.0`, each step marked maintainer or agent; a record, and the pattern for the next release's day |
@@ -85,7 +83,7 @@ event-driven `--daemon` JSON-lines interface.
 | `scripts/release.sh` | Every decision the release workflow makes: the one version, the tag and its `CHANGELOG.md` section, the tag on `main`, `stable` fast-forward only, the glibc floor and linked libraries, the licence file (`cargo-about`), the archive, `SHA256SUMS` |
 | `scripts/release-test.sh` | Plants each refusal of `release.sh` in a scratch copy (and a scratch git repository) and shows it refused; `make check-release` |
 | `scripts/about.toml`, `scripts/about.hbs` | `cargo-about` configuration and template for `THIRD-PARTY-LICENSES.txt` in each release archive; `accepted` is `deny.toml`'s allow list |
-| `Makefile` | `help` (the default), `verify-and-fix`, `verify` (= `check`), `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `fmt`, `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `check-install`, `check-release` (`scripts/release-test.sh`), `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean`. Each public target carries a `## description` that `make help` prints |
+| `Makefile` | `help` (the default), `verify-and-fix`, `verify` (= `check`), `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `fmt`, `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `check-release` (`scripts/release-test.sh`), `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean`. Each public target carries a `## description` that `make help` prints |
 | `scripts/changed.sh` | What `make verify-and-fix` runs: the areas a change touches (`rust`, `plugin`, `install`, `release`, `all` or `none`), asked of git against `BASE`; its header lists which files each check reads |
 | `scripts/step.sh` | Times each step of both gates, keeps its output in `target/steps/`, prints the slowest-first table and the closing banner |
 | `rustfmt.toml` | `style_edition = "2024"` only, so a toolchain bump never reformats the tree |
@@ -135,15 +133,27 @@ event-driven `--daemon` JSON-lines interface.
       #56). A real session on 2 December 2026 showed the cost: Codex,
       started plain in a folder it did not trust, could read nothing live
       and could not ask ([docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md)).
-  - `scripts/install-binary.sh` downloads only on the panel's **Install
-    TUI** / **Update TUI** click, never at load (Kenny's ruling, issue #52);
-    only over HTTPS from `https://github.com/kinggs/scarlett-tui/releases/download/`;
-    installs only after the SHA-256 check passes; writes only
-    `~/.local/bin/scarlett-tui` (or the folder given), by one rename; and
-    never replaces a newer binary, or one that does not say its version,
-    without `--force`, which the panel never passes. The service runs it
-    with no arguments; its output reaches the panel as plain text only.
-    Enforced by `scripts/check-plugin.sh` and `scripts/install-binary-test.sh`.
+  - **The panel downloads and installs nothing** (Kenny's ruling,
+    7 December 2026). While `scarlett-tui` is missing, too old or older
+    than the panel, it shows plain text, **Open install page** (the
+    README's `#install`) and **Copy install steps**, which puts the
+    README's release-archive route on the clipboard with `wl-copy`, one
+    step a line: never a pipe into a shell or `tar`, never `sudo`, and
+    `gh attestation verify` among them. It runs none of the steps. No
+    installer script, and no `curl`, `wget` or release-download address
+    in the QML or the plugin's scripts. Enforced by
+    `scripts/check-plugin.sh`. A package is the long-term route.
+    - Correction (7 December 2026): until then the rule was the one-click
+      install (Kenny's ruling, issue #52): `scripts/install-binary.sh`
+      downloaded only on the panel's **Install TUI** / **Update TUI**
+      click, only over HTTPS from this repository's releases, installed
+      only after the SHA-256 check passed (the build attestation only when
+      `gh` was logged in), and wrote only `~/.local/bin/scarlett-tui`.
+      After a marketplace review that day, Kenny replaced it: a checksum
+      from the same release as the archive checks integrity, not origin.
+      The script, its test and `make check-install` were removed
+      ([docs/RELEASING.md](docs/RELEASING.md#what-the-one-click-install-checks)
+      keeps the old trust table).
   - Keep `manifest.json`, `Panel.qml` and `Service.qml` at the repository root, and no
     symlinks anywhere in the repository. `omarchy plugin add <git URL>` and
     the Omarchy plugin marketplace (`omacom/omarchy-plugin-marketplace`,
@@ -222,7 +232,6 @@ event-driven `--daemon` JSON-lines interface.
 | Formatting | `cargo fmt` rewrites, names each file | `fmt-check`, fixes nothing | yes |
 | Clippy, `cargo test`, release refusals | when `src/`, `tests/`, `docs/JSON.md`, `docs/AGENT-BRIEF.md`, `design/tui-*` or `Service.qml` changed | yes | yes |
 | Plugin check (QML, manifest, `ask-agent.sh`, README headings, ShellCheck, `omarchy plugin validate`) | when the QML, `manifest.json`, `README.md` or a script changed | yes | yes, without `qmllint` and `omarchy` |
-| Installer refusals (`check-install`) | when `scripts/install-binary*.sh` changed | yes | yes |
 | Release build | no | yes | yes, then a staged install |
 | `cargo deny`, the MSRV build | no | no | yes (jobs `deny`, `msrv`; need the network) |
 | Hardware capture, the live panel | no | no | no: on a device, by hand |
@@ -254,10 +263,10 @@ automatically inside this folder). `make help` lists every target.
 |---|---|
 | `mise install` | Install the pinned Rust toolchain and ShellCheck once |
 | `make verify-and-fix` | The everyday loop: pins, `cargo fmt`, then only the checks the change touches, side by side and timed (`BASE=<ref>` to compare against something other than `origin/main`) |
-| `make verify` | The full gate: pins, then `fmt-check`, Clippy, the plugin check, `cargo test`, the installer and release refusals and the release build, side by side and timed; fixes nothing |
+| `make verify` | The full gate: pins, then `fmt-check`, Clippy, the plugin check, `cargo test`, the release refusals and the release build, side by side and timed; fixes nothing |
 | `make check` | The same as `make verify` (kept for habits and documents that name it) |
 | `make help` | List the targets, one line each (also plain `make`) |
-| `make test` | Check toolchain pin and versions, check plugin & QML safety, run `cargo test --locked`, then the release refusals (`make check-release`) and the installer's (`make check-install`) |
+| `make test` | Check toolchain pin and versions, check plugin & QML safety, run `cargo test --locked`, then the release refusals (`make check-release`) |
 | `make check-release` | Every refusal of the release workflow, planted and shown refused (`scripts/release-test.sh`; no network, no device) |
 | `make lint` | Check toolchain pin and versions, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |

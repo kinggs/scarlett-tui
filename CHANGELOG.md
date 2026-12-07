@@ -18,6 +18,27 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   verification form for the new commit, no release while a first listing
   awaits approval, the scan before the tag).
 
+### Changed
+- The panel no longer downloads the program; it links to the install
+  steps. While `scarlett-tui` is missing, too old or older than the panel,
+  it shows **Copy install steps** (`I`, the README's release-archive route
+  on the clipboard, one step a line, which the panel never runs) and
+  **Open install page** (`O`). After an update by hand, `r` starts the
+  daemon again on the new binary (Kenny's ruling, 7 December 2026, after a
+  marketplace review). This also settles issue #80, where the panel offered
+  **Install TUI** and **Update TUI** over a binary a package manager had
+  installed.
+- README, Install: the release-archive route leads with
+  `gh attestation verify`, the check of where the archive came from, and
+  says that `sha256sum -c` alone checks only that the download is whole;
+  building from source is the route from reviewed code.
+
+### Removed
+- The panel's **Install TUI** and **Update TUI**, `scripts/install-binary.sh`,
+  `scripts/install-binary-test.sh` and `make check-install` (added in 0.1.0
+  under issue #52). `scripts/check-plugin.sh` now checks that the plugin
+  downloads nothing.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

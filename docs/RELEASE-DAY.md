@@ -89,6 +89,13 @@ naming its own window and the README restructure (`rc.6`).
 
 ## 3. The Install TUI click
 
+Note (7 December 2026): this step is for `v0.1.0` only. The panel no
+longer has **Install TUI** (Kenny's ruling that day; the panel downloads
+and installs nothing,
+[PANEL.md](PANEL.md#the-panel-does-not-install-the-binary)). A later
+release day checks **Copy install steps** and **Open install page**
+instead.
+
 8. **The real click** (maintainer), on the Omarchy machine:
 
    ```sh
