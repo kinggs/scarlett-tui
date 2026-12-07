@@ -7,6 +7,19 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-07
+
+### Added
+- AUR packages `scarlett-tui` (built from the release's source) and
+  `scarlett-tui-bin` (the release archive) under `packaging/aur/`, with the
+  maintainer's steps. Both install `/usr/bin/scarlett-tui` and a plain
+  terminal desktop entry; the Omarchy panel stays with `omarchy plugin add`.
+- `docs/LISTING.md`, the Omarchy plugin marketplace listing as drafted, and
+  `docs/RELEASE-DAY.md`, the release day checklist.
+- `docs/RELEASING.md`: the marketplace step of each release (the
+  verification form for the new commit, no release while a first listing
+  awaits approval, the scan before the tag).
+
 ### Changed
 - Bar panel **Ask agent** starts the agent in its ask-first mode, chosen
   by this project, and no longer through Omarchy's `omarchy-agent-prompt`
@@ -25,19 +38,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   approvals still apply. The brief
   stays the second safeguard. Kenny's ruling, 7 December 2026, after a
   marketplace review.
-
-### Added
-- AUR packages `scarlett-tui` (built from the release's source) and
-  `scarlett-tui-bin` (the release archive) under `packaging/aur/`, with the
-  maintainer's steps. Both install `/usr/bin/scarlett-tui` and a plain
-  terminal desktop entry; the Omarchy panel stays with `omarchy plugin add`.
-- `docs/LISTING.md`, the Omarchy plugin marketplace listing as drafted, and
-  `docs/RELEASE-DAY.md`, the release day checklist.
-- `docs/RELEASING.md`: the marketplace step of each release (the
-  verification form for the new commit, no release while a first listing
-  awaits approval, the scan before the tag).
-
-### Changed
 - The panel no longer downloads the program; it links to the install
   steps. While `scarlett-tui` is missing, too old or older than the panel,
   it shows **Copy install steps** (`I`, the README's release-archive route
@@ -343,5 +343,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   now shows in full (`2.0.2464.0`) instead of "FW 2". Scripts that read
   `firmware` as a number must parse the string.
 
-[Unreleased]: https://github.com/kinggs/scarlett-tui/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/kinggs/scarlett-tui/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/kinggs/scarlett-tui/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kinggs/scarlett-tui/releases/tag/v0.1.0
