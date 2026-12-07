@@ -53,8 +53,8 @@ Item {
   // "Rulings"): the installed program is older than this panel. A local
   // check only: the program's `version` from its `state` against this
   // plugin's own manifest.json version. Nothing leaves the machine and no
-  // timer asks GitHub. Everything keeps working; the panel only offers
-  // Update TUI. The "too old" protocol state takes precedence. The version
+  // timer asks GitHub. Everything keeps working; the panel only says so and
+  // shows how to update. The "too old" protocol state takes precedence. The version
   // strings are shown as plain text and never go into a command.
   readonly property string panelVersion: (manifest && manifest.version !== undefined)
     ? String(manifest.version) : ""
@@ -126,23 +126,11 @@ Item {
   // Meters stream only while at least one panel is open, on any monitor.
   property int openPanels: 0
 
-  // One-click install (issue #52): scripts/install-binary.sh in this plugin's
-  // folder downloads this repository's own release for this machine, checks
-  // it and puts it in ~/.local/bin. It runs only when the panel's Install TUI
-  // or Update TUI is clicked, never at load, and once at a time for every
-  // monitor. Its lines are shown as plain text; nothing from them goes into
-  // a command. installState: "" (not run), "running", "done", "failed".
-  // Offered while the program is missing, too old, or older than the panel.
-  readonly property string installScript: decodeURIComponent(
-    String(Qt.resolvedUrl("scripts/install-binary.sh")).replace(/^file:\/\//, ""))
-  readonly property bool installOffered: status === "missing"
-    || (status === "running" && (daemonOutdated || updateAvailable))
-  property string installState: ""
-  property string installMessage: ""
-  property string installError: ""
-  property string installNote: ""
-  property bool installLaunched: false
-  // An update replaces the binary under a running daemon: start the new one.
+  // The service installs nothing and downloads nothing (Kenny's ruling,
+  // 7 December 2026, which replaced the one-click install of issue #52):
+  // the panel shows the install steps, and the person runs them.
+  // An update by hand replaces the binary under a running daemon, which
+  // keeps running the old file: refresh() then starts the new one.
   property bool restartAfterStop: false
 
   // One launch of the process is handled once, although a normal exit
@@ -163,8 +151,13 @@ Item {
 
   // `r` and the panel's button: re-read the device, or start again at once
   // when the daemon is stopped or the binary was missing.
+  // While the program is too old or older than the panel, it starts the
+  // daemon again instead, so a binary updated by hand is picked up.
   function refresh() {
-    if (status === "running") send("refresh")
+    if (status === "running" && (daemonOutdated || updateAvailable)) {
+      restartAfterStop = true
+      daemon.running = false
+    } else if (status === "running") send("refresh")
     else if (status === "missing") recheckNow()
     else if (status === "failed" || status === "restarting") restart()
   }
@@ -174,45 +167,6 @@ Item {
     recheckTimer.stop()
     failures = 0
     start()
-  }
-
-  function install() {
-    if (installer.running || installLaunched || !installOffered) return
-    installState = "running"
-    installMessage = "Starting the install…"
-    installError = ""
-    installNote = ""
-    installLaunched = true
-    installer.running = true
-  }
-
-  // One line of the script's output, kept short; shown as plain text only.
-  // stdout is progress ("Downloading…", "Checking…", "Installed…") and
-  // notes; stderr is the one-sentence reason it stopped.
-  function installLine(line, isError) {
-    var s = String(line || "").replace(/^install-binary: /, "").trim()
-    if (s === "") return
-    if (s.length > 240) s = s.slice(0, 240) + "…"
-    if (isError) installError = s
-    else if (s.indexOf("Note: ") === 0) installNote = s.slice(6)
-    else installMessage = s
-  }
-
-  // Called on exit and on a start that fails (no bash), possibly both.
-  function installFinished(code) {
-    if (!installLaunched) return
-    installLaunched = false
-    if (code === 0) {
-      installState = "done"
-      if (status === "missing") recheckNow()
-      else if (daemon.running) {
-        restartAfterStop = true
-        daemon.running = false
-      }
-    } else {
-      installState = "failed"
-      if (installError === "") installError = "the install stopped (exit " + code + ")."
-    }
   }
 
   function clearClips() {
@@ -338,7 +292,7 @@ Item {
     launched = false
     stableTimer.stop()
     clearDeviceState()
-    // After an update: start the new binary soon, outside this call (it can
+    // After refresh() on an old binary: start it again soon, outside this call (it can
     // come twice for one exit), and not as a failure.
     if (restartAfterStop) {
       restartAfterStop = false
@@ -409,32 +363,6 @@ Item {
       waitForEnd: true
       onStreamFinished: root.probeFinished(String(text || "").trim() !== "")
     }
-  }
-
-  // A fixed command: the script's own path and no arguments, so it installs
-  // the release whose version is this plugin's manifest.json version.
-  Process {
-    id: installer
-    command: ["bash", root.installScript]
-    running: false
-    stdout: SplitParser {
-      onRead: function(data) { root.installLine(data, false) }
-    }
-    stderr: SplitParser {
-      onRead: function(data) { root.installLine(data, true) }
-    }
-    onRunningChanged: if (!running) exitFallback.restart()
-    onExited: function(exitCode) {
-      exitFallback.stop()
-      root.installFinished(exitCode)
-    }
-  }
-
-  // A start that fails (no bash) reports runningChanged with no exited.
-  Timer {
-    id: exitFallback
-    interval: 1000
-    onTriggered: root.installFinished(127)
   }
 
   Timer {

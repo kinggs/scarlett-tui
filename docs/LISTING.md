@@ -11,6 +11,16 @@ Media and System, with Audio suggested. The bot answered within a minute:
   capabilities `privilege`, `remote-build` and `installer`, as the local
   run below had said.
 
+Correction (7 December 2026): after a marketplace review that day, Kenny
+ruled that the panel downloads and installs nothing, replacing the one-click
+install (issue #52). `scripts/install-binary.sh` and its test, the files
+behind the `installer` capability, were removed, and the panel's
+**Install TUI** became **Copy install steps** and **Open install page**
+([PANEL.md](PANEL.md#the-panel-does-not-install-the-binary)). The draft
+below describes commit `27f6f8b` as submitted, and still names the button;
+the next commit sent for verification differs there. ⚠ Its scan has not
+been run.
+
 Until it is approved, no full release is cut
 ([RELEASING.md](RELEASING.md#the-omarchy-marketplace-and-each-release)).
 The rest of this page is the draft as written before the submission. The

@@ -382,16 +382,33 @@ started only by CI until someone runs it on an arm64 machine.
 The channel plan (GitHub Releases, crates.io, AUR, the marketplace) is in
 [issue #5](https://github.com/kinggs/scarlett-tui/issues/5).
 
-Plugin users get the binary in one click (Kenny's ruling, 1 December 2026):
-a hash-checked download of this repository's own release, behind a button
-in the panel ([issue #52](https://github.com/kinggs/scarlett-tui/issues/52)).
-It builds on these release files.
+The panel downloads and installs nothing (Kenny's ruling, 7 December 2026):
+it links to the README's install steps and copies them
+([PANEL.md](PANEL.md#the-panel-does-not-install-the-binary)). A package is
+the long-term route for plugin users. Nothing in the release depends on the
+panel any more.
+
+Correction (7 December 2026): this paragraph first said "Plugin users get
+the binary in one click (Kenny's ruling, 1 December 2026): a hash-checked
+download of this repository's own release, behind a button in the panel
+([issue #52](https://github.com/kinggs/scarlett-tui/issues/52)). It builds
+on these release files." That ruling was replaced after a marketplace
+review on 7 December 2026; the section below is kept as the record.
 
 ## What the one-click install checks
 
+**History, not a current rule.** This section describes the one-click
+install as it stood from 1 to 7 December 2026, in the words of that time.
+On 7 December 2026 Kenny ruled that the panel downloads and installs
+nothing, and `scripts/install-binary.sh` and its test were removed. The
+reason is in the trust table below: the hash comes from the same release as
+the archive, so without the attestation (checked only when `gh` was
+installed and logged in) the button checked a download's integrity, not its
+origin. The two dead links in it were made plain text.
+
 The panel's **Install TUI** and **Update TUI** run
-[`scripts/install-binary.sh`](../scripts/install-binary.sh) (its steps, for
-the person: [PANEL.md](PANEL.md#install-the-binary-from-the-panel)). It installs
+`scripts/install-binary.sh` (its steps, for
+the person: PANEL.md, "Install the binary from the panel"). It installs
 the release `v<version>`, where `<version>` is `manifest.json`'s, so the
 panel and the binary agree. The release needs nothing new for it, but the
 script depends on these staying as they are:
@@ -493,7 +510,10 @@ text; only the maintainer files it.
   with the capabilities `installer`, `remote-build` and `privilege`. A
   change that adds one (a `cargo install` or package-manager line in the
   README adds `package-manager`) is still publishable, and a marketplace
-  maintainer must accept the new set. Say so in the form's notes.
+  maintainer must accept the new set. Say so in the form's notes. The
+  `installer` capability came from the file names
+  `scripts/install-binary.sh` and its test, removed on 7 December 2026, so
+  the next scan should no longer report it ⚠ (not yet run on that commit).
 - **Never move `stable` by hand to hurry a listing.** It moves only at a
   release.
 

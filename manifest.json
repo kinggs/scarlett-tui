@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "author": "Kenny Inggs",
   "license": "MIT",
-  "description": "Needs the scarlett-tui program: the panel's Install TUI button downloads the release binary, checks its SHA-256 and installs it to ~/.local/bin. For Focusrite Scarlett, Clarett and Vocaster USB interfaces on Linux with the kernel's scarlett2 mixer driver. Mixer, routing and live meters in the bar.",
+  "description": "Needs the scarlett-tui program, installed separately: the panel downloads nothing, and links to the install steps and copies them. For Focusrite Scarlett, Clarett and Vocaster USB interfaces on Linux with the kernel's scarlett2 mixer driver. Mixer, routing and live meters in the bar.",
   "homepage": "https://github.com/kinggs/scarlett-tui",
   "repository": "https://github.com/kinggs/scarlett-tui",
   "keywords": [

@@ -117,29 +117,46 @@ Pick one route. Each puts one `scarlett-tui` on your `PATH`, and
 `scarlett-tui --version` prints the version you have. The release builds
 are for `x86_64` and `aarch64` Linux with glibc 2.35 or newer.
 
-- **The release archive, checked.** In a new, empty folder, with the
-  GitHub CLI (`gh`):
+- **The release archive, with its origin checked.** In a new, empty
+  folder, with the GitHub CLI (`gh`), logged in (`gh auth login`):
 
   ```sh
   gh release download --repo kinggs/scarlett-tui --pattern "scarlett-tui-$(uname -m)-*" --pattern SHA256SUMS
-  sha256sum -c --ignore-missing SHA256SUMS
   gh attestation verify scarlett-tui-*.tar.gz --repo kinggs/scarlett-tui
+  sha256sum -c --ignore-missing SHA256SUMS
   tar -xzf scarlett-tui-*.tar.gz
   install -Dm755 scarlett-tui-*/scarlett-tui ~/.local/bin/scarlett-tui
+  scarlett-tui --version
   ```
 
-  `sha256sum -c` checks the download against the release's checksums;
-  `gh attestation verify` (needs `gh auth login`) checks that this
-  repository's release workflow built it. Without `gh`, download the same
-  two files from the
-  [release page](https://github.com/kinggs/scarlett-tui/releases/latest)
-  and run the same lines from `sha256sum` on.
-- **The install script**, which does the same download and checks for you
-  and is what the panel's **Install TUI** button runs
-  ([what it checks](docs/PANEL.md#install-the-binary-from-the-panel)):
-  `bash scripts/install-binary.sh` from a checkout or the panel's plugin
-  folder.
-- **From a checkout**, built with the pinned Rust. It needs Rust 1.88 or
+  `gh attestation verify` is the check of where the file came from: it
+  passes only for an archive this repository's release workflow built.
+  `sha256sum -c` alone checks only that the download is whole and matches
+  the release's own `SHA256SUMS`, which come from the same place as the
+  archive; it says nothing about who made either. The panel's **Copy
+  install steps** puts these lines on the clipboard; `gh` is the
+  `github-cli` package on Arch and Omarchy, which does not install it by
+  default ⚠ (Omarchy 4.6, read from its package list).
+- **The release archive, without `gh`.** From the
+  [latest release](https://github.com/kinggs/scarlett-tui/releases/latest),
+  download in a browser, into a new, empty folder, the archive for your
+  machine (`scarlett-tui-x86_64-unknown-linux-gnu-v<version>.tar.gz` or the
+  `aarch64` one; `uname -m` names yours) and `SHA256SUMS`. Then, in that
+  folder:
+
+  ```sh
+  sha256sum -c --ignore-missing SHA256SUMS
+  tar -xzf scarlett-tui-*.tar.gz
+  install -Dm755 scarlett-tui-*/scarlett-tui ~/.local/bin/scarlett-tui
+  scarlett-tui --version
+  ```
+
+  This checks only that the download is whole, not where it came from:
+  `SHA256SUMS` comes from the same release page as the archive. The check
+  of origin is `gh attestation verify` (the route above), or building from
+  source (below).
+- **From source**, the route that runs only code you can read: a checkout,
+  built with the pinned Rust. It needs Rust 1.88 or
   newer (the minimum, `rust-version` in `Cargo.toml`, tested in CI;
   development uses the pin in `rust-toolchain.toml` and `mise.toml`), a C
   linker, and the ALSA development headers: `alsa-lib` on Arch,
@@ -180,15 +197,13 @@ omarchy plugin add https://github.com/kinggs/scarlett-tui.git --enable
 omarchy bar move io.github.kinggs.scarlett-tui --before omarchy.audio   # optional: next to the volume icon
 ```
 
-Then open the panel and click **Install TUI**, or
-[install the binary](#install-the-binary) by hand first. Nothing is
-downloaded until you click. The click fetches the release with the panel's
-own version from this repository's GitHub releases over HTTPS, checks its
-SHA-256, and puts one file in `~/.local/bin`; no password, no package, and
-never over a newer binary
-([what it checks](docs/PANEL.md#install-the-binary-from-the-panel)).
+The panel needs the program, and does not download or install it:
+[install the binary](#install-the-binary) yourself, before or after adding
+the panel. While it is missing, the panel says so, links to this section
+(**Open install page**) and copies its steps (**Copy install steps**); it
+runs none of them, and starts the program on its own once it is on `PATH`.
 
-A binary installed from the panel or a release archive gets no app-launcher
+A binary installed from a release archive gets no app-launcher
 entry (only `make install` writes one). Omarchy's own wizard makes one:
 `omarchy-tui-install "Scarlett TUI" scarlett-tui float audio-card`. It opens
 the TUI floating at 113×35 ⚠ (one Omarchy machine, 3 December 2026).
@@ -299,12 +314,12 @@ how to bind a key to it, is in [docs/PANEL.md](docs/PANEL.md).
 ### Requirements for the panel
 
 - **The Omarchy 4 shell**, which the panel's QML imports.
-- **`scarlett-tui` on the shell's `PATH`**, from **Install TUI** or any
-  route under [Install the binary](#install-the-binary).
+- **`scarlett-tui` on the shell's `PATH`**, from any route under
+  [Install the binary](#install-the-binary). The panel does not install it.
 - **A binary as new as the panel.**
 
 When a piece is missing, the panel says so instead of showing controls,
-and offers the fix ([every state](docs/PANEL.md#when-a-piece-is-missing)).
+and shows the fix ([every state](docs/PANEL.md#when-a-piece-is-missing)).
 
 ### Panel keys
 
@@ -319,11 +334,11 @@ footer.
 | `Enter` | Open an output's sources; again sets the highlighted source |
 | `m` | Mute or unmute the output under the cursor |
 | `C` | Clear clip latches |
-| `r` | Refresh from the interface |
+| `r` | Refresh from the interface; while the binary is too old or older than the panel, start it again, so one updated by hand is picked up |
 | `T` | Open the full TUI in Omarchy's floating terminal |
 | `A` | Ask your default agent ([Ask an agent](#ask-an-agent)); only while one is set |
-| `I` | **Install TUI** or **Update TUI**; only while `scarlett-tui` is missing, too old, or older than the panel |
-| `O` | Open the README's install section; only while `scarlett-tui` is missing or too old, or after a failed update |
+| `I` | **Copy install steps** to the clipboard (it runs nothing); only while `scarlett-tui` is missing, too old, or older than the panel |
+| `O` | Open the README's install section; at the same times |
 | `Tab` / `Shift+Tab` | Move to the next or previous panel on the bar |
 | `?` | Show or hide the key list |
 | `Esc` | Close an open output's sources, then close the panel |
@@ -352,8 +367,9 @@ omarchy plugin update io.github.kinggs.scarlett-tui   # the panel
 ```
 
 The panel follows the `stable` branch, which moves only at a release, so it
-can be newer than the binary. It then shows a small `↑` and offers
-**Update TUI**. After a panel update, restart the shell
+can be newer than the binary. It then shows a small `↑` and the install
+steps; update the binary the way you installed it, then press `r` in the
+panel. After a panel update, restart the shell
 (`omarchy-restart-shell`). Package managers, rescans and the details:
 [docs/PANEL.md](docs/PANEL.md#update-the-panel).
 
@@ -429,7 +445,8 @@ Each entry in full: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 - **"Mixer unavailable" on a Scarlett 16i16, 18i16 or 18i20 4th Gen.** Start
   `fcp-server` ([more](docs/TROUBLESHOOTING.md#mixer-unavailable-on-a-large-4th-gen-scarlett)).
 - **The panel says "scarlett-tui is not installed" or "Update scarlett-tui".**
-  Click **Install TUI** or **Update TUI**
+  Install or update the binary yourself ([Install the binary](#install-the-binary);
+  the panel's **Copy install steps** copies them), then press `r`
   ([more](docs/TROUBLESHOOTING.md#the-panel-says-scarlett-tui-is-not-installed-or-to-update-it)).
 - **An application on PipeWire's JACK (seen with VCV Rack) is silent or
   will not start playing.** A quantum mismatch, not a fault of the
@@ -470,7 +487,7 @@ every file `scarlett-tui` and its panel write:
 
 | Path | Written by | What |
 |---|---|---|
-| `~/.local/bin/scarlett-tui` | `make install`, or the panel's **Install TUI** / **Update TUI** (`scripts/install-binary.sh`) | The binary |
+| `~/.local/bin/scarlett-tui` | `make install`, or you, from a release archive (the panel writes no binary) | The binary |
 | `~/.local/share/applications/Scarlett TUI.desktop` | `make install` | The launcher entry |
 | `~/.local/state/scarlett-tui/` (or `$XDG_STATE_HOME/scarlett-tui/`) | The TUI and the daemon | The event log, about 256 KB with one rotated copy ([Event log](#event-log-and-bug-reports)) |
 | `~/.local/state/scarlett-tui/snapshot/` | `scarlett-tui --snapshot`, only when you run it | Three small JSON files of live readings for a coding agent, serial numbers blanked ([When the agent cannot read the interface](#when-the-agent-cannot-read-the-interface)) |

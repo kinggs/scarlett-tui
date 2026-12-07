@@ -17,7 +17,7 @@ PLUGIN_DIR  := $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/omarchy/plugins/$(PLUGIN
 
 .DEFAULT_GOAL := help
 
-.PHONY: help all build test cargo-test lint check verify verify-and-fix fmt fmt-check clippy check-toolchain check-versions check-plugin check-release check-install screenshots install install-plugin reload watch uninstall clean
+.PHONY: help all build test cargo-test lint check verify verify-and-fix fmt fmt-check clippy check-toolchain check-versions check-plugin check-release screenshots install install-plugin reload watch uninstall clean
 
 help: ## List the targets
 	@echo "scarlett-tui: after every edit, make verify-and-fix; before a pull request, make verify."
@@ -62,7 +62,7 @@ check-versions: ## Cargo.toml and manifest.json name the same version
 build: check-toolchain ## Release binary, target/release/scarlett-tui
 	cargo build --release --locked
 
-test: check-toolchain check-versions check-plugin check-install cargo-test check-release ## Pins, versions, plugin check, cargo test, installer and release refusals, one after another
+test: check-toolchain check-versions check-plugin cargo-test check-release ## Pins, versions, plugin check, cargo test, release refusals, one after another
 
 cargo-test: ## cargo test --locked: every model from tests/fixtures/, the JSON, the screenshots
 	cargo test --locked
@@ -93,12 +93,6 @@ check-plugin: ## Panel and manifest safety, ask-agent.sh, shellcheck, omarchy pl
 check-release: ## Every refusal of the release workflow, planted and refused; no network
 	@bash scripts/release-test.sh
 
-# The panel's one-click installer: every refusal (bad hash, unknown machine,
-# cut-off download, missing tools, a newer binary in the way), planted one at
-# a time with stand-in curl and uname. No network (scripts/install-binary-test.sh).
-check-install: ## Every refusal of the panel's installer, planted and refused; no network
-	@bash scripts/install-binary-test.sh
-
 # ---------------------------------------------------------------------------
 # The two gates (issue #63). Each step runs through scripts/step.sh: timed,
 # quiet on success, its output in target/steps/<step>.log and printed only
@@ -111,7 +105,7 @@ PAR  := --no-print-directory -j$(JOBS) --output-sync=target
 
 # The full gate: every step of `make test` and `make lint`, and the release
 # build. CI runs this same target.
-FULL_STEPS := fmt-check clippy check-plugin check-install cargo-test check-release build
+FULL_STEPS := fmt-check clippy check-plugin cargo-test check-release build
 
 # The fast path: what each area of scripts/changed.sh runs. "all" is a change
 # to the Makefile, Cargo's files, the pins, CI, these scripts, a deleted file
@@ -119,9 +113,8 @@ FULL_STEPS := fmt-check clippy check-plugin check-install cargo-test check-relea
 # it reads the debug binary's glibc floor.
 FAST_rust    := clippy cargo-test check-release
 FAST_plugin  := check-plugin
-FAST_install := check-install
 FAST_release := check-release
-FAST_all     := clippy cargo-test check-plugin check-install check-release
+FAST_all     := clippy cargo-test check-plugin check-release
 
 GATE_STEPS := check-toolchain check-versions fmt $(FULL_STEPS)
 .PHONY: $(addprefix step-,$(GATE_STEPS))
@@ -154,7 +147,7 @@ verify-and-fix: ## After every edit: format the Rust, then only the checks the c
 	echo "make verify-and-fix: the change against $(BASE) touches: $$areas"; \
 	steps=""; for a in $$areas; do case $$a in \
 	  rust) steps="$$steps $(FAST_rust)";; plugin) steps="$$steps $(FAST_plugin)";; \
-	  install) steps="$$steps $(FAST_install)";; release) steps="$$steps $(FAST_release)";; \
+	  release) steps="$$steps $(FAST_release)";; \
 	  all) steps="$(FAST_all)";; none) ;; \
 	  *) echo "make verify-and-fix: changed.sh named an unknown area '$$a'" >&2; exit 1;; esac; done; \
 	run=""; for s in $(FAST_all); do case " $$steps " in \

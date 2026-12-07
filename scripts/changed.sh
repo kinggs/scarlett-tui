@@ -2,8 +2,8 @@
 # What `make verify-and-fix` runs (issue #63): the areas a change touches,
 # asked of git.
 #
-#   changed.sh [BASE]    prints the areas on one line (rust plugin install
-#                        release), "all" or "none"; BASE is origin/main
+#   changed.sh [BASE]    prints the areas on one line (rust plugin release),
+#                        "all" or "none"; BASE is origin/main
 #
 # The change is every tracked file that differs from where this branch left
 # BASE (committed, staged or not) and every file not yet added that git does
@@ -42,7 +42,6 @@ while IFS= read -r f; do
   Service.qml) a="plugin rust" ;; # src/daemon.rs reads it
   Panel.qml) a="plugin" ;;
   manifest.json) a="plugin release" ;;
-  scripts/install-binary.sh | scripts/install-binary-test.sh) a="install plugin" ;;
   scripts/release.sh | scripts/release-test.sh) a="release plugin" ;;
   scripts/about.toml | scripts/about.hbs) a="release" ;;
   scripts/ask-agent.sh | scripts/check-plugin.sh | scripts/reload-panel.sh | scripts/render-screenshots.sh) a="plugin" ;;

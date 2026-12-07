@@ -33,10 +33,13 @@ runs (Linux 6.14 or newer). `scarlett-tui` picks them up when they appear.
 ## The panel says scarlett-tui is not installed, or to update it
 
 Omarchy only. **The panel says "scarlett-tui is not installed" or "Update
-scarlett-tui".** Click **Install TUI** or **Update TUI**, or see
-[Requirements for the panel](PANEL.md#requirements-for-the-panel). If the
-install fails, the panel gives the reason; `bash scripts/install-binary.sh`
-in the plugin folder prints the same in a terminal.
+scarlett-tui".** The panel does not download or install the program.
+Install or update it by one of the routes in the README's
+[Install the binary](../README.md#install-the-binary) (the panel's **Copy
+install steps** copies the release-archive route), then press `r` in the
+panel: it looks for the binary again, or starts the updated one. If it
+still says so, the shell's `PATH` may not include the folder you installed
+into; see [Requirements for the panel](PANEL.md#requirements-for-the-panel).
 
 ## An application on PipeWire's JACK is silent
 

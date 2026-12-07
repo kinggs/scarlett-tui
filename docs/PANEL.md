@@ -14,14 +14,13 @@ This page has the rest.
 - **The Omarchy 4 shell.** The panel imports Omarchy's `qs.Ui` and
   `qs.Commons`, and opens the TUI with `omarchy-launch-or-focus`.
 - **`scarlett-tui` on the shell's `PATH`.** The panel runs
-  `scarlett-tui --daemon` and nothing else. The panel's **Install TUI**
-  button ([below](#install-the-binary-from-the-panel)) or `make install`
-  puts it in `~/.local/bin`, which is on the shell's `PATH` in a default
+  `scarlett-tui --daemon` and nothing else, and does not install it
+  ([below](#the-panel-does-not-install-the-binary)). The README's routes
+  put it in `~/.local/bin`, which is on the shell's `PATH` in a default
   Omarchy install ⚠ (seen on one machine).
 - **A binary as new as the panel.** The panel follows this repository's
-  default branch; **Install TUI** and **Update TUI** fetch the release with
-  the panel's own version, and a binary you built is whatever you last
-  built.
+  default branch; a release archive is whatever release you installed, and
+  a binary you built is whatever you last built.
 
 ## When a piece is missing
 
@@ -29,10 +28,10 @@ When a piece is missing, the panel says so instead of showing controls:
 
 | What is missing | Bar icon | The panel says |
 |---|---|---|
-| `scarlett-tui` not on `PATH` | Slashed glyph, faint ring, `?` | "scarlett-tui is not installed", an **Install TUI** button where **TUI** usually is (or `I`), and **Open install page** for doing it by hand. It looks again every 3 seconds and whenever you open the panel, so installing the binary either way is enough. The **Ask agent** and **TUI** buttons are hidden until then, because the agent's first step runs `scarlett-tui`. |
-| The binary is too old for the panel | Dimmed glyph, `!` | "Update scarlett-tui", the protocol it needs and the one the binary speaks ([JSON.md](JSON.md#version-and-protocol)), and **Update TUI** (or `I`) beside **Open install page**. No controls until it is updated. |
-| A newer version of the binary goes with the panel | The usual glyph, plus a small `↑` | Everything works as usual, plus one line, "scarlett-tui 0.1.0 is installed; this panel is 0.1.1. Click Update TUI (or press I) to get the fixes.", and **Update TUI**. Only the two version numbers on this machine are compared; nothing asks GitHub until you click. A binary as new as the panel or newer offers nothing. |
-| Installing | The same | **Installing…** (greyed) and the step it is on: "Downloading…", "Checking the SHA-256…", "Checking that it starts…", then "Installed…". If it stops, "Could not install:" and the reason in one sentence. |
+| `scarlett-tui` not on `PATH` | Slashed glyph, faint ring, `?` | "scarlett-tui is not installed", that the panel does not download it, **Copy install steps** (or `I`) and **Open install page** (or `O`). It looks again every 3 seconds and whenever you open the panel (or `r`), so installing the binary is enough. The **Ask agent** and **TUI** buttons are hidden until then, because the agent's first step runs `scarlett-tui`. |
+| The binary is too old for the panel | Dimmed glyph, `!` | "Update scarlett-tui", the protocol it needs and the one the binary speaks ([JSON.md](JSON.md#version-and-protocol)), to install the newer release the way you installed this one, **Copy install steps** and **Open install page**, and to press `r` after. No controls until it is updated. |
+| A newer version of the binary goes with the panel | The usual glyph, plus a small `↑` | Everything works as usual, plus one line, "scarlett-tui 0.1.0 is installed; this panel is 0.1.1. Install the newer release the way you installed this one (Open install page, or O), then press r to start it.", and the same two buttons. Only the two version numbers on this machine are compared; nothing asks GitHub. A binary as new as the panel or newer offers nothing. |
+| After **Copy install steps** | The same | "Copied: the install steps are on the clipboard. Paste them into a terminal, read them, and run them one at a time." The steps are the README's release-archive route, one a line; the panel runs none of them. |
 | The daemon is starting | Slashed glyph, faint ring | "Starting", until its first answer. |
 | The daemon stopped | Slashed glyph, faint ring | "Backend unavailable · restarting"; it starts again after 1, 2, 4, 8, then 16 seconds. |
 | The daemon stopped six times in a row | Slashed glyph, faint ring, `!` | "Backend stopped", a line pointing to `scarlett-tui --report`, and **Start again** (or `r`). |
@@ -40,62 +39,45 @@ When a piece is missing, the panel says so instead of showing controls:
 | Interface found, no mixer controls | Dimmed glyph, `!` | "Mixer unavailable": check the driver, or `fcp-server` on a large Gen 4 ([Troubleshooting](TROUBLESHOOTING.md#mixer-unavailable-on-a-large-4th-gen-scarlett)). |
 | A replacement bar instead of Omarchy's own | Slashed glyph, faint ring, `!` | "Needs the built-in bar": other bars give the panel no service to run the daemon in. ⚠ Not tested. |
 
-One daemon serves the bar on every monitor. The "Install" state, the
-restart timing and the stop after six failures were seen in a running shell
-on one two-monitor machine; the "too old" state is checked by `make check`
-only ⚠. The "newer version" state's `↑` was seen on the bar there, with
-the panel's version raised by hand; its panel line and tooltip were not
-looked at and **Update TUI** was not clicked ⚠ (1 December 2026). The install script was run in that shell against the release
-candidate `v0.1.0-rc.1`, and the panel started the downloaded binary a
-second later; the **Install TUI** button itself was not clicked there, and
-its progress and failure lines were not seen ⚠ (1 December 2026).
+One daemon serves the bar on every monitor. The restart timing and the
+stop after six failures were seen in a running shell on one two-monitor
+machine; the "too old" state is checked by `make check` only ⚠. The "newer
+version" state's `↑` was seen on the bar there, with the panel's version
+raised by hand; its panel line and tooltip were not looked at ⚠ (1 December
+2026). The **Copy install steps** and **Open install page** buttons, the
+copied text on the clipboard (`wl-copy`), and `r` starting an updated
+binary were not tried in a live shell ⚠ (7 December 2026).
 
-## Install the binary from the panel
+## The panel does not install the binary
 
-Nothing is downloaded until you click **Install TUI** (or **Update TUI**).
-The click runs `scripts/install-binary.sh` from the plugin's folder, which:
+The panel downloads nothing and installs nothing (Kenny's ruling,
+7 December 2026). While the binary is missing, too old or older than the
+panel, it shows the way and leaves the doing to you:
 
-1. picks the build for this machine from `uname -m`: `x86_64` or `aarch64`
-   (anything else gets "no release binary for this machine" and the
-   by-hand route);
-2. downloads, over HTTPS from
-   `https://github.com/kinggs/scarlett-tui/releases/download/v<version>/`,
-   the release whose version is the panel's own (`manifest.json`):
-   `SHA256SUMS` and `scarlett-tui-<arch>-unknown-linux-gnu-v<version>.tar.gz`,
-   into a temporary folder;
-3. checks the archive's SHA-256 against `SHA256SUMS`, and, if the GitHub
-   CLI (`gh`) is installed and logged in, checks the archive's build
-   attestation: that this repository's release workflow built it for that
-   tag (`gh attestation verify`). Without `gh` it says "Build attestation
-   not checked";
-4. takes only `scarlett-tui` out of the archive, checks that it runs and
-   prints `scarlett-tui <version>`;
-5. moves it into `~/.local/bin/scarlett-tui` in one step, so the file there
-   is the old one or the new one, never half of one. A `scarlett-tui`
-   already there that is newer, or that does not say its version (one you
-   built yourself and changed, a link, a script), is left alone and the
-   panel says so;
-6. deletes the temporary folder. The panel then finds the binary on `PATH`
-   and starts it.
+- **Open install page** (`O`) opens the README's
+  [Install the binary](../README.md#install-the-binary) in the browser.
+- **Copy install steps** (`I`) puts the README's release-archive route on
+  the clipboard, one step a line, to paste into a terminal and read before
+  running: download with `gh`, `gh attestation verify` (the check that this
+  repository's release workflow built the archive), `sha256sum -c` (the
+  check that the download is whole), extract, `install -Dm755` into
+  `~/.local/bin`. No step pipes into a shell and none asks for a password.
+- Once the binary is on `PATH`, the panel finds it within 3 seconds and
+  starts it. After an update, press `r`: the panel starts the daemon again
+  on the new file.
 
-It touches one download from GitHub and one file in `~/.local/bin`. It asks
-for no password, installs no package, starts no service and needs no Rust.
-If `~/.local/bin` is not on the shell's `PATH`, it says so in the panel.
-
-**What the check protects against:** a broken, cut-off or altered download,
-and a file served by anything other than GitHub for this repository.
-**What it does not:** `SHA256SUMS` comes from the same release as the
-archive, so someone able to replace this repository's release files could
-replace both. The build attestation, checked when `gh` is there, narrows
-that to someone able to run this repository's release workflow. Neither
-protects against a bad change merged into the source and released. The
-threat table, and what the release must keep for the button to work, are in
-[RELEASING.md](RELEASING.md#what-the-one-click-install-checks).
-
-The same script runs by hand from the plugin folder or a checkout:
-`bash scripts/install-binary.sh --print` says what it would fetch;
-`--help` lists `--version`, `--tag` (for a release candidate),
-`--bin-dir` and `--force`, and its exit codes.
+Correction (7 December 2026): until this date the panel offered
+**Install TUI** and **Update TUI** (Kenny's ruling, 1 December 2026, issue
+#52): a click ran `scripts/install-binary.sh`, which downloaded the release
+with the panel's own version, checked its SHA-256 against the release's
+`SHA256SUMS` (and its build attestation only when `gh` was installed and
+logged in) and moved one file into `~/.local/bin`. After a marketplace
+review on 7 December 2026, Kenny ruled that the panel downloads and
+installs nothing: a checksum from the same release as the archive checks a
+download's integrity, not its origin, and a package is the long-term route.
+The script and its test were removed. This also settles issue #80, where
+the panel offered **Install TUI** and **Update TUI** over a binary a
+package manager had installed.
 
 A checkout added with `omarchy plugin add` lives in
 `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui`. Build the binary
@@ -116,23 +98,20 @@ The panel and the binary update separately:
 omarchy plugin update io.github.kinggs.scarlett-tui   # the panel
 ```
 
-and **Update TUI** in the panel when it asks, or `git pull` with
-`make install` in your binary checkout
-([Install the binary](../README.md#install-the-binary)). The panel follows the default
+and the binary the way you installed it: a newer release archive, `git
+pull` with `make install` in your binary checkout
+([Install the binary](../README.md#install-the-binary)), or your package
+manager. The panel follows the default
 branch, `stable`, which moves only at a release
 ([RELEASING.md](RELEASING.md)). So the
-panel can be newer than the binary. Update the plugin to get program fixes;
-the panel then offers **Update TUI**, with a small `↑` on its bar icon,
-whenever the binary's version is older than its own. When it needs a newer
-protocol than the binary speaks, it shows "Update scarlett-tui" (above)
-instead, without controls, until you update. **Update TUI** restarts the
-daemon on the new binary, and the `↑` goes. A `scarlett-tui` installed by a
-package manager is updated by that package manager: the panel's install
-puts its copy in `~/.local/bin` and says when another one comes first on
-`PATH`, and it never replaces a newer binary. A running panel
-otherwise keeps the daemon it started, so after installing a new binary by
-hand run `omarchy-shell shell rescanPlugins` (or restart the shell with
-`omarchy-restart-shell`) to start the new one. After a panel update,
+panel can be newer than the binary. It then shows a small `↑` on its bar
+icon and the install steps whenever the binary's version is older than its
+own. When it needs a newer protocol than the binary speaks, it shows
+"Update scarlett-tui" (above) instead, without controls, until you update.
+A running panel keeps the daemon it started on the old file: after
+updating, press `r` in the panel (or run `omarchy-shell shell
+rescanPlugins`, or restart the shell with `omarchy-restart-shell`) to start
+the new one, and the `↑` goes. After a panel update,
 restart the shell: a rescan keeps running the panel code the shell has
 already loaded. ⚠ Seen on one machine, 1 December 2026.
 

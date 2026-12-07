@@ -179,52 +179,43 @@ if (len(words) != 3 or words[:2] != ["run:", "omarchy-agent-prompt"]
 print("ask-agent check ok (Omarchy's launcher, the fixed prompt, no flag of its own, no sudo)")
 PY
 
-# The one-click installer (issue #52) downloads from one place only, over
-# HTTPS, and never raises privileges. Its refusals are tested by
-# scripts/install-binary-test.sh (`make check-install`).
+# The panel downloads and installs nothing (Kenny's ruling, 7 December 2026,
+# which replaced the one-click install of issue #52). It shows the install
+# steps and copies them; it runs none of them. So: no installer script, no
+# download tool or release address in the plugin's QML or scripts, and the
+# copied steps are separate lines a person reads, never a pipe into a shell
+# or tar, and never sudo.
 python3 - <<'PY'
-import re, subprocess, sys
+import re, sys
 from pathlib import Path
 
-path = "scripts/install-binary.sh"
-src = Path(path).read_text(encoding="utf-8")
-code = "\n".join("" if l.lstrip().startswith("#") else l for l in src.splitlines())
-RELEASES = "https://github.com/kinggs/scarlett-tui/releases/download"
+for gone in ("scripts/install-binary.sh", "scripts/install-binary-test.sh"):
+    if Path(gone).exists():
+        sys.exit(f"{gone}: the panel installs nothing; this file must not come back")
+files = sorted(Path(".").glob("*.qml")) + sorted(Path("scripts").glob("*.sh"))
+for path in files:
+    if path.name in ("check-plugin.sh", "release.sh", "release-test.sh"):
+        continue  # this check's own words; the release builds, it does not install
+    src = path.read_text(encoding="utf-8")
+    for word in ("curl", "wget", "releases/download", "install-binary"):
+        if re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", src):
+            sys.exit(f"{path}: names {word!r}; the panel downloads and installs nothing")
 
-def fail(msg):
-    sys.exit(f"{path}: {msg}")
-
-if re.search(r"(?<![\w-])(?:sudo|pkexec|doas|su)(?![\w-])", code):
-    fail("must not raise privileges (sudo, pkexec, doas, su)")
-if "http://" in src:
-    fail("must use HTTPS only")
-for needle in ("readonly REPO=kinggs/scarlett-tui\n", f"readonly RELEASES={RELEASES}\n",
-               "readonly WORKFLOW=kinggs/scarlett-tui/.github/workflows/release.yml\n"):
-    if needle not in src:
-        fail(f"must keep the fixed line {needle.strip()!r}")
-urls = re.findall(r"https://[^\s\"')]+", code)
-if any(not u.startswith(RELEASES) for u in urls):
-    fail(f"downloads only from {RELEASES}/, found {sorted(set(urls))}")
-curls = [l.strip() for l in code.splitlines() if re.match(r"\s*curl\s", l)]
-if len(curls) != 1 or "--proto =https" not in curls[0] or "--proto-redir =https" not in curls[0]:
-    fail(f"one curl call, with --proto =https --proto-redir =https; found {curls}")
-if re.search(r"(?m)(?:^|[;&|({]\s*)(?:eval|source|\.)\s", code):
-    fail("must not use eval, source or .")
-if re.search(r"\|\s*(?:ba)?sh\b", code):
-    fail("must not pipe into a shell")
-# What it would really fetch, from this plugin's own version.
-version = re.search(r'^  "version"\s*:\s*"([^"]+)"', Path("manifest.json").read_text(), re.M).group(1)
-out = subprocess.run(["bash", path, "--print", "--bin-dir", "/nonexistent/bin"],
-                     capture_output=True, text=True, check=True).stdout
-fetched = re.findall(r"https://\S+?(?=,?\s)", out + " ")
-if not fetched or any(not u.startswith(f"{RELEASES}/v{version}/") for u in fetched):
-    sys.exit(f"{path} --print: unexpected addresses:\n{out}")
-
-# The panel runs it with a fixed command: its own path, no arguments.
-service = Path("Service.qml").read_text(encoding="utf-8")
-if 'command: ["bash", root.installScript]' not in service:
-    sys.exit("Service.qml: the installer's command must be exactly [\"bash\", root.installScript]")
-print(f"install-binary check ok (HTTPS from {RELEASES}/v{version} only, no sudo)")
+panel = Path("Panel.qml").read_text(encoding="utf-8")
+LIT = r'"(?:[^"\\\n]|\\.)*"'
+m = re.search(rf"readonly property string installSteps:\s*((?:{LIT}\s*\+?\s*)+)", panel)
+if not m:
+    sys.exit("Panel.qml: no installSteps, the steps the copy button puts on the clipboard")
+steps = "".join(s[1:-1] for s in re.findall(LIT, m.group(1))).encode().decode("unicode_escape")
+lines = [l for l in steps.split("\n") if l.strip()]
+if len(lines) < 3:
+    sys.exit(f"Panel.qml installSteps: expected separate steps, one a line, found {lines}")
+for l in lines:
+    if re.search(r"\|\s*(?:ba|z)?sh\b|\|\s*tar\b|\bsudo\b|\bpkexec\b|\beval\b", l):
+        sys.exit(f"Panel.qml installSteps: {l!r} pipes into a shell or tar, or raises privileges")
+if not any("gh attestation verify" in l for l in lines):
+    sys.exit("Panel.qml installSteps: the steps must check the build's origin (gh attestation verify)")
+print(f"no-download check ok (no installer, no download in the plugin; {len(lines)} copied lines, no pipe into a shell, no sudo)")
 PY
 
 # "Update available" (Kenny's ruling, 1 December 2026): Service.qml compares

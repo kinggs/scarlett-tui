@@ -61,8 +61,8 @@ jobs:
             ${{ runner.os }}-cargo-
 
       # The full gate a pull request runs locally: the pins, formatting,
-      # Clippy, the plugin check, the tests, the installer and release
-      # refusals and the release build, side by side, each step timed. Only
+      # Clippy, the plugin check, the tests, the release refusals and the
+      # release build, side by side, each step timed. Only
       # the device capture and the live panel are left out: no hardware here.
       - name: Full gate (make verify)
         run: make verify
