@@ -315,7 +315,7 @@ Panel {
     ["m", "mute the output under the cursor"],
     ["C", "clear clip latches"],
     !root.tuiOffered ? ["r / I / O", "look again / copy install steps / install page"]
-      : root.agentOffered ? ["r / T / A", "refresh / TUI / ask agent"] : ["r / T", "refresh / open the TUI"]
+      : root.agentOffered ? ["r / T / A", root.agentMode === "launch" ? "refresh / TUI / ask agent" : "refresh / TUI / copy prompt"] : ["r / T", "refresh / open the TUI"]
   ].concat(root.installLinkOffered && root.tuiOffered
       ? [["I / O", "copy install steps / install page (then r)"]] : [],
     [["Esc", "collapse, then close"]])
@@ -575,13 +575,22 @@ Panel {
   readonly property string launchId: "io.github.kinggs.scarlett-tui"
 
   // "Ask agent": scripts/ask-agent.sh in this plugin's folder (the repository)
-  // starts the default coding agent with one fixed prompt, through Omarchy's
-  // own launcher and so with Omarchy's flags (Kenny's ruling, 2 December
-  // 2026; before that, with no permission flag, issue #40). The button is
-  // hidden while no default agent is set.
+  // starts the default coding agent with one fixed prompt, in an ask-first
+  // mode this project chooses, for the agents it lists; for any other it
+  // puts the prompt on the clipboard and starts nothing (Kenny's ruling,
+  // 7 December 2026; from 2 December, through Omarchy's own launcher and its
+  // flags; before that, with no permission flag, issue #40). The probe says
+  // which, with the name to show and the agent's folder, tab-separated
+  // ("codex\tlaunch\tCodex\t~/Work/scarlett-tui-agent"). For the clipboard
+  // the button reads "Copy prompt for <Agent>". It is hidden while no
+  // default agent is set.
   readonly property string askAgentScript: decodeURIComponent(
     String(Qt.resolvedUrl("scripts/ask-agent.sh")).replace(/^file:\/\//, ""))
   property string defaultAgent: ""
+  // "launch" or "clipboard", from the probe.
+  property string agentMode: ""
+  property string agentName: ""
+  property string agentFolder: ""
   // Not offered while scarlett-tui is not installed: the launcher's prompt
   // starts with scarlett-tui --agent-brief, which needs the binary (Kenny's
   // ruling, 1 December 2026, docs/DESIGN.md "Rulings"). Offered in every
@@ -603,7 +612,14 @@ Panel {
     command: ["bash", root.askAgentScript, "--agent"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.defaultAgent = String(text || "").trim()
+      onStreamFinished: {
+        var fields = String(text || "").trim().split("\t")
+        var ok = fields.length === 4 && (fields[1] === "launch" || fields[1] === "clipboard")
+        root.agentMode = ok ? fields[1] : ""
+        root.agentName = ok ? fields[2] : ""
+        root.agentFolder = ok ? fields[3] : ""
+        root.defaultAgent = ok ? fields[0] : ""
+      }
     }
   }
 
@@ -841,12 +857,14 @@ Panel {
             Button {
               id: agentBtn
               visible: root.agentOffered
-              text: "Ask agent"
+              text: root.agentMode === "launch" ? "Ask agent" : "Copy prompt for " + root.agentName
               bordered: true
               foreground: root.fg
               fontFamily: root.fontFamily
               fontSize: Style.font.caption
-              tooltipText: "Ask " + root.defaultAgent + " to help set up or fix this interface (A). Started as Omarchy starts it; its brief tells it to ask before each change."
+              tooltipText: root.agentMode === "launch"
+                ? "Ask " + root.agentName + " to help set up or fix this interface (A). Starts " + root.agentName + " in its ask-first mode, in " + root.agentFolder + "; its brief also tells it to ask before each change."
+                : "Copy a prompt for " + root.agentName + " (A). Ask agent starts " + root.agentName + " only where it can start it asking first: start it yourself in " + root.agentFolder + " and paste the prompt."
               anchors.right: tuiBtn.left
               anchors.rightMargin: Style.space(6)
               anchors.verticalCenter: parent.verticalCenter

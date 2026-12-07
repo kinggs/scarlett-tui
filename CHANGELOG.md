@@ -7,6 +7,25 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+- Bar panel **Ask agent** starts the agent in its ask-first mode, chosen
+  by this project, and no longer through Omarchy's `omarchy-agent-prompt`
+  (which starts most agents in their "do not stop to ask" mode). Codex,
+  Claude Code, GitHub Copilot and Antigravity are started, each with one
+  fixed command (`codex --sandbox read-only --ask-for-approval
+  on-request`, `claude --permission-mode manual`, `copilot` with no allow
+  flag, `agy --settings '{"toolPermission":"strict"}'`); Copilot only when
+  its settings leave `defaultPermissionMode` unset or `manual`, which no
+  flag can override. For any other agent the button reads **Copy prompt
+  for** and the agent's name, puts the prompt on the clipboard and starts
+  nothing. Every agent it starts opens in a folder of its own,
+  `~/Work/scarlett-tui-agent` (or `~/scarlett-tui-agent`), so its
+  remembered folder trust covers nothing else. Ask-first does not mean
+  every step is asked: agents run what they class as read-only, and saved
+  approvals still apply. The brief
+  stays the second safeguard. Kenny's ruling, 7 December 2026, after a
+  marketplace review.
+
 ### Added
 - AUR packages `scarlett-tui` (built from the release's source) and
   `scarlett-tui-bin` (the release archive) under `packaging/aur/`, with the
@@ -38,6 +57,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `scripts/install-binary-test.sh` and `make check-install` (added in 0.1.0
   under issue #52). `scripts/check-plugin.sh` now checks that the plugin
   downloads nothing.
+
+### Security
+- `serde_json` 1.0.154 to 1.0.157 in `Cargo.lock`, for RUSTSEC-2026-0650 (a
+  crafted document could overflow the stack while being parsed) and a
+  second advisory on `RawValue`, which this program does not use. The
+  only JSON this program parses is local: `pw-dump`'s output and its own.
 
 ## [0.1.0] - 2026-12-03
 

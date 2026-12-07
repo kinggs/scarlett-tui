@@ -62,8 +62,8 @@ event-driven `--daemon` JSON-lines interface.
 | `Service.qml` | Omarchy `service` entry point, loaded once for the whole shell: owns the one `scarlett-tui --daemon` process, all device state, the version handshake (`requiredProtocol`), the commands, the count of open panels (meters stream while one is open), and the daemon's states (starting, running, restarting with backoff, not installed, stopped after repeated failures) |
 | `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons`: a view of `Service.qml`, read through `bar.shell.serviceFor(...)`, one per monitor |
 | `scripts/reload-panel.sh` | Used by `make reload` and `make install-plugin`: rescans the shell's plugins when only the binary changed, restarts the shell when the QML, manifest or plugin link did |
-| `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent through Omarchy's own launcher (`omarchy-agent-prompt`) with a fixed prompt, so with Omarchy's flags and none of its own; `--agent` for the panel's probe, `--print` for a dry run |
-| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (starts the agent only through `omarchy-agent-prompt`, with the fixed prompt and no flag of its own, also in its `--print` output), that the panel downloads nothing (no installer script; no `curl`, `wget` or release-download address in the QML or scripts; **Copy install steps** has separate lines, `gh attestation verify` among them, and no pipe into a shell or `tar` and no `sudo`), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), the README headings live links depend on (`## Install`, which shipped panels open as `#install`, and `### Event log and bug reports`, linked from `docs/JSON.md`), `shellcheck` when installed, and `omarchy plugin validate` |
+| `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent with a fixed prompt in an ask-first mode this project chooses, one fixed row per allow-listed agent (Codex, Claude Code, Copilot when its settings ask first, Antigravity), in Omarchy's terminal (`omarchy-launch-tui`), in the agent's own folder (`~/Work/scarlett-tui-agent`, else `~/scarlett-tui-agent`) and with the account Omarchy selected; any other agent gets the prompt on the clipboard. `--agent` for the panel's probe (agent, `launch` or `clipboard`, display name and folder, tab-separated), `--print [NAME]` for a dry run |
+| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (exactly the allow-listed ask-first rows with the fixed prompt, Copilot's settings cases, the clipboard for any other agent, the agent's own folder, never `omarchy-agent` or `omarchy-agent-prompt` and no bypass flag or value, also in its `--print` output), that the panel downloads nothing (no installer script; no `curl`, `wget` or release-download address in the QML or scripts; **Copy install steps** has separate lines, `gh attestation verify` among them, and no pipe into a shell or `tar` and no `sudo`), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), the README headings live links depend on (`## Install`, which shipped panels open as `#install`, and `### Event log and bug reports`, linked from `docs/JSON.md`), `shellcheck` when installed, and `omarchy plugin validate` |
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
@@ -114,25 +114,54 @@ event-driven `--daemon` JSON-lines interface.
   - Never use bare `duration: <ms>` in QML animations; wrap every duration in
     `Style.duration(<ms>)` (enforced by `scripts/check-plugin.sh`).
   - Never call `sudo` or `pkexec` from the plugin or binary.
-  - `scripts/ask-agent.sh` starts the agent exactly as Omarchy does: only
-    through `omarchy-agent-prompt`, with no flag of its own (Kenny's ruling,
-    2 December 2026; enforced by `scripts/check-plugin.sh`). The prompt
-    stays a fixed string; nothing read from the device goes into it.
-    - **What that means: the agent may act without a permission prompt.**
-      Omarchy starts most agents in their "do not stop to ask" mode. The
-      brief's section 1 is then the only thing that makes a change the
-      person's to approve, so never weaken it, and say plainly in the
-      README and the button's tooltip how the agent is started.
-    - **Omarchy decides the flags**, in `/usr/share/omarchy/bin/omarchy-agent`,
-      and can change them without a release of this project. Where to
-      look, what they were, and how to take the choice back:
-      [docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#omarchy-decides-the-flags-where-to-look-and-how-to-change-course).
-    - History: until then the rule was the opposite: no permission flag,
-      and never `omarchy-agent` or `omarchy-agent-prompt` (Kenny's ruling,
-      issue #40), and an ask-first flag "was not shown to help" (issue
-      #56). A real session on 2 December 2026 showed the cost: Codex,
-      started plain in a folder it did not trust, could read nothing live
-      and could not ask ([docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md)).
+  - `scripts/ask-agent.sh` starts the agent in an ask-first mode this
+    project chooses, so a state-changing step needs the person's approval
+    in the agent itself (Kenny's ruling, 7 December 2026; enforced by
+    `scripts/check-plugin.sh`). It never launches through Omarchy's
+    `omarchy-agent` or `omarchy-agent-prompt`. The prompt stays a fixed
+    string; nothing read from the device goes into any command line.
+    - **An allow-list of fixed rows.** Only agents with an ask-first
+      launch read from their own `--help` and seen asking in a live test
+      are started (Codex, Claude Code, Copilot, Antigravity with
+      `toolPermission` `strict`), each with exactly its row; any other
+      agent gets the prompt on the clipboard and a notification, and the
+      button reads `Copy prompt for <Agent>`. Copilot's settings can
+      switch its asking off in a way no flag overrides, so it is started
+      only when they leave `defaultPermissionMode` unset or `manual`, and
+      gets the clipboard otherwise, an unreadable file included.
+      History: that day Copilot was first left off for that reason, and
+      Antigravity for want of a confirmed ask-first mode; Kenny's live
+      tests put both on (7 December 2026).
+      A new or changed row is a ruling for the maintainer, with its
+      evidence in
+      [docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md#correction-7-december-2026-ask-agent-starts-agents-in-an-ask-first-mode).
+    - **Say `starts <agent> in its ask-first mode`**, never "it asks before
+      every change": agents run what they class as read-only without
+      asking, and approvals the person saved earlier still apply. The
+      brief's section 1 stays the second safeguard: never weaken it.
+    - **The agent's own folder.** Every agent the button starts opens in
+      `~/Work/scarlett-tui-agent` (`~/scarlett-tui-agent` without
+      `~/Work`), made at a press with mode 0700, and the script writes
+      nothing else in it: an agent's remembered folder trust then covers
+      nothing else, and these sessions' files stay together (Kenny's
+      ruling, 7 December 2026). Never `$HOME`, never `~/Work` itself, and
+      never `~/Work/scarlett-tui`, where a build from source clones this
+      repository. `--print` shows it.
+    - **This project owns the flags now**, so an Omarchy update no longer
+      changes them; an agent update can still change what a flag means.
+    - History: from 2 to 7 December 2026 the rule was to start the agent
+      exactly as Omarchy does, only through `omarchy-agent-prompt`, with no
+      flag of its own (Kenny's ruling, 2 December 2026). The agent could
+      then act without a permission prompt: Omarchy starts most agents in
+      their "do not stop to ask" mode, and the brief's section 1 was the
+      only brake. A marketplace review on 7 December 2026 led to the
+      present ruling.
+    - History: until 2 December the rule was no permission flag, and never
+      `omarchy-agent` or `omarchy-agent-prompt` (Kenny's ruling, issue
+      #40), and an ask-first flag "was not shown to help" (issue #56). A
+      real session on 2 December 2026 showed the cost: Codex, started plain
+      in a folder it did not trust, could read nothing live and could not
+      ask ([docs/AGENT-SANDBOXES.md](docs/AGENT-SANDBOXES.md)).
   - **The panel downloads and installs nothing** (Kenny's ruling,
     7 December 2026). While `scarlett-tui` is missing, too old or older
     than the panel, it shows plain text, **Open install page** (the
