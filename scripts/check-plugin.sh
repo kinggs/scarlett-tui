@@ -333,10 +333,31 @@ elif [ -x /usr/lib/qt6/bin/qmllint ]; then
 fi
 
 if [ -n "$QMLLINT" ]; then
-  # Check for syntax errors and QQuickColor/missing-property errors (external qs.* imports are not on standalone qmllint path).
-  lint_out="$("$QMLLINT" ./*.qml 2>&1 || true)"
-  if echo "$lint_out" | grep -E "missing-property|syntax|Error:" >/dev/null 2>&1; then
-    echo "$lint_out" | grep -E "missing-property|syntax|Error:" >&2
+  # Fails on syntax errors and missing-property warnings (a misspelt
+  # property or colour name).
+  #
+  # Omarchy's own modules go on the import path when they are installed:
+  # the shell loads `qs.Ui` and `qs.Commons` from /usr/share/omarchy/shell,
+  # so a temporary folder with a `qs` link to it lets qmllint resolve them.
+  # What is left are members of Omarchy's style objects, which it declares
+  # as plain QObject properties (`Style.font.caption`); qmllint cannot see
+  # into those, so warnings "not found on type "QObject"" are not counted.
+  #
+  # Correction, 7 December 2026: this ran qmllint without Omarchy's modules
+  # and relied on it staying quiet about types it could not resolve. Qt
+  # 6.12.1 (qt6-declarative, installed here that day) began reporting them:
+  # 81 missing-property warnings on an unchanged main, all on `qs.*` types.
+  lint_args=()
+  if [ -d /usr/share/omarchy/shell/Ui ]; then
+    qml_path="$(mktemp -d)"
+    ln -s /usr/share/omarchy/shell "$qml_path/qs"
+    lint_args=(-I "$qml_path")
+  fi
+  lint_out="$("$QMLLINT" "${lint_args[@]}" ./*.qml 2>&1 || true)"
+  [ -n "${qml_path:-}" ] && rm -rf "$qml_path"
+  lint_bad="$(echo "$lint_out" | grep -E "missing-property|syntax|Error:" | grep -v 'not found on type "QObject"' || true)"
+  if [ -n "$lint_bad" ]; then
+    echo "$lint_bad" >&2
     exit 1
   fi
   echo "qmllint check ok"
