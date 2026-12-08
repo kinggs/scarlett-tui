@@ -396,8 +396,11 @@ PY
 #     .args([...]) that is one of the words (or a path ending in one), or
 #     holds one at a shell command's position (text for "sh -c");
 #   - in every file in scripts/, one of the words at a command's position:
-#     the start of a line, after | ; & ( { $( or a backquote, or after
-#     then, do, else, exec, command, env, xargs, nohup or time.
+#     the start of a line or after | ; & ( { $( or a backquote, with any
+#     of if, elif, while, until, then, do, else, !, exec, command, env,
+#     xargs, nohup or time in between ("if ! sudo", "| xargs sudo"). The
+#     keywords count only there, so "if sudo is needed" in a message does
+#     not fail.
 # Prose, test names, the word lists in this file and text that tells a
 # person about sudo stay allowed: none of them sits where a command starts,
 # so no allow-list is needed. ⚠ Not seen: a word kept in a const or a
@@ -409,8 +412,9 @@ from pathlib import Path
 WORDS = ("sudo", "pkexec", "doas", "run0", "su")
 CMD = r"(?:/[\w./-]*/)?(?:" + "|".join(WORDS) + r")(?![\w.-])"
 # One of the words where a shell command starts, on one line.
-SHELL = re.compile(r"(?:^|[|;&({`]|\$\(|(?<![\w-])(?:then|do|else|exec|command|env|xargs|nohup|time)\s)"
-                   r"\s*(" + CMD + ")", re.M)
+SHELL = re.compile(r"(?:^|[|;&({`]|\$\()\s*"
+                   r"(?:(?:if|elif|while|until|then|do|else|exec|command|env|xargs|nohup|time|!)\s+)*"
+                   r"(" + CMD + ")", re.M)
 EXACT = re.compile(r"\A\s*" + CMD + r"\s*\Z")
 
 # Rust: comments become spaces, newlines kept for the line numbers. Strings
