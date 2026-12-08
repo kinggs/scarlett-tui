@@ -1,13 +1,13 @@
 # Maintainer: Kenny Inggs <https://github.com/kinggs>
 #
-# For v0.1.0 (3 December 2026); not yet published to the AUR. Steps:
+# For v0.1.1 (8 December 2026); not yet published to the AUR. Steps:
 # packaging/aur/README.md in https://github.com/kinggs/scarlett-tui.
 # Installs the release archive the release workflow built and attested
 # (docs/RELEASING.md, "What a release holds").
 
 pkgname=scarlett-tui-bin
 _pkgname=scarlett-tui
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Keyboard-first terminal UI for Focusrite Scarlett, Clarett and Vocaster USB audio interfaces (release binary)'
 arch=('x86_64' 'aarch64')
@@ -29,11 +29,13 @@ conflicts=("$_pkgname")
 options=('!strip' '!debug')
 source_x86_64=("$url/releases/download/v$pkgver/$_pkgname-x86_64-unknown-linux-gnu-v$pkgver.tar.gz")
 source_aarch64=("$url/releases/download/v$pkgver/$_pkgname-aarch64-unknown-linux-gnu-v$pkgver.tar.gz")
-# The v0.1.0 archives' sums, filled in with `updpkgsums` on 3 December 2026
-# and equal to the release's SHA256SUMS. Run `updpkgsums` again for a new
-# version; never publish with SKIP.
-sha256sums_x86_64=('75ff749e9f9fa30d7209af79ac6a3651b30c07467681b2579e9fa9b13d0b7363')
-sha256sums_aarch64=('7af220808a924906b59f3454ecf6692c8b8d676e0bf18ad78bfaa39a941d3ce4')
+# The v0.1.1 archives' sums, copied on 8 December 2026 from the release's
+# SHA256SUMS (v0.1.0's were filled in with `updpkgsums` on 3 December).
+# Run `updpkgsums` again for a new version; never publish with SKIP.
+# .github/workflows/packaging.yml builds this file in CI and checks both
+# lines against the release's SHA256SUMS.
+sha256sums_x86_64=('ed0e251ffb55fcb802395ede55644f7b3ca7e8a500aad22f739b0fffe6a28b3d')
+sha256sums_aarch64=('c7380ad9681e6dc9351dbcef48e86e9f3cc79f60d23061a0ca5c69c36c97d5e5')
 
 package() {
   cd "$_pkgname-$CARCH-unknown-linux-gnu-v$pkgver"

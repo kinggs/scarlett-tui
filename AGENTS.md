@@ -81,20 +81,22 @@ the line above.
 | `docs/TROUBLESHOOTING.md` | For everyone: each README troubleshooting entry in full, one heading each (the README links them), including the PipeWire quantum entry with its ⚠ and upstream links |
 | `docs/LISTING.md` | Omarchy only: the plugin marketplace submission as drafted for `v0.1.0`: each form field and its value, the maintainer notes, and what the marketplace's structure check and Automated Security Baseline say about this repository, with how the scanner was run |
 | `docs/RELEASE-DAY.md` | The checklist used for `v0.1.0`, each step marked maintainer or agent; a record, and the pattern for the next release's day |
-| `packaging/aur/` | The AUR packages `scarlett-tui` (from the release's source) and `scarlett-tui-bin` (the release archive), and the maintainer's steps to publish them. No gate reads them; `makepkg` by hand |
+| `packaging/aur/` | The AUR packages `scarlett-tui` (from the release's source) and `scarlett-tui-bin` (the release archive), and the maintainer's steps to publish them. Neither local gate reads them; `.github/workflows/packaging.yml` builds both in CI |
+| `.github/workflows/packaging.yml` | CI for `packaging/aur/`, on a pull request or push to `main` that touches it, and by hand: `makepkg` as an unprivileged user in an `archlinux:base-devel` container pinned by digest, the `-bin` sums against the release's `SHA256SUMS` (the aarch64 archive verified, not built), `namcap`, `pacman -U`, `--version` against `pkgver`. Publishes nothing. Its own file, not a job in `ci.yml`, whose jobs are required checks; the digest is refreshed by hand (`docs/RELEASING.md`) |
 | `docs/AGENT-SANDBOXES.md` | Per coding agent: whether its default sandbox sees `/dev/snd` and PipeWire, whether it can ask to leave the sandbox, and the setting that lets it; each answer marked verified or ⚠ guess |
 | `docs/ASK-AGENT.md` | Omarchy only: the strategy behind the panel's **Ask agent** button: the philosophy (consent enforced by the agent's own permission system, not promised by a prompt), the history of the three rulings, Kenny's live tests of each started agent, the agents not started and why (from vendor documentation, ⚠ untested), how to add an agent, and the agent's own folder |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
 | `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here, and in `scripts/about.toml` |
-| `.github/workflows/release.yml` | The release, on a `v*` tag: refusals first, then both Linux targets built natively in an `ubuntu:22.04` container (glibc floor 2.35), archives, `SHA256SUMS`, attestations, the GitHub release, and a fast-forward of `stable` for a full release. A dry run on pull requests that touch release files and on a run by hand. `docs/RELEASING.md` has the steps |
-| `scripts/release.sh` | Every decision the release workflow makes: the one version, the tag and its `CHANGELOG.md` section, the tag on `main`, `stable` fast-forward only, the glibc floor and linked libraries, the licence file (`cargo-about`), the archive, `SHA256SUMS` |
+| `.github/workflows/release.yml` | The release, on a `v*` tag: refusals first, then both Linux targets built natively in an `ubuntu:22.04` container (glibc floor 2.35), archives, `SHA256SUMS`, attestations, the GitHub release created as a draft, downloaded again and compared with the files built, and only then published, and a fast-forward of `stable` for a full release. A dry run on pull requests that touch release files and on a run by hand. `docs/RELEASING.md` has the steps |
+| `scripts/release.sh` | Every decision the release workflow makes: the one version, the tag and its `CHANGELOG.md` section, the tag on `main`, `stable` fast-forward only, the glibc floor and linked libraries, the licence file (`cargo-about`), the archive, `SHA256SUMS`, and the draft's downloaded files against the ones built (`same`) |
 | `scripts/release-test.sh` | Plants each refusal of `release.sh` in a scratch copy (and a scratch git repository) and shows it refused; `make check-release` |
 | `scripts/about.toml`, `scripts/about.hbs` | `cargo-about` configuration and template for `THIRD-PARTY-LICENSES.txt` in each release archive; `accepted` is `deny.toml`'s allow list |
-| `Makefile` | `help` (the default), `verify-and-fix`, `verify` (= `check`), `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `fmt`, `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `check-release` (`scripts/release-test.sh`), `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean`. Each public target carries a `## description` that `make help` prints |
-| `scripts/changed.sh` | What `make verify-and-fix` runs: the areas a change touches (`rust`, `plugin`, `install`, `release`, `all` or `none`), asked of git against `BASE`; its header lists which files each check reads (`scripts/ask-agent.sh` runs the Rust tests too) |
+| `Makefile` | `help` (the default), `verify-and-fix`, `verify` (= `check`), `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `fmt`, `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `check-workflows` (`scripts/check-workflows.sh`), `check-release` (`scripts/release-test.sh`), `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean`. Each public target carries a `## description` that `make help` prints |
+| `scripts/changed.sh` | What `make verify-and-fix` runs: the areas a change touches (`rust`, `plugin`, `release`, `workflows`, `all` or `none`), asked of git against `BASE`; its header lists which files each check reads (`scripts/ask-agent.sh` runs the Rust tests too) |
 | `scripts/step.sh` | Times each step of both gates, keeps its output in `target/steps/`, prints the slowest-first table and the closing banner |
 | `rustfmt.toml` | `style_edition = "2024"` only, so a toolchain bump never reformats the tree |
-| `.github/workflows/ci.yml` | CI: `make verify` and a staged install, `cargo deny`, the MSRV build, and the refusal of a pull request into `stable`. Actions pinned by full commit SHA, the version in a comment |
+| `scripts/check-workflows.sh` | `make check-workflows`: `actionlint` and `zizmor` (offline) over `.github/workflows/`, at `mise.toml`'s versions; a linter not installed is skipped and said, except in CI (`CI=true`), where that fails |
+| `.github/workflows/ci.yml` | CI: `make verify` and a staged install, `cargo deny`, the MSRV build, and the refusal of a pull request into `stable`. The linters (`actionlint`, `zizmor`, ShellCheck) come from `mise.toml` through `jdx/mise-action`; Rust stays with rustup. Actions pinned by full commit SHA, the version in a comment |
 
 ## Invariants — do not break these
 
@@ -273,8 +275,10 @@ the line above.
 | Formatting | `cargo fmt` rewrites, names each file | `fmt-check`, fixes nothing | yes |
 | Clippy, `cargo test`, release refusals | when `src/`, `tests/`, `docs/JSON.md`, `docs/AGENT-BRIEF.md`, `design/tui-*` or `Service.qml` changed | yes | yes |
 | Plugin check (QML, manifest, `ask-agent.sh`, no privilege escalation, README headings, ShellCheck, `omarchy plugin validate`) | when the QML, `manifest.json`, `README.md`, a script or `src/` changed | yes | yes, without `qmllint` and `omarchy` |
+| Workflow lint (`check-workflows`: `actionlint`, `zizmor` offline) | when `.github/workflows/` (which runs everything) or `scripts/check-workflows.sh` changed | yes; skipped and said when a linter is not installed | yes, and a missing linter fails |
 | Release build | no | yes | yes, then a staged install |
 | `cargo deny`, the MSRV build | no | no | yes (jobs `deny`, `msrv`; need the network) |
+| The AUR packages (`makepkg`, install, start) | no | no | yes, in `packaging.yml`, when `packaging/` or that workflow changes, and by hand; not a required check |
 | Hardware capture, the live panel | no | no | no: on a device, by hand |
 
 - **Why two speeds.** The fast path runs in seconds, so it can run after
@@ -297,19 +301,20 @@ the line above.
 
 ### All commands
 
-Run from the repository root (`mise.toml` pins Rust and ShellCheck
-automatically inside this folder). `make help` lists every target.
+Run from the repository root (`mise.toml` pins Rust, ShellCheck,
+`actionlint` and `zizmor` automatically inside this folder). `make help` lists every target.
 
 | Command | What it does |
 |---|---|
-| `mise install` | Install the pinned Rust toolchain and ShellCheck once |
+| `mise install` | Install the pinned Rust toolchain, ShellCheck, `actionlint` and `zizmor` once |
 | `make verify-and-fix` | The everyday loop: pins, `cargo fmt`, then only the checks the change touches, side by side and timed (`BASE=<ref>` to compare against something other than `origin/main`) |
-| `make verify` | The full gate: pins, then `fmt-check`, Clippy, the plugin check, `cargo test`, the release refusals and the release build, side by side and timed; fixes nothing |
+| `make verify` | The full gate: pins, then `fmt-check`, Clippy, the plugin check, the workflow lint, `cargo test`, the release refusals and the release build, side by side and timed; fixes nothing |
 | `make check` | The same as `make verify` (kept for habits and documents that name it) |
 | `make help` | List the targets, one line each (also plain `make`) |
 | `make test` | Check toolchain pin and versions, check plugin & QML safety, run `cargo test --locked`, then the release refusals (`make check-release`) |
 | `make check-release` | Every refusal of the release workflow, planted and shown refused (`scripts/release-test.sh`; no network, no device) |
-| `make lint` | Check toolchain pin and versions, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh` |
+| `make lint` | Check toolchain pin and versions, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `scripts/check-plugin.sh`, `scripts/check-workflows.sh` |
+| `make check-workflows` | `actionlint` and `zizmor --offline` over `.github/workflows/`; skipped and said when a linter is not installed (`mise install`), a failure in CI |
 | `make screenshots` | Re-render the README screenshots from the demo fixture (needs `rsvg-convert` and the JetBrainsMono Nerd Font for the PNGs) |
 | `make build` | Build stripped release binary (`target/release/scarlett-tui`) |
 | `make install` | Install binary to `~/.local/bin/scarlett-tui` and write `Scarlett TUI.desktop` (the only place it is written). On Omarchy it opens a floating window of class `TUI.float` titled `io.github.kinggs.scarlett-tui`, and focuses that window by its title, so other `TUI.float` programs never take its launcher (issue #60; the `Makefile` says why the class stays shared) |

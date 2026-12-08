@@ -51,7 +51,7 @@ make help            # every target, one line each
 `make test` (toolchain and version checks, the plugin & QML UI-safety
 check, `cargo test`, which builds every model from
 `tests/fixtures/alsa-state`), `make lint` (`cargo fmt --check`, Clippy with
-warnings denied, the plugin check) and `make build` (the release binary,
+warnings denied, the plugin check, the workflow lint) and `make build` (the release binary,
 `target/release/scarlett-tui`) still run their parts alone.
 
 The tests need a git checkout or a release's source tarball. The published

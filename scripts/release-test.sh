@@ -197,5 +197,38 @@ rm "$scratch/missing/scarlett-tui-aarch64-unknown-linux-gnu-v$v.tar.gz"
 refused "a missing archive" "are not the release's" run files "$scratch/missing" "v$v"
 echo extra >"$scratch/dist/extra.txt"
 refused "an extra file" "are not the release's" run files "$scratch/dist" "v$v"
+rm "$scratch/dist/extra.txt"
+
+# What the publish job downloads from the draft, against what it built: a
+# fresh copy each time, one fault planted in it.
+echo "release-test: the draft against the files built"
+got() {
+  rm -rf -- "${scratch:?}/got"
+  cp -r "$scratch/dist" "$scratch/got"
+}
+a64="scarlett-tui-aarch64-unknown-linux-gnu-v$v.tar.gz"
+got
+pass "the draft holds what was built" run same "$scratch/dist" "$scratch/got"
+got
+rm "$scratch/got/$a64"
+refused "a file missing from the draft" "missing a file that was built: $a64" run same "$scratch/dist" "$scratch/got"
+got
+rm "$scratch/got/SHA256SUMS"
+refused "SHA256SUMS missing from the draft" "missing a file that was built: SHA256SUMS" run same "$scratch/dist" "$scratch/got"
+got
+echo extra >"$scratch/got/extra.txt"
+refused "an extra file in the draft" "a file that was not built: extra.txt" run same "$scratch/dist" "$scratch/got"
+got
+printf 'x' >>"$scratch/got/$a64"
+refused "a changed byte in an archive" "does not match SHA256SUMS" run same "$scratch/dist" "$scratch/got"
+got
+# The archive and its line changed together: SHA256SUMS still checks, but it
+# is not the one built.
+printf 'x' >>"$scratch/got/$a64"
+(cd "$scratch/got" && sha256sum -- scarlett-tui-*.tar.gz >SHA256SUMS)
+refused "a differing SHA256SUMS" "SHA256SUMS differs from the one built" run same "$scratch/dist" "$scratch/got"
+got
+printf '\n' >>"$scratch/got/SHA256SUMS"
+refused "SHA256SUMS with a byte added" "SHA256SUMS differs from the one built" run same "$scratch/dist" "$scratch/got"
 
 echo "release-test: ok ($n checks)"

@@ -28,6 +28,25 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   (`src/**/*.rs`) or from any file in `scripts/`, and ignores comments and
   text that only mentions them. `make verify-and-fix` runs it for a change
   to `src/`.
+- The GitHub Actions workflows are linted: `make check-workflows` runs
+  `actionlint` and `zizmor` (offline) over `.github/workflows/`, in
+  `make verify`, in CI and in `make verify-and-fix` when a workflow
+  changes. Both are pinned in `mise.toml`; CI installs them, and
+  ShellCheck, from it. Locally a linter that is not installed is skipped
+  and said; in CI it fails.
+- A release is published only after GitHub's copy is checked: the release
+  workflow creates it as a draft, downloads the draft's files into an
+  empty folder, and publishes only when they are exactly the files built
+  (the same names, `SHA256SUMS` byte for byte, every checksum passing).
+  A failed check leaves the draft unpublished for the maintainer.
+  Immutability takes hold at publication, so this is the last moment a
+  wrong file can be caught. ⚠ The GitHub half is proven only by the next
+  release candidate.
+- The AUR packages in `packaging/aur/` are at 0.1.1, and CI builds them
+  (`.github/workflows/packaging.yml`): `makepkg` as an unprivileged user
+  in a clean Arch container, the `-bin` sums checked against the release's
+  `SHA256SUMS`, then each package installed and started. It publishes
+  nothing.
 - `SECURITY.md` says which versions are supported (the latest release,
   which `stable` follows; `main` gets fixes first, and a fix ships in the
   next version) instead of "the latest `main`", and has a trust boundary:

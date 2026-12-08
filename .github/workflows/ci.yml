@@ -51,6 +51,23 @@ jobs:
           rustc --version
           cargo --version
 
+      # The linters at mise.toml's versions, the ones `mise install` gives a
+      # contributor: actionlint and zizmor for check-workflows, ShellCheck for
+      # check-plugin and actionlint's `run:` scripts. Only these three: Rust
+      # stays with rustup and rust-toolchain.toml (the step above), so it is
+      # not installed twice, and mise's environment is not loaded (env:
+      # false), so nothing but the shims reaches PATH. mise itself is pinned
+      # too, and the action checks its download against mise's signed
+      # checksums. No cache: three small downloads, and nothing a pull
+      # request installs is restored into another run.
+      - name: Install the linters (from mise.toml)
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.3
+          install_args: actionlint zizmor shellcheck
+          env: false
+          cache: false
+
       - name: Cache Cargo registry and target
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -63,8 +80,8 @@ jobs:
             ${{ runner.os }}-cargo-
 
       # The full gate a pull request runs locally: the pins, formatting,
-      # Clippy, the plugin check, the tests, the release refusals and the
-      # release build, side by side, each step timed. Only
+      # Clippy, the plugin check, the workflow lint, the tests, the release
+      # refusals and the release build, side by side, each step timed. Only
       # the device capture and the live panel are left out: no hardware here.
       - name: Full gate (make verify)
         run: make verify
