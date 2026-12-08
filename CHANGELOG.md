@@ -34,6 +34,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   changes. Both are pinned in `mise.toml`; CI installs them, and
   ShellCheck, from it. Locally a linter that is not installed is skipped
   and said; in CI it fails.
+- A release is published only after GitHub's copy is checked: the release
+  workflow creates it as a draft, downloads the draft's files into an
+  empty folder, and publishes only when they are exactly the files built
+  (the same names, `SHA256SUMS` byte for byte, every checksum passing).
+  A failed check leaves the draft unpublished for the maintainer.
+  Immutability takes hold at publication, so this is the last moment a
+  wrong file can be caught. ⚠ The GitHub half is proven only by the next
+  release candidate.
 - CI's checkouts no longer keep the job's GitHub token in the working
   copy's git configuration (`persist-credentials: false`), as the release
   workflow's already did; no step after them needed it.

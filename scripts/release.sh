@@ -24,6 +24,10 @@
 #                                           top-level folder of the same name
 #   release.sh files <dir> <tag>            exactly the release's archives in <dir>;
 #                                           writes and checks SHA256SUMS
+#   release.sh same <built> <downloaded>    what GitHub holds is what was built:
+#                                           the same file names, SHA256SUMS byte
+#                                           for byte, every downloaded file passes
+#                                           sha256sum -c; before a draft is published
 #
 # A refusal exits 1 and says why on stderr; misuse exits 2. RELEASE_ROOT names
 # another tree to read (scripts/release-test.sh plants faults in a copy).
@@ -219,6 +223,26 @@ files)
   # shellcheck disable=SC2086 # the names have no spaces; one word each
   (cd "$dir" && sha256sum -- $want >SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
   cat "$dir/SHA256SUMS"
+  ;;
+same)
+  [ $# -eq 2 ] || usage
+  built=$1 got=$2
+  [ -d "$built" ] || refuse "no folder $built"
+  [ -d "$got" ] || refuse "no folder $got"
+  names() { find "$1" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort; }
+  b=$(names "$built")
+  g=$(names "$got")
+  missing=$(LC_ALL=C comm -23 <(printf '%s\n' "$b") <(printf '%s\n' "$g") | xargs)
+  extra=$(LC_ALL=C comm -13 <(printf '%s\n' "$b") <(printf '%s\n' "$g") | xargs)
+  [ -z "$missing" ] || refuse "the release is missing a file that was built: $missing. Leave the draft for the maintainer; publish nothing"
+  [ -z "$extra" ] || refuse "the release holds a file that was not built: $extra. Leave the draft for the maintainer; publish nothing"
+  [ -f "$built/SHA256SUMS" ] || refuse "no SHA256SUMS in $built"
+  cmp -s "$built/SHA256SUMS" "$got/SHA256SUMS" ||
+    refuse "the release's SHA256SUMS differs from the one built. Leave the draft for the maintainer; publish nothing"
+  # Every name in it, no line it cannot read; the downloaded copies, not the built.
+  (cd "$got" && sha256sum -c --strict --quiet SHA256SUMS) >&2 ||
+    refuse "a file in the release does not match SHA256SUMS. Leave the draft for the maintainer; publish nothing"
+  echo "same ok: $(printf '%s\n' "$g" | wc -l) files, the names and SHA256SUMS as built, every checksum passes"
   ;;
 *) usage ;;
 esac

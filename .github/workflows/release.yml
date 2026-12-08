@@ -11,8 +11,11 @@
 #   release   exactly the two archives and SHA256SUMS, the notes; on a dry
 #             run, every refusal (scripts/release-test.sh) and whether stable
 #             could fast-forward
-#   publish   tag only: an attestation for every file, the GitHub release
-#             (a pre-release for v<version>-<pre>)
+#   publish   tag only: an attestation for every file; the GitHub release
+#             as a draft; its files downloaded again and compared with
+#             the ones built (scripts/release.sh same); only then published
+#             (a pre-release for v<version>-<pre>). A failed comparison
+#             leaves the draft for the maintainer and publishes nothing
 #   stable    full release tag only: fast-forward stable to the tag
 #
 # A pull request that touches the release's files, or a run by hand (Actions,
@@ -275,6 +278,17 @@ jobs:
           tar -xzf "dist/scarlett-tui-x86_64-unknown-linux-gnu-$TAG.tar.gz" -C "$dir"
           { echo '```'; RELEASE_TEST_BIN="$dir/scarlett-tui-x86_64-unknown-linux-gnu-$TAG/scarlett-tui" bash scripts/release-test.sh; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # The publish job's comparison, on a copy made here: no release exists
+      # to download on a dry run, so this proves the comparison runs on the
+      # real files, not GitHub's draft, download or publish
+      # (docs/RELEASING.md, "Dry runs").
+      - name: The draft check, on a local copy (dry run)
+        if: env.PUBLISH != 'true'
+        run: |
+          got=$(mktemp -d)
+          cp -p dist/* "$got/"
+          bash scripts/release.sh same dist "$got" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Could stable fast-forward to this commit? (dry run)
         if: env.PUBLISH != 'true'
         run: |
@@ -308,7 +322,14 @@ jobs:
       TAG: ${{ needs.check.outputs.tag }}
       VERSION: ${{ needs.check.outputs.version }}
       PRERELEASE: ${{ needs.check.outputs.prerelease }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      # For scripts/release.sh. Before the download: checkout empties the
+      # workspace.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
@@ -320,14 +341,43 @@ jobs:
         with:
           subject-path: dist/*
 
-      - name: Create the release
+      # Immutability takes hold only at publication: a draft's files can
+      # still be replaced, so they are checked before it is published
+      # (docs/RELEASING.md). A release or draft already on the tag (a
+      # re-run, say) stops here: gh finds a draft by its tag name, and two
+      # would be ambiguous.
+      - name: Create the release as a draft
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
-          if [ "$PRERELEASE" = true ]; then kind=--prerelease; else kind=--latest; fi
-          gh release create "$TAG" dist/* --verify-tag "$kind" \
+          if gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
+            echo "::error::A release or draft for $TAG already exists. The maintainer inspects it, and deletes a draft (never the tag) before re-running."
+            exit 1
+          fi
+          if [ "$PRERELEASE" = true ]; then pre=--prerelease; else pre=--prerelease=false; fi
+          gh release create "$TAG" dist/* --draft --verify-tag "$pre" \
             --title "scarlett-tui ${TAG#v}" --notes-file notes.md
+
+      # What GitHub stores, downloaded into a new, empty folder, against
+      # what was built and attested: the same names, SHA256SUMS byte for
+      # byte, every checksum. A refusal fails the run and leaves the draft.
+      - name: The draft holds exactly the files built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          got=$(mktemp -d)
+          gh release download "$TAG" --dir "$got"
+          bash scripts/release.sh same dist "$got" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Latest is chosen here, at publication: GitHub does not let a draft
+      # be marked Latest.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$PRERELEASE" = true ]; then kind=(--prerelease --latest=false); else kind=(--prerelease=false --latest); fi
+          gh release edit "$TAG" --draft=false --verify-tag "${kind[@]}"
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,isImmutable,url | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Plugin users follow stable (docs/RELEASING.md). Fast-forward only: the
   # script refuses anything else, and the API call is made with force off,

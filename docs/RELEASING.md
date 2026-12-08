@@ -182,6 +182,12 @@ After the build:
   `libasound` other than dynamically, or links anything beyond glibc,
   `libgcc_s` and `libasound`;
 - any set of files but the two archives;
+- a draft release whose files, downloaded again from GitHub into an empty
+  folder, are not exactly the ones built: a file missing or added, a
+  `SHA256SUMS` that differs by a byte, or a file that fails
+  `sha256sum -c` (`release.sh same`). The run fails and the draft stays
+  unpublished for the maintainer
+  ([Draft, check, then publish](#draft-check-then-publish));
 - moving `stable` other than by fast-forward.
 
 The maintainer-only rule is not checked by the workflow: anyone who can push
@@ -200,6 +206,16 @@ reports whether `stable` could fast-forward to the commit. It does not
 attest, publish, tag or move `stable`. `CHANGELOG.md` is not in the list,
 because nearly every pull request touches it; after the changelog fold,
 run the dry run by hand.
+
+The draft check runs on a dry run only on a local copy of the files it
+built (`release.sh same dist <copy>`): that proves the comparison runs on
+real archives, and `scripts/release-test.sh` shows each fault refused. A
+dry run does **not** cover the GitHub half: creating the draft
+(`gh release create --draft --verify-tag`), downloading it
+(`gh release download`), publishing it (`gh release edit --draft=false`),
+Latest, or the run token's access to a draft. That is proven only when
+the maintainer pushes the next release-candidate tag; the candidate steps
+below say what to look at.
 
 ### Why it is built this way
 
@@ -230,6 +246,66 @@ run the dry run by hand.
   If the `stable` job fails for that reason, the release itself is already
   published; move `stable` by hand (below).
 - **Actions are pinned by commit**, the version in a comment.
+
+### Draft, check, then publish
+
+Since 8 December 2026 (issue #90) the `publish` job no longer publishes in
+one command. It attests the files, creates the release as a **draft**
+(`gh release create "$TAG" dist/* --draft --verify-tag`, with the title and
+notes), downloads the draft's files into a new, empty folder
+(`gh release download`), and runs `release.sh same dist <folder>`: the same
+file names, `SHA256SUMS` byte for byte, and `sha256sum -c` passing on the
+downloaded copies. Only then does it publish
+(`gh release edit "$TAG" --draft=false`, with `--latest` for a full
+release, `--prerelease --latest=false` for a candidate). A release or draft
+already on the tag stops the job before it creates anything.
+
+**Why.** Immutable releases are on, and immutability takes hold at
+publication: once published, a wrong file can never be replaced, only
+followed by a new version. Before this, `gh release create` with files
+already made a draft, uploaded and published in one command (its own
+`--help` says so), with no look at what GitHub stored in between.
+
+**If the check fails**, nothing is published and the job fails loudly
+naming the fault. The draft is left for the maintainer to inspect. The
+maintainer deletes **the draft release** (Releases, the draft, Delete; or
+`gh release delete <tag> -R kinggs/scarlett-tui` while it is still a
+draft), never the tag: `--cleanup-tag` is not used, and a tag is not
+removed by deleting a draft. Then the failed jobs are re-run
+(Actions, the run, "Re-run failed jobs"), which builds a new draft from
+the same tag.
+
+What was confirmed, and how (8 December 2026):
+
+- `gh release create --help` (gh 2.x): with files, gh itself creates a
+  draft, uploads and publishes in separate requests; "When release
+  immutability is enabled ... its protections take effect only when the
+  release is published. While the release remains a draft, users and
+  workflows with the required permissions can modify it and its assets."
+- GitHub's documentation on immutable releases recommends this order:
+  create a draft, attach every file, publish. Publishing an immutable
+  release also makes GitHub's own release attestation.
+- GitHub's REST documentation: "Drafts and prereleases cannot be set as
+  latest", so `--latest` is given when publishing, not on the draft; and
+  only users with push access see drafts.
+- gh's source (`pkg/cmd/release/shared/fetch.go`): `gh release view`,
+  `download` and `edit` find a draft by its tag name through GraphQL
+  (`release(tagName:)`), beside the REST lookup that returns published
+  releases only.
+- The build attestations name the files by their SHA-256, not by
+  release, so they made before the draft still verify the published
+  files, which the check has just shown to be the same bytes.
+
+⚠ Not confirmed until the next release-candidate tag runs it:
+
+- that the run's token (`contents: write`) finds and downloads the draft
+  by its tag through gh's GraphQL lookup;
+- that `--verify-tag` accepts the pushed tag for a draft;
+- that `gh release edit --draft=false --latest` publishes and marks Latest
+  in one request (if Latest is not set, the release is still published;
+  the maintainer sets it in the release's page);
+- that the published release reports `isImmutable: true` (the job prints
+  it in the summary).
 
 ### Repository settings
 
@@ -292,7 +368,14 @@ For `v0.1.0-rc.1`. In order; each step is a command or a click.
    git push origin v0.1.0-rc.1
    ```
 
-6. **Watch the run** (Actions, Release, the run named for the tag). If it
+6. **Watch the run** (Actions, Release, the run named for the tag). In
+   the `publish` job's summary, look for the draft check
+   (`same ok: 3 files, ...`) and then the published release's
+   `"isDraft": false`, `"isImmutable": true`: the first candidate after
+   8 December 2026 is what proves the draft, download and publish path
+   ([Draft, check, then publish](#draft-check-then-publish)). If the draft
+   check refuses, nothing is published: delete the draft release, never
+   the tag, fix the cause, and re-run the failed jobs. If it
    refuses, nothing is published: delete the tag
    (`git push origin :refs/tags/v0.1.0-rc.1`, then
    `git tag -d v0.1.0-rc.1`), fix the cause in a pull request, and tag
