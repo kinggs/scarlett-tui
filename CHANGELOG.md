@@ -32,6 +32,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   which `stable` follows; `main` gets fixes first, and a fix ships in the
   next version) instead of "the latest `main`", and has a trust boundary:
   what the program trusts, what it defends against and what risk remains.
+- `CONTRIBUTING.md` says how outside work is credited: the squashed
+  commit keeps its author, with `Co-authored-by` trailers for anyone else,
+  and the changelog and release notes name the contributor unless they
+  ask not to be.
 - CI's checkouts no longer keep the job's GitHub token in the working
   copy's git configuration (`persist-credentials: false`), as the release
   workflow's already did; no step after them needed it.
