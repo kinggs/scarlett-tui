@@ -1,3 +1,6 @@
+# Text files are stored and checked out with LF, whatever core.autocrlf says.
+* text=auto eol=lf
+
 # The README screenshots are compared byte for byte by `make test`.
 design/*.svg text eol=lf
 
