@@ -17,7 +17,7 @@ PLUGIN_DIR  := $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/omarchy/plugins/$(PLUGIN
 
 .DEFAULT_GOAL := help
 
-.PHONY: help all build test cargo-test lint check verify verify-and-fix fmt fmt-check clippy check-toolchain check-versions check-plugin check-release screenshots install install-plugin reload watch uninstall clean
+.PHONY: help all build test cargo-test lint check verify verify-and-fix fmt fmt-check clippy check-toolchain check-versions check-plugin check-workflows check-release screenshots install install-plugin reload watch uninstall clean
 
 help: ## List the targets
 	@echo "scarlett-tui: after every edit, make verify-and-fix; before a pull request, make verify."
@@ -82,10 +82,16 @@ fmt-check: ## Fail on any Rust that rustfmt would change
 clippy: ## cargo clippy --all-targets -D warnings
 	CARGO_TARGET_DIR=$(CURDIR)/target/clippy cargo clippy --all-targets --locked -- -D warnings
 
-lint: check-toolchain check-versions fmt-check clippy check-plugin ## Pins, versions, fmt-check, Clippy, plugin check, one after another
+lint: check-toolchain check-versions fmt-check clippy check-plugin check-workflows ## Pins, versions, fmt-check, Clippy, plugin check, workflow lint, one after another
 
 check-plugin: ## Panel and manifest safety, ask-agent.sh, shellcheck, omarchy plugin validate
 	@bash scripts/check-plugin.sh
+
+# actionlint and zizmor (offline) over .github/workflows/, at mise.toml's
+# versions. Skipped and said when one is not installed; in CI (CI=true) a
+# missing one fails instead (scripts/check-workflows.sh).
+check-workflows: ## actionlint and zizmor over .github/workflows/
+	@bash scripts/check-workflows.sh
 
 # Every refusal of the release workflow, planted one at a time in a scratch
 # copy and shown to be refused (scripts/release-test.sh, docs/RELEASING.md).
@@ -105,7 +111,7 @@ PAR  := --no-print-directory -j$(JOBS) --output-sync=target
 
 # The full gate: every step of `make test` and `make lint`, and the release
 # build. CI runs this same target.
-FULL_STEPS := fmt-check clippy check-plugin cargo-test check-release build
+FULL_STEPS := fmt-check clippy check-plugin check-workflows cargo-test check-release build
 
 # The fast path: what each area of scripts/changed.sh runs. "all" is a change
 # to the Makefile, Cargo's files, the pins, CI, these scripts, a deleted file
@@ -114,7 +120,8 @@ FULL_STEPS := fmt-check clippy check-plugin cargo-test check-release build
 FAST_rust    := clippy cargo-test check-release
 FAST_plugin  := check-plugin
 FAST_release := check-release
-FAST_all     := clippy cargo-test check-plugin check-release
+FAST_workflows := check-workflows
+FAST_all     := clippy cargo-test check-plugin check-workflows check-release
 
 GATE_STEPS := check-toolchain check-versions fmt $(FULL_STEPS)
 .PHONY: $(addprefix step-,$(GATE_STEPS))
@@ -147,7 +154,7 @@ verify-and-fix: ## After every edit: format the Rust, then only the checks the c
 	echo "make verify-and-fix: the change against $(BASE) touches: $$areas"; \
 	steps=""; for a in $$areas; do case $$a in \
 	  rust) steps="$$steps $(FAST_rust)";; plugin) steps="$$steps $(FAST_plugin)";; \
-	  release) steps="$$steps $(FAST_release)";; \
+	  release) steps="$$steps $(FAST_release)";; workflows) steps="$$steps $(FAST_workflows)";; \
 	  all) steps="$(FAST_all)";; none) ;; \
 	  *) echo "make verify-and-fix: changed.sh named an unknown area '$$a'" >&2; exit 1;; esac; done; \
 	run=""; for s in $(FAST_all); do case " $$steps " in \

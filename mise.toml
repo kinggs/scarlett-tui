@@ -5,5 +5,10 @@
 # Kept to a bare version so fresh clones do not prompt for `mise trust`.
 [tools]
 rust = "1.100.0"
-# scripts/check-plugin.sh lints scripts/*.sh with it (CI's runner has its own).
+# scripts/check-plugin.sh lints scripts/*.sh with it, and actionlint the
+# workflows' `run:` scripts. CI installs it from this file too.
 shellcheck = "0.11.0"
+# scripts/check-workflows.sh lints .github/workflows/ with these two, and
+# CI installs both from this file.
+actionlint = "1.7.12"
+zizmor = "1.33.1"

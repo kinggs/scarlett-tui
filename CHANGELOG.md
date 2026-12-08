@@ -28,6 +28,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   (`src/**/*.rs`) or from any file in `scripts/`, and ignores comments and
   text that only mentions them. `make verify-and-fix` runs it for a change
   to `src/`.
+- The GitHub Actions workflows are linted: `make check-workflows` runs
+  `actionlint` and `zizmor` (offline) over `.github/workflows/`, in
+  `make verify`, in CI and in `make verify-and-fix` when a workflow
+  changes. Both are pinned in `mise.toml`; CI installs them, and
+  ShellCheck, from it. Locally a linter that is not installed is skipped
+  and said; in CI it fails.
 - CI's checkouts no longer keep the job's GitHub token in the working
   copy's git configuration (`persist-credentials: false`), as the release
   workflow's already did; no step after them needed it.

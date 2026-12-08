@@ -2,7 +2,8 @@
 # What `make verify-and-fix` runs (issue #63): the areas a change touches,
 # asked of git.
 #
-#   changed.sh [BASE]    prints the areas on one line (rust plugin release),
+#   changed.sh [BASE]    prints the areas on one line (rust plugin release
+#                        workflows),
 #                        "all" or "none"; BASE is origin/main
 #
 # The change is every tracked file that differs from where this branch left
@@ -20,6 +21,8 @@
 #     and lints every scripts/*.sh with ShellCheck;
 #   - check-release copies Cargo.*, manifest.json, LICENSE, README.md and
 #     CREDITS.md, and reads the debug binary cargo test builds;
+#   - check-workflows reads .github/workflows/ (actionlint, zizmor); a
+#     change there is CI's, so it runs everything, this check included;
 #   - none reads packaging/ (the AUR PKGBUILDs, checked by makepkg by hand).
 set -euo pipefail
 
@@ -48,6 +51,7 @@ while IFS= read -r f; do
   scripts/release.sh | scripts/release-test.sh) a="release plugin" ;;
   scripts/about.toml | scripts/about.hbs) a="release plugin" ;; # the escalation check reads scripts/
   scripts/ask-agent.sh) a="plugin rust" ;; # src/brief.rs reads its PROMPT
+  scripts/check-workflows.sh) a="workflows plugin" ;; # the escalation check reads scripts/
   scripts/check-plugin.sh | scripts/reload-panel.sh | scripts/render-screenshots.sh) a="plugin" ;;
   README.md) a="release plugin" ;; # check-plugin reads its headings
   CREDITS.md | LICENSE) a="release" ;;
