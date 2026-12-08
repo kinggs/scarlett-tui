@@ -117,8 +117,10 @@ def check_qml(name: str) -> int:
         line_no = qml_no_comments[: m.start()].count("\n") + 1
         sys.exit(f"{name}:{line_no}: hex colour literal {m.group(0)} breaks theme-following; derive it from Commons.Color")
 
-    # No privilege escalation in plugin QML.
-    for forbidden in ("sudo", "pkexec"):
+    # No privilege escalation in plugin QML: not even a mention. (su is left
+    # out: as a substring it is in ordinary words. The escalation check
+    # further down covers src/ and scripts/.)
+    for forbidden in ("sudo", "pkexec", "doas", "run0"):
         assert forbidden not in raw_qml, f"{name} must not reference {forbidden}"
     return text_blocks
 
@@ -384,6 +386,89 @@ if code != 42:
         sys.exit(f"Service.qml: {c} is not {e}")
     sys.exit(f"Service.qml: versionNewer did not run in {qml_tool} (exit {code})")
 print(f"version check ok ({len(cases)} cases run in {os.path.basename(qml_tool)}, manifest {version} parses)")
+PY
+
+# Never sudo, pkexec, doas, run0 or su from the binary or the plugin's
+# scripts (AGENTS.md, "Omarchy plugin UI safety"; issue #90). What fails is
+# an invocation, looked for after comments are stripped, so a comment can
+# neither trip it nor satisfy it:
+#   - in src/**/*.rs, a string literal given to Command::new, .arg or
+#     .args([...]) that is one of the words (or a path ending in one), or
+#     holds one at a shell command's position (text for "sh -c");
+#   - in every file in scripts/, one of the words at a command's position:
+#     the start of a line or after | ; & ( { $( or a backquote, with any
+#     of if, elif, while, until, then, do, else, !, exec, command, env,
+#     xargs, nohup or time in between ("if ! sudo", "| xargs sudo"). The
+#     keywords count only there, so "if sudo is needed" in a message does
+#     not fail.
+# Prose, test names, the word lists in this file and text that tells a
+# person about sudo stay allowed: none of them sits where a command starts,
+# so no allow-list is needed. ⚠ Not seen: a word kept in a const or a
+# variable and passed by name, and a shell line built at run time.
+python3 - <<'PY'
+import re, sys
+from pathlib import Path
+
+WORDS = ("sudo", "pkexec", "doas", "run0", "su")
+CMD = r"(?:/[\w./-]*/)?(?:" + "|".join(WORDS) + r")(?![\w.-])"
+# One of the words where a shell command starts, on one line.
+SHELL = re.compile(r"(?:^|[|;&({`]|\$\()\s*"
+                   r"(?:(?:if|elif|while|until|then|do|else|exec|command|env|xargs|nohup|time|!)\s+)*"
+                   r"(" + CMD + ")", re.M)
+EXACT = re.compile(r"\A\s*" + CMD + r"\s*\Z")
+
+# Rust: comments become spaces, newlines kept for the line numbers. Strings
+# and chars are matched first, so a "//" inside a string is not a comment.
+RUST = re.compile(r'(?P<raw>b?r(?P<h>#*)".*?"(?P=h))|(?P<str>b?"(?:\\.|[^"\\])*")'
+                  r"|(?P<chr>'(?:\\.|[^'\\\n])')|(?P<com>//[^\n]*|/\*.*?\*/)", re.S)
+def rust_code(src):
+    return RUST.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)) if m.group("com") else m.group(0), src)
+
+LIT = r'(?:b?r#*".*?"#*|b?"(?:\\.|[^"\\])*")'
+CALL = re.compile(r"(?:Command::new|\.arg)\s*\(\s*(" + LIT + r")|\.args\s*\(\s*&?\[([^\]]*)\]", re.S)
+def values(text):
+    for m in re.finditer(LIT, text, re.S):
+        s = m.group(0)
+        yield s[s.index('"') + 1 : s.rindex('"')]
+
+hits = []
+rust_files = sorted(Path("src").rglob("*.rs"))
+for path in rust_files:
+    code = rust_code(path.read_text(encoding="utf-8"))
+    for m in CALL.finditer(code):
+        for v in values(m.group(1) or m.group(2)):
+            if EXACT.search(v) or SHELL.search(v):
+                hits.append(f"{path}:{code[: m.start()].count(chr(10)) + 1}: runs {v.strip()!r}")
+
+# scripts/: a "#" that starts a word outside quotes starts a comment.
+def strip_comment(line):
+    quote, i = None, 0
+    while i < len(line):
+        ch = line[i]
+        if quote == "'":
+            quote = None if ch == "'" else quote
+        elif ch == "\\":
+            i += 1
+        elif quote == '"':
+            quote = None if ch == '"' else quote
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+            return line[:i]
+        i += 1
+    return line
+
+script_files = sorted(p for p in Path("scripts").iterdir() if p.is_file())
+for path in script_files:
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        m = SHELL.search(strip_comment(line))
+        if m:
+            hits.append(f"{path}:{n}: runs {m.group(1)!r}")
+
+if hits:
+    sys.exit("privilege escalation (never sudo, pkexec, doas, run0 or su):\n  " + "\n  ".join(hits))
+print(f"escalation check ok ({len(rust_files)} Rust files in src/, {len(script_files)} files in scripts/; "
+      f"none runs {', '.join(WORDS)})")
 PY
 
 # README headings that live code links to (Kenny's ruling, 3 December

@@ -63,7 +63,7 @@ event-driven `--daemon` JSON-lines interface.
 | `Panel.qml` | Omarchy bar widget + `KeyboardPanel` popup using `qs.Ui` and `qs.Commons`: a view of `Service.qml`, read through `bar.shell.serviceFor(...)`, one per monitor |
 | `scripts/reload-panel.sh` | Used by `make reload` and `make install-plugin`: reloads the shell's plugins (`reloadPlugins`, else `rescanPlugins` on a shell without it) when only the binary changed, restarts the shell when the QML, manifest or plugin link did |
 | `scripts/ask-agent.sh` | Omarchy only: the panel's **Ask agent** launcher. Starts the default agent with a fixed prompt in an ask-first mode this project chooses, one fixed row per allow-listed agent (Codex, Claude Code, Copilot when its settings ask first, Antigravity), in Omarchy's terminal (`omarchy-launch-tui`), in the agent's own folder (`~/Work/scarlett-tui-agent`, else `~/scarlett-tui-agent`) and with the account Omarchy selected; any other agent gets the prompt on the clipboard. `--agent` for the panel's probe (agent, `launch` or `clipboard`, display name and folder, tab-separated), `--print [NAME]` for a dry run |
-| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (exactly the allow-listed ask-first rows with the fixed prompt, Copilot's settings cases, the clipboard for any other agent, the agent's own folder, never `omarchy-agent` or `omarchy-agent-prompt` and no bypass flag or value, also in its `--print` output), that the panel downloads nothing (no installer script; no `curl`, `wget` or release-download address in the QML or scripts; **Copy install steps** has separate lines, `gh attestation verify` among them, and no pipe into a shell or `tar` and no `sudo`), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), the README headings live links depend on (`## Install`, which shipped panels open as `#install`, and `### Event log and bug reports`, linked from `docs/JSON.md`), `shellcheck` when installed, and `omarchy plugin validate` |
+| `scripts/check-plugin.sh` | Static verification for `manifest.json` (both entry points), every root `*.qml` file's `Text.PlainText` safety, `Style.duration(...)` motion, `ask-agent.sh` (exactly the allow-listed ask-first rows with the fixed prompt, Copilot's settings cases, the clipboard for any other agent, the agent's own folder, never `omarchy-agent` or `omarchy-agent-prompt` and no bypass flag or value, also in its `--print` output), that the panel downloads nothing (no installer script; no `curl`, `wget` or release-download address in the QML or scripts; **Copy install steps** has separate lines, `gh attestation verify` among them, and no pipe into a shell or `tar` and no `sudo`), no privilege escalation (`sudo`, `pkexec`, `doas`, `run0` or `su` run from `src/**/*.rs`, as a literal given to `Command::new`, `.arg` or `.args`, or at a command's position in any file in `scripts/`, comments stripped first; the root QML may not mention the first four at all), the "update available" check (manifest version is three numbers, `versionNewer` in `Service.qml` lists its cases, and runs them in Qt's `qml` tool when installed), the README headings live links depend on (`## Install`, which shipped panels open as `#install`, and `### Event log and bug reports`, linked from `docs/JSON.md`), `shellcheck` when installed, and `omarchy plugin validate` |
 | `docs/DESIGN.md` | Design rules for both surfaces: rulings, semantic state table, glyphs, meter zones, keymap, layout |
 | `design/tui-*.svg`, `design/tui-*.png` | README screenshots, rendered from the `model_demo` fixture by `make screenshots`. The SVGs are the checked source; the PNGs are what the README shows |
 | `design/panel.png` | README picture of the bar panel: a screen capture from a live shell, updated by hand (`make screenshots` cannot render QML) |
@@ -114,7 +114,10 @@ event-driven `--daemon` JSON-lines interface.
     by `scripts/check-plugin.sh`).
   - Never use bare `duration: <ms>` in QML animations; wrap every duration in
     `Style.duration(<ms>)` (enforced by `scripts/check-plugin.sh`).
-  - Never call `sudo` or `pkexec` from the plugin or binary.
+  - Never call `sudo` or `pkexec` (nor `doas`, `run0` or `su`) from the
+    plugin or binary (enforced by `scripts/check-plugin.sh`: no mention in
+    the root QML, and no invocation in `src/**/*.rs` or `scripts/`, after
+    comments are stripped; issue #90).
   - `scripts/ask-agent.sh` starts the agent in an ask-first mode this
     project chooses, so a state-changing step needs the person's approval
     in the agent itself (Kenny's ruling, 7 December 2026; enforced by
@@ -263,7 +266,7 @@ event-driven `--daemon` JSON-lines interface.
 | Pins and versions (`check-toolchain`, `check-versions`) | always | yes | yes (`make verify`) |
 | Formatting | `cargo fmt` rewrites, names each file | `fmt-check`, fixes nothing | yes |
 | Clippy, `cargo test`, release refusals | when `src/`, `tests/`, `docs/JSON.md`, `docs/AGENT-BRIEF.md`, `design/tui-*` or `Service.qml` changed | yes | yes |
-| Plugin check (QML, manifest, `ask-agent.sh`, README headings, ShellCheck, `omarchy plugin validate`) | when the QML, `manifest.json`, `README.md` or a script changed | yes | yes, without `qmllint` and `omarchy` |
+| Plugin check (QML, manifest, `ask-agent.sh`, no privilege escalation, README headings, ShellCheck, `omarchy plugin validate`) | when the QML, `manifest.json`, `README.md`, a script or `src/` changed | yes | yes, without `qmllint` and `omarchy` |
 | Release build | no | yes | yes, then a staged install |
 | `cargo deny`, the MSRV build | no | no | yes (jobs `deny`, `msrv`; need the network) |
 | Hardware capture, the live panel | no | no | no: on a device, by hand |

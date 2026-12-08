@@ -22,6 +22,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `docs/ASK-AGENT.md`, the strategy and live tests behind **Ask agent**, is
   now linked from `AGENTS.md` (and listed in its map), `docs/PANEL.md`,
   `docs/AGENT-SANDBOXES.md` and the README.
+- The plugin check (`scripts/check-plugin.sh`, run by `make verify` and CI)
+  now enforces "never `sudo` or `pkexec`" beyond the QML: it fails on
+  `sudo`, `pkexec`, `doas`, `run0` or `su` run from the binary's source
+  (`src/**/*.rs`) or from any file in `scripts/`, and ignores comments and
+  text that only mentions them. `make verify-and-fix` runs it for a change
+  to `src/`.
+- CI's checkouts no longer keep the job's GitHub token in the working
+  copy's git configuration (`persist-credentials: false`), as the release
+  workflow's already did; no step after them needed it.
 
 ### Fixed
 - `make reload` (and `make install-plugin`) restarts the panel's daemon

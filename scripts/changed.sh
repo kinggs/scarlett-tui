@@ -15,8 +15,9 @@
 #     Service.qml, compares design/tui-*.svg, reads tests/fixtures/ and
 #     scripts/ask-agent.sh (its PROMPT is the TUI's agent prompt), and
 #     scans every file in src/ui/ for hex colours;
-#   - check-plugin reads the QML, manifest.json, scripts/ and README.md's
-#     headings, and lints every scripts/*.sh with ShellCheck;
+#   - check-plugin reads the QML, manifest.json, every file in scripts/,
+#     README.md's headings and every src/**/*.rs (the escalation check),
+#     and lints every scripts/*.sh with ShellCheck;
 #   - check-release copies Cargo.*, manifest.json, LICENSE, README.md and
 #     CREDITS.md, and reads the debug binary cargo test builds;
 #   - none reads packaging/ (the AUR PKGBUILDs, checked by makepkg by hand).
@@ -39,12 +40,13 @@ areas=""
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   case $f in
-  src/* | tests/* | docs/AGENT-BRIEF.md | docs/JSON.md | design/tui-*) a="rust" ;;
+  src/*) a="rust plugin" ;; # check-plugin's escalation check reads src/**/*.rs
+  tests/* | docs/AGENT-BRIEF.md | docs/JSON.md | design/tui-*) a="rust" ;;
   Service.qml) a="plugin rust" ;; # src/daemon.rs reads it
   Panel.qml) a="plugin" ;;
   manifest.json) a="plugin release" ;;
   scripts/release.sh | scripts/release-test.sh) a="release plugin" ;;
-  scripts/about.toml | scripts/about.hbs) a="release" ;;
+  scripts/about.toml | scripts/about.hbs) a="release plugin" ;; # the escalation check reads scripts/
   scripts/ask-agent.sh) a="plugin rust" ;; # src/brief.rs reads its PROMPT
   scripts/check-plugin.sh | scripts/reload-panel.sh | scripts/render-screenshots.sh) a="plugin" ;;
   README.md) a="release plugin" ;; # check-plugin reads its headings
