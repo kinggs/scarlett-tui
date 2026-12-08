@@ -1,0 +1,150 @@
+# The AUR packages (packaging/aur/), built in a clean Arch container the way
+# an AUR user builds them: makepkg as an unprivileged user, the package
+# installed with pacman, the installed binary started. It publishes nothing.
+#
+#   scarlett-tui       from the tag's source tarball: cargo build and the
+#                      tests in check()
+#   scarlett-tui-bin   the release's x86_64 archive, its binary byte for byte
+#                      the release's; both architectures' sums checked
+#                      against the release's SHA256SUMS, and the aarch64
+#                      archive downloaded and verified (makepkg cannot build
+#                      it on an x86_64 runner)
+#
+# A workflow of its own, not a job in ci.yml: ci.yml's jobs are required
+# checks, and a required check filtered by path never reports on a pull
+# request that does not touch packaging/, which would block it.
+#
+# The image is pinned by digest. Nothing updates that pin by itself
+# (Dependabot's github-actions ecosystem updates `uses:`, and GitHub's
+# documentation names no ecosystem that reads a workflow's `container:`):
+# it is refreshed by hand at each release and whenever the job's
+# `pacman -Syu` fails on an old image (docs/RELEASING.md, "The packaging
+# workflow's image").
+name: Packaging
+
+on:
+  pull_request:
+    paths:
+      - packaging/**
+      - .github/workflows/packaging.yml
+  push:
+    branches: [main]
+    paths:
+      - packaging/**
+      - .github/workflows/packaging.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  makepkg:
+    name: makepkg both AUR packages
+    runs-on: ubuntu-latest
+    # archlinux:base-devel, read from Docker Hub on 8 December 2026. The
+    # image is amd64 only.
+    container: archlinux:base-devel@sha256:4ae23828f35c51930f5c86bb48832100e371907cd9762bd1a1ff5dcee6dae062
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      # A rolling distribution: the image is a starting point, brought up to
+      # date before anything is built. The keyring first, so packages signed
+      # by keys newer than the image still verify. git first, so checkout
+      # clones instead of downloading a tarball. rust gives makepkg the cargo
+      # the source package's makedepends names; alsa-lib is both packages'
+      # dependency; namcap is the AUR's own lint.
+      - name: Update the image and install the build dependencies
+        run: |
+          pacman -Sy --noconfirm --needed archlinux-keyring
+          pacman -Su --noconfirm
+          pacman -S --noconfirm --needed git rust alsa-lib namcap
+          pacman -Q glibc rust alsa-lib namcap
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # makepkg refuses to run as root. HOME is set for it because runuser
+      # keeps the job's environment, whose HOME is root's.
+      - name: An unprivileged user to build as
+        run: |
+          useradd --create-home builder
+          cp -r packaging/aur /home/builder/aur
+          chown -R builder:builder /home/builder/aur
+
+      - name: scarlett-tui-bin, x86_64
+        working-directory: /home/builder/aur/scarlett-tui-bin
+        run: |
+          runuser -u builder -- env HOME=/home/builder makepkg --printsrcinfo > /tmp/scarlett-tui-bin.srcinfo
+          runuser -u builder -- env HOME=/home/builder makepkg --cleanbuild --noconfirm
+
+      # makepkg reads CARCH from the environment: the aarch64 archive is
+      # downloaded and checked against the PKGBUILD's sum, not built.
+      - name: scarlett-tui-bin, aarch64 source
+        working-directory: /home/builder/aur/scarlett-tui-bin
+        run: runuser -u builder -- env HOME=/home/builder CARCH=aarch64 makepkg --verifysource
+
+      # The PKGBUILD's two sums are the release's own, so the -bin package
+      # installs exactly what the release workflow built and attested.
+      - name: scarlett-tui-bin sums are the release's SHA256SUMS
+        run: |
+          ver=$(sed -n 's/^\tpkgver = //p' /tmp/scarlett-tui-bin.srcinfo)
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/SHA256SUMS \
+            "https://github.com/kinggs/scarlett-tui/releases/download/v$ver/SHA256SUMS"
+          for arch in x86_64 aarch64; do
+            want=$(awk -v f="scarlett-tui-$arch-unknown-linux-gnu-v$ver.tar.gz" '$2 == f { print $1 }' /tmp/SHA256SUMS)
+            have=$(sed -n "s/^\tsha256sums_$arch = //p" /tmp/scarlett-tui-bin.srcinfo)
+            if [ -z "$want" ] || [ "$want" != "$have" ]; then
+              echo "::error::sha256sums_$arch is '$have'; the release v$ver's SHA256SUMS says '$want'"
+              exit 1
+            fi
+            echo "$arch: $have, as in the release's SHA256SUMS"
+          done
+
+      - name: scarlett-tui, from source
+        working-directory: /home/builder/aur/scarlett-tui
+        run: |
+          runuser -u builder -- env HOME=/home/builder makepkg --printsrcinfo > /tmp/scarlett-tui.srcinfo
+          runuser -u builder -- env HOME=/home/builder makepkg --cleanbuild --noconfirm
+
+      # Each package: its files, namcap's notes (shown, not failed on: they
+      # are advice), installed with pacman, and the installed binary's
+      # version against pkgver. The two conflict, so each is removed again.
+      - name: Check, install and start each package
+        run: |
+          for name in scarlett-tui-bin scarlett-tui; do
+            dir=/home/builder/aur/$name
+            ver=$(sed -n 's/^\tpkgver = //p' "/tmp/$name.srcinfo")
+            # Not the -debug package makepkg may split off.
+            pkgs=("$dir/$name-$ver"-*.pkg.tar.zst)
+            [ "${#pkgs[@]}" -eq 1 ] && [ -f "${pkgs[0]}" ] || { echo "::error::$name: not one package: ${pkgs[*]}"; exit 1; }
+            pkg=${pkgs[0]}
+            echo "== $name $ver: $pkg"
+            pacman -Qip "$pkg"
+            files=$(pacman -Qlp "$pkg")
+            echo "$files"
+            for f in /usr/bin/scarlett-tui "/usr/share/applications/Scarlett TUI.desktop" "/usr/share/licenses/$name/LICENSE"; do
+              grep -qxF "$name $f" <<<"$files" || { echo "::error::$name does not install $f"; exit 1; }
+            done
+            namcap "$dir/PKGBUILD" "$pkg" || true
+            pacman -U --noconfirm "$pkg"
+            out=$(scarlett-tui --version)
+            [ "$out" = "scarlett-tui $ver" ] || { echo "::error::$name: --version says '$out', not 'scarlett-tui $ver'"; exit 1; }
+            # No device here: --list finds none and exits 0.
+            scarlett-tui --list
+            if [ "$name" = scarlett-tui-bin ]; then
+              cmp /usr/bin/scarlett-tui "$dir/src/scarlett-tui-x86_64-unknown-linux-gnu-v$ver/scarlett-tui"
+              echo "the installed binary is the release archive's, byte for byte"
+            fi
+            pacman -R --noconfirm "$name"
+            echo "$name $ver: built, installed, '$out'" >> "$GITHUB_STEP_SUMMARY"
+          done

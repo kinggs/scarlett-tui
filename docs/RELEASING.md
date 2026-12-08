@@ -429,6 +429,49 @@ are locked and its tag cannot be moved.
 6. Once the plugin is listed in the Omarchy marketplace: the maintainer
    files its verification form for the new commit
    ([The Omarchy marketplace and each release](#the-omarchy-marketplace-and-each-release)).
+7. **The AUR packages follow the release** (agent, by pull request into
+   `main`). In `packaging/aur/scarlett-tui-bin/PKGBUILD` and
+   `packaging/aur/scarlett-tui/PKGBUILD`: `pkgver` to the new version,
+   `pkgrel=1`, and the dated comments. The `-bin` sums are copied from the
+   published release's `SHA256SUMS`
+   (`gh release download vX.Y.Z -R kinggs/scarlett-tui -p SHA256SUMS`, in
+   an empty folder outside the checkout); the source package's sum is the
+   SHA-256 of `https://github.com/kinggs/scarlett-tui/archive/refs/tags/vX.Y.Z.tar.gz`,
+   downloaded to such a folder and hashed, never run. In the same pull
+   request, refresh the container digest in
+   `.github/workflows/packaging.yml` ([below](#the-packaging-workflows-image)).
+   The pull request runs the Packaging workflow; it must pass.
+8. **Run the Packaging workflow by hand on `main` after that merge**
+   (maintainer: Actions, Packaging, "Run workflow"), and publish to the
+   AUR as `packaging/aur/README.md` says.
+
+### The packaging workflow's image
+
+`.github/workflows/packaging.yml` builds in `archlinux:base-devel`, pinned
+by digest. Nothing refreshes that pin by itself: Dependabot's
+`github-actions` ecosystem updates `uses:` references, GitHub's
+documentation says nothing of `container:` images in workflows, and its
+`docker` ecosystem reads Dockerfiles, Compose files and Kubernetes
+manifests, not workflow files (read 8 December 2026; ⚠ not tried on this
+repository). The same holds for the `ubuntu:22.04` digest in
+`release.yml`.
+
+Arch is a rolling distribution, so the job starts with the keyring and a
+full `pacman -Syu`; the image is only where it starts. An old image keeps
+working while that upgrade does. When it fails (a key the old keyring
+cannot verify, a package moved, a pacman too old for a new database), the
+job fails loudly and publishes nothing; the fix is a new digest, not a
+change to the steps. The maintainer or an agent refreshes it at each
+release (step 7 above) and whenever that happens: the current index digest
+of `archlinux:base-devel` is the `Docker-Content-Digest` header of
+
+```sh
+tok=$(curl -fsSL 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/archlinux:pull' | jq -r .token)
+curl -fsSI -H "Authorization: Bearer $tok" -H 'Accept: application/vnd.oci.image.index.v1+json' https://registry-1.docker.io/v2/library/archlinux/manifests/base-devel
+```
+
+(or Docker Hub's page for the tag), written into the `container:` line
+with the date in its comment.
 
 **If the `stable` job fails** and the release is published, move it by hand,
 fast-forward only (never `--force`):

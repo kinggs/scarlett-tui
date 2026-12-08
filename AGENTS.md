@@ -75,7 +75,8 @@ event-driven `--daemon` JSON-lines interface.
 | `docs/TROUBLESHOOTING.md` | For everyone: each README troubleshooting entry in full, one heading each (the README links them), including the PipeWire quantum entry with its ⚠ and upstream links |
 | `docs/LISTING.md` | Omarchy only: the plugin marketplace submission as drafted for `v0.1.0`: each form field and its value, the maintainer notes, and what the marketplace's structure check and Automated Security Baseline say about this repository, with how the scanner was run |
 | `docs/RELEASE-DAY.md` | The checklist used for `v0.1.0`, each step marked maintainer or agent; a record, and the pattern for the next release's day |
-| `packaging/aur/` | The AUR packages `scarlett-tui` (from the release's source) and `scarlett-tui-bin` (the release archive), and the maintainer's steps to publish them. No gate reads them; `makepkg` by hand |
+| `packaging/aur/` | The AUR packages `scarlett-tui` (from the release's source) and `scarlett-tui-bin` (the release archive), and the maintainer's steps to publish them. Neither local gate reads them; `.github/workflows/packaging.yml` builds both in CI |
+| `.github/workflows/packaging.yml` | CI for `packaging/aur/`, on a pull request or push to `main` that touches it, and by hand: `makepkg` as an unprivileged user in an `archlinux:base-devel` container pinned by digest, the `-bin` sums against the release's `SHA256SUMS` (the aarch64 archive verified, not built), `namcap`, `pacman -U`, `--version` against `pkgver`. Publishes nothing. Its own file, not a job in `ci.yml`, whose jobs are required checks; the digest is refreshed by hand (`docs/RELEASING.md`) |
 | `docs/AGENT-SANDBOXES.md` | Per coding agent: whether its default sandbox sees `/dev/snd` and PipeWire, whether it can ask to leave the sandbox, and the setting that lets it; each answer marked verified or ⚠ guess |
 | `docs/ASK-AGENT.md` | Omarchy only: the strategy behind the panel's **Ask agent** button: the philosophy (consent enforced by the agent's own permission system, not promised by a prompt), the history of the three rulings, Kenny's live tests of each started agent, the agents not started and why (from vendor documentation, ⚠ untested), how to add an agent, and the agent's own folder |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
@@ -271,6 +272,7 @@ event-driven `--daemon` JSON-lines interface.
 | Workflow lint (`check-workflows`: `actionlint`, `zizmor` offline) | when `.github/workflows/` (which runs everything) or `scripts/check-workflows.sh` changed | yes; skipped and said when a linter is not installed | yes, and a missing linter fails |
 | Release build | no | yes | yes, then a staged install |
 | `cargo deny`, the MSRV build | no | no | yes (jobs `deny`, `msrv`; need the network) |
+| The AUR packages (`makepkg`, install, start) | no | no | yes, in `packaging.yml`, when `packaging/` or that workflow changes, and by hand; not a required check |
 | Hardware capture, the live panel | no | no | no: on a device, by hand |
 
 - **Why two speeds.** The fast path runs in seconds, so it can run after

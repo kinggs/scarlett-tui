@@ -42,6 +42,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Immutability takes hold at publication, so this is the last moment a
   wrong file can be caught. ⚠ The GitHub half is proven only by the next
   release candidate.
+- The AUR packages in `packaging/aur/` are at 0.1.1, and CI builds them
+  (`.github/workflows/packaging.yml`): `makepkg` as an unprivileged user
+  in a clean Arch container, the `-bin` sums checked against the release's
+  `SHA256SUMS`, then each package installed and started. It publishes
+  nothing.
 - CI's checkouts no longer keep the job's GitHub token in the working
   copy's git configuration (`persist-credentials: false`), as the release
   workflow's already did; no step after them needed it.

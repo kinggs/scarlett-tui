@@ -23,7 +23,8 @@
 #     CREDITS.md, and reads the debug binary cargo test builds;
 #   - check-workflows reads .github/workflows/ (actionlint, zizmor); a
 #     change there is CI's, so it runs everything, this check included;
-#   - none reads packaging/ (the AUR PKGBUILDs, checked by makepkg by hand).
+#   - none reads packaging/ (the AUR PKGBUILDs): .github/workflows/packaging.yml
+#     builds them, in CI only.
 set -euo pipefail
 
 base=${1:-origin/main}
