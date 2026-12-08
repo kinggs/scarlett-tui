@@ -26,6 +26,16 @@ tested pull request that follows the rules below gets merged soonest.
    ([docs/RELEASING.md](docs/RELEASING.md#the-stable-branch)).
 6. CI must pass. Pull requests are squash-merged.
 
+## Credit for your work
+
+- **You stay the author.** The maintainer squash-merges every pull request
+  into one commit, and that commit keeps you as its author. Anyone else
+  whose commits are in it is kept with a `Co-authored-by` trailer.
+- **You are named.** The `CHANGELOG.md` entry for your change names you
+  by your GitHub handle, and the release notes, which are that version's
+  changelog section, carry it. Say in the pull request if you would rather
+  not be named.
+
 ## Build, test, and lint
 
 Building needs what the README's

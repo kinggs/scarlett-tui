@@ -47,6 +47,18 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   in a clean Arch container, the `-bin` sums checked against the release's
   `SHA256SUMS`, then each package installed and started. It publishes
   nothing.
+- `SECURITY.md` says which versions are supported (the latest release,
+  which `stable` follows; `main` gets fixes first, and a fix ships in the
+  next version) instead of "the latest `main`", and has a trust boundary:
+  what the program trusts, what it defends against and what risk remains.
+- `CONTRIBUTING.md` says how outside work is credited: the squashed
+  commit keeps its author, with `Co-authored-by` trailers for anyone else,
+  and the changelog and release notes name the contributor unless they
+  ask not to be.
+- `.gitattributes` stores and checks out every text file with LF
+  (`* text=auto eol=lf`), so a clone with `core.autocrlf=true` no longer
+  turns the scripts, the QML or the `Makefile` into CRLF; the `alsactl`
+  fixtures stay byte for byte. No file in the tree changed.
 - CI's checkouts no longer keep the job's GitHub token in the working
   copy's git configuration (`persist-credentials: false`), as the release
   workflow's already did; no step after them needed it.
