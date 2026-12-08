@@ -16,6 +16,12 @@ Linux, MIT-licensed, plus an optional bar panel (`Panel.qml`) for Omarchy
 desktops. One binary (`scarlett-tui`) serves the terminal UI and an
 event-driven `--daemon` JSON-lines interface.
 
+Profile: released
+
+This repository ships releases, so pull requests, every CI job,
+squash-only merges and immutable releases apply; a settings audit reads
+the line above.
+
 **What runs where.** Say which one you mean in docs, issues and pull requests.
 
 - The TUI and the JSON interface (`--json`, `--daemon`) are plain Linux: ALSA
