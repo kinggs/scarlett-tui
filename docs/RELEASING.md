@@ -564,7 +564,8 @@ are locked and its tag cannot be moved.
 ### The packaging workflow's image
 
 `.github/workflows/packaging.yml` builds in `archlinux:base-devel`, pinned
-by digest. Nothing refreshes that pin by itself: Dependabot's
+by digest, and since 30 December 2026 its `copr` job builds in `fedora:45`,
+the same digest as `release.yml`'s `packages` job: change both together. Nothing refreshes that pin by itself: Dependabot's
 `github-actions` ecosystem updates `uses:` references, GitHub's
 documentation says nothing of `container:` images in workflows, and its
 `docker` ecosystem reads Dockerfiles, Compose files and Kubernetes

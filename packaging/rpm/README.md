@@ -78,9 +78,10 @@ sudo dnf copr enable <owner>/scarlett-tui
 sudo dnf install scarlett-tui
 ```
 
-`dnf` also installs `pipewire-utils` (`pw-link`, `pw-dump`, `pw-metadata`,
-`pw-top`) and `alsa-utils` (`alsactl`) unless weak dependencies are turned
-off. `scarlett-tui` works without them.
+`pipewire-utils` (`pw-link`, `pw-dump`, `pw-metadata`, `pw-top`) and
+`alsa-utils` (`alsactl`) are only suggested, as in the release's `.rpm`:
+`dnf` does not install them by itself, and `scarlett-tui` works without
+them. On a Fedora desktop both are usually there already.
 
 ## Testing a change
 

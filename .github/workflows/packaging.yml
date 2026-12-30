@@ -221,7 +221,7 @@ jobs:
           [ "${#pkgs[@]}" -eq 1 ] && [ -f "${pkgs[0]}" ] || { echo "::error::not one package: ${pkgs[*]}"; exit 1; }
           pkg=${pkgs[0]}
           rpm -qip "$pkg"
-          rpm -qp --requires --recommends "$pkg"
+          rpm -qp --requires --suggests "$pkg"
           rpmlint "$pkg" || true
           dnf install -y "$pkg"
           files=$(rpm -ql scarlett-tui)

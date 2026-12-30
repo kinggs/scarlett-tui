@@ -32,10 +32,13 @@ BuildRequires:  alsa-lib-devel
 BuildRequires:  desktop-file-utils
 
 # The programs scarlett-tui runs when they are there; it works without them.
+# Suggested, not recommended, as in the release's .rpm (nfpm.yaml): dnf
+# installs what a package recommends, and installing a mixer must not bring
+# PipeWire to a machine that runs something else.
 # pw-link, pw-dump: the PipeWire tab. pw-metadata, pw-top: --snapshot.
-Recommends:     pipewire-utils
+Suggests:       pipewire-utils
 # alsactl: the state dump in --report.
-Recommends:     alsa-utils
+Suggests:       alsa-utils
 
 %description
 A keyboard-first terminal UI for Focusrite Scarlett, Clarett and Vocaster USB

@@ -26,8 +26,9 @@
 #     run only in containers (docs/RELEASING.md);
 #   - check-workflows reads .github/workflows/ (actionlint, zizmor); a
 #     change there is CI's, so it runs everything, this check included;
-#   - none reads the rest of packaging/ (the AUR PKGBUILDs):
-#     .github/workflows/packaging.yml builds them, in CI only;
+#   - none reads the rest of packaging/ (the AUR PKGBUILDs, the Copr spec)
+#     or .copr/ (its source RPM): .github/workflows/packaging.yml builds
+#     them, in CI only;
 #   - none reads flake.nix or flake.lock: .github/workflows/nix.yml builds the
 #     flake, in CI only. flake.nix lists the files the tests read, so a test
 #     that starts reading a new one needs it added there too.
@@ -63,7 +64,7 @@ while IFS= read -r f; do
   scripts/check-plugin.sh | scripts/reload-panel.sh | scripts/render-screenshots.sh) a="plugin" ;;
   README.md) a="release plugin" ;; # check-plugin reads its headings
   CREDITS.md | LICENSE) a="release" ;;
-  docs/* | design/* | packaging/* | flake.nix | flake.lock | preview.png | CHANGELOG.md | AGENTS.md | CONTRIBUTING.md | CLAUDE.md | \
+  docs/* | design/* | packaging/* | .copr/* | flake.nix | flake.lock | preview.png | CHANGELOG.md | AGENTS.md | CONTRIBUTING.md | CLAUDE.md | \
     CODE_OF_CONDUCT.md | SECURITY.md | deny.toml | .github/ISSUE_TEMPLATE/* | \
     .github/PULL_REQUEST_TEMPLATE.md | .github/dependabot.yml) a="" ;;
   *) a="all" ;; # the Makefile, Cargo's files, the pins, CI, these scripts, anything new
