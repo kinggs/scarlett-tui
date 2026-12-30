@@ -1,0 +1,96 @@
+# The Nix flake (flake.nix), built the way `nix run github:kinggs/scarlett-tui`
+# builds it: in Nix's sandbox, with the nixpkgs revision flake.lock names, the
+# crate's tests included. Then the built binary is started. It publishes
+# nothing and fills no binary cache.
+#
+# A workflow of its own, not a job in ci.yml: ci.yml's jobs are required
+# checks, and a required check filtered by path never reports on a pull
+# request that does not touch these paths, which would block it.
+#
+# Nix does not read rust-toolchain.toml: the compiler is nixpkgs' rustc.
+# How to refresh flake.lock: packaging/nix/README.md.
+name: Nix
+
+on:
+  pull_request:
+    paths:
+      - flake.nix
+      - flake.lock
+      - Cargo.toml
+      - Cargo.lock
+      - src/**
+      - packaging/scarlett-tui.desktop
+      - .github/workflows/nix.yml
+  push:
+    branches: [main]
+    paths:
+      - flake.nix
+      - flake.lock
+      - Cargo.toml
+      - Cargo.lock
+      - src/**
+      - packaging/scarlett-tui.desktop
+      - .github/workflows/nix.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  flake:
+    name: Flake (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: x86_64-linux
+            runner: ubuntu-latest
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The action pins the Nix version it installs. sandbox-fallback off: a
+      # build that cannot be sandboxed fails instead of running without it.
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            sandbox = true
+            sandbox-fallback = false
+
+      # --no-update-lock-file: a flake.lock that no longer fits flake.nix
+      # fails here instead of being rewritten in the checkout.
+      - name: Check the flake
+        run: nix flake check --all-systems --no-update-lock-file
+
+      - name: Build the package and run its tests
+        run: nix build --print-build-logs --no-update-lock-file
+
+      - name: Start the built binary
+        run: |
+          ver=$(awk -F'"' '/^version[[:space:]]*=/{print $2; exit}' Cargo.toml)
+          for f in bin/scarlett-tui "share/applications/Scarlett TUI.desktop" share/licenses/scarlett-tui/LICENSE; do
+            [ -f "result/$f" ] || { echo "::error::the package does not install $f"; exit 1; }
+          done
+          out=$(./result/bin/scarlett-tui --version)
+          [ "$out" = "scarlett-tui $ver" ] || { echo "::error::--version says '$out', not 'scarlett-tui $ver'"; exit 1; }
+          # No device here: --list finds none and exits 0.
+          ./result/bin/scarlett-tui --list
+          # The app `nix run` starts is the same binary.
+          [ "$(nix run . -- --version)" = "$out" ] || { echo "::error::nix run starts something else"; exit 1; }
+          echo "$out: built and started with Nix" >> "$GITHUB_STEP_SUMMARY"
