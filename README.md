@@ -10,9 +10,11 @@ hardware routing, the mix matrix and live hardware level meters, in one
 terminal window. Written in Rust with Ratatui, it talks straight to the
 mainline Linux kernel's `scarlett2` / FCP ALSA driver through `libasound`.
 
-**Install:** the checked binary from the
+**Install:** `mise use -g github:kinggs/scarlett-tui` on any distro, a
+`.deb` or `.rpm` from the
 [latest release](https://github.com/kinggs/scarlett-tui/releases/latest),
-or a checkout: every route is under [Install](#install).
+`cargo binstall`, Nix, or a checkout: every route is under
+[Install](#install).
 
 The terminal UI runs on any Linux distro, in any terminal. An optional bar
 panel is included for [Omarchy](https://omarchy.org) desktops. One compiled
@@ -115,7 +117,117 @@ here** — point your agent at `AGENTS.md` and `docs/HARDWARE-TESTING.md`.
 
 Pick one route. Each puts one `scarlett-tui` on your `PATH`, and
 `scarlett-tui --version` prints the version you have. The release builds
-are for `x86_64` and `aarch64` Linux with glibc 2.35 or newer.
+are for `x86_64` and `aarch64` Linux with glibc 2.35 or newer (Debian 12,
+Ubuntu 22.04, Fedora 36 and later). None of these routes waits for a
+distribution to accept a package.
+
+| Route | Where | Root | What you get |
+|---|---|---|---|
+| [`mise`](#mise-any-distro-no-root) | Any distro | No | The release archive, in mise's own folder |
+| [`.deb`](#debian-and-ubuntu-the-deb) | Debian 12+, Ubuntu 22.04+ and their relatives | Yes | A system package, from 0.1.2 |
+| [`.rpm`](#fedora-the-rpm) | Fedora and its relatives | Yes | A system package, from 0.1.2 |
+| [`cargo binstall`, `cargo install`](#cargo) | Any distro with Rust's `cargo` | No | The release archive, or a build, from 0.1.2 |
+| [Nix](#nix) | NixOS, or Nix on any distro | No | A build from source |
+| [Arch `PKGBUILD`](#arch-the-pkgbuild) | Arch and its relatives | Yes | A pacman package you build |
+| [The release archive, by hand](#the-release-archive-by-hand) | Any distro | No | The binary in `~/.local/bin` |
+| [From source](#from-source) | Any distro | No | A build from a checkout |
+
+Every file of a release (the archives, the `.deb` and `.rpm`, and
+`SHA256SUMS`) has a build attestation: `gh attestation verify <file> --repo
+kinggs/scarlett-tui` passes only for a file this repository's release
+workflow built. Each package was installed, started and removed in a clean
+Debian 12, Ubuntu 24.04 and Fedora container before the release was
+published ([docs/RELEASING.md](docs/RELEASING.md)). The packages carry no
+GPG signature.
+
+#### mise (any distro, no root)
+
+```sh
+mise use -g github:kinggs/scarlett-tui
+scarlett-tui --version
+```
+
+[mise](https://mise.jdx.dev) downloads the release archive for your
+machine and puts `scarlett-tui` on your `PATH`; `mise upgrade` takes a
+newer release. Omarchy ships mise, and its shell already has mise's
+folder on `PATH`, so the bar panel finds the program too ⚠ (one machine,
+Omarchy 4.6, 30 December 2026). It needs `alsa-lib`, as every route here
+does.
+
+#### Debian and Ubuntu: the `.deb`
+
+From version 0.1.2. Download `scarlett-tui_<version>_amd64.deb` (or
+`_arm64.deb`) from the
+[latest release](https://github.com/kinggs/scarlett-tui/releases/latest),
+then, in that folder:
+
+```sh
+sudo apt install ./scarlett-tui_*.deb
+scarlett-tui --version
+```
+
+It installs `/usr/bin/scarlett-tui`, an app-launcher entry and the
+licences, and depends on `libasound2`. `pipewire-bin` and `alsa-utils`
+are only suggested: tab 5 and `--report` use them when they are there.
+`sudo apt remove scarlett-tui` removes it. A newer release is the same
+two steps again; there is no apt repository to follow.
+
+#### Fedora: the `.rpm`
+
+From version 0.1.2. Download `scarlett-tui-<version>-1.x86_64.rpm` (or
+`.aarch64.rpm`) from the
+[latest release](https://github.com/kinggs/scarlett-tui/releases/latest),
+then, in that folder:
+
+```sh
+sudo dnf install ./scarlett-tui-*.rpm
+scarlett-tui --version
+```
+
+It installs the same files and depends on `alsa-lib`; `pipewire-utils`
+and `alsa-utils` are only suggested. `sudo dnf remove scarlett-tui`
+removes it. A Copr repository, which would bring updates through `dnf`,
+is prepared but not set up
+([packaging/rpm](packaging/rpm/README.md)).
+
+#### cargo
+
+From version 0.1.2, when the crate is published on
+[crates.io](https://crates.io/crates/scarlett-tui):
+
+```sh
+cargo binstall scarlett-tui          # the release archive, nothing compiled
+cargo install scarlett-tui --locked  # or build it: needs the ALSA headers, as "From source" below
+```
+
+[`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) installs
+the same archive as the other routes into `~/.cargo/bin`.
+
+#### Nix
+
+```sh
+nix run github:kinggs/scarlett-tui
+```
+
+The flake builds from source with the Rust of the nixpkgs revision it
+pins; there is no binary cache, so the first run compiles
+([packaging/nix](packaging/nix/README.md)). `nix profile add
+github:kinggs/scarlett-tui` keeps it. Not in nixpkgs.
+
+#### Arch: the `PKGBUILD`
+
+Two tested recipes are in [packaging/aur](packaging/aur/README.md):
+`scarlett-tui-bin` installs the release archive, `scarlett-tui` builds
+from the release's source. Neither is on the AUR. In a checkout:
+
+```sh
+cd packaging/aur/scarlett-tui-bin
+makepkg -si
+```
+
+On Omarchy the `mise` route above is one line and needs no root.
+
+#### The release archive, by hand
 
 - **The release archive, with its origin checked.** In a new, empty
   folder, with the GitHub CLI (`gh`), logged in (`gh auth login`):
@@ -155,6 +267,8 @@ are for `x86_64` and `aarch64` Linux with glibc 2.35 or newer.
   `SHA256SUMS` comes from the same release page as the archive. The check
   of origin is `gh attestation verify` (the route above), or building from
   source (below).
+#### From source
+
 - **From source**, the route that runs only code you can read: a checkout,
   built with the pinned Rust. It needs Rust 1.88 or
   newer (the minimum, `rust-version` in `Cargo.toml`, tested in CI;
@@ -174,9 +288,11 @@ are for `x86_64` and `aarch64` Linux with glibc 2.35 or newer.
   `Terminal=true` entry, or Omarchy's floating terminal window where
   `omarchy-launch-or-focus` exists. `PREFIX=/some/dir` installs elsewhere.
 
-To update, take the same route again: a newer release, or `git pull` and
-`make install` in the same checkout. The panel updates separately
-([Update the panel](#update-the-panel)).
+To update, take the same route again: `mise upgrade`, a newer package or
+archive, or `git pull` and `make install` in the same checkout. Use one
+route at a time: a copy in `~/.local/bin` comes before a package's
+`/usr/bin/scarlett-tui` where `~/.local/bin` is first on `PATH`. The panel
+updates separately ([Update the panel](#update-the-panel)).
 
 ### Run the TUI (any Linux distro)
 
@@ -501,14 +617,19 @@ Review the file before you post it.
 
 ## What this touches
 
-No root and no system files: nothing runs `sudo` or `pkexec`, installs a
-system package, or writes under `/etc` or `~/.config/pipewire`. This is
-every file `scarlett-tui` and its panel write:
+No root and no system files: `scarlett-tui` and its panel run nothing as
+root (no `sudo`, no `pkexec`), install no system package, and write
+nothing under `/etc` or `~/.config/pipewire`. A `.deb`, `.rpm` or pacman
+package is the one route that writes outside your home folder, and your
+package manager does that, when you ask it to. This is every file
+`scarlett-tui`, its panel and its packages write:
 
 | Path | Written by | What |
 |---|---|---|
 | `~/.local/bin/scarlett-tui` | `make install`, or you, from a release archive (the panel writes no binary) | The binary |
 | `~/.local/share/applications/Scarlett TUI.desktop` | `make install` | The launcher entry |
+| `/usr/bin/scarlett-tui`, `/usr/share/applications/Scarlett TUI.desktop`, `/usr/share/doc/scarlett-tui/`, `/usr/share/licenses/scarlett-tui/` | A `.deb`, `.rpm` or pacman package, if you install one | The binary, the launcher entry, the licences and this README; no service, no configuration file, no script run at install or removal |
+| mise's own folder (`~/.local/share/mise/`) | `mise use`, if you install that way | The release archive, unpacked |
 | `~/.local/state/scarlett-tui/` (or `$XDG_STATE_HOME/scarlett-tui/`) | The TUI and the daemon | The event log, about 256 KB with one rotated copy ([Event log](#event-log-and-bug-reports)) |
 | `~/.local/state/scarlett-tui/snapshot/` | `scarlett-tui --snapshot`, only when you run it | Three small JSON files of live readings for a coding agent, serial numbers blanked ([When the agent cannot read the interface](#when-the-agent-cannot-read-the-interface)) |
 | `~/.config/omarchy/plugins/io.github.kinggs.scarlett-tui` | `omarchy plugin add`, or `make install-plugin` | The panel: a checkout, or a link to yours |
@@ -527,6 +648,11 @@ a plugin link made by `make install-plugin`. A panel added with
 ```sh
 omarchy plugin remove io.github.kinggs.scarlett-tui
 ```
+
+A package is removed by the tool that installed it (`sudo apt remove
+scarlett-tui`, `sudo dnf remove scarlett-tui`, `sudo pacman -R
+scarlett-tui-bin`), and a mise install with `mise uninstall
+github:kinggs/scarlett-tui`. None of them touches the event log.
 
 By hand:
 

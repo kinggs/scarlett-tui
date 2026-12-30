@@ -87,8 +87,14 @@ the line above.
 | `docs/ASK-AGENT.md` | Omarchy only: the strategy behind the panel's **Ask agent** button: the philosophy (consent enforced by the agent's own permission system, not promised by a prompt), the history of the three rulings, Kenny's live tests of each started agent, the agents not started and why (from vendor documentation, ⚠ untested), how to add an agent, and the agent's own folder |
 | `docs/HARDWARE-TESTING.md` | Agent-first, read-only playbook for verifying new Scarlett / Clarett / Vocaster hardware and submitting fixture PRs |
 | `deny.toml` | `cargo deny check` (CI job `deny`): the licence allow-list for the real dependency graph, advisories, sources. A new licence fails CI until it is added here, and in `scripts/about.toml` |
-| `.github/workflows/release.yml` | The release, on a `v*` tag: refusals first, then both Linux targets built natively in an `ubuntu:22.04` container (glibc floor 2.35), archives, `SHA256SUMS`, attestations, the GitHub release created as a draft, downloaded again and compared with the files built, and only then published, and a fast-forward of `stable` for a full release. A dry run on pull requests that touch release files and on a run by hand. `docs/RELEASING.md` has the steps |
-| `scripts/release.sh` | Every decision the release workflow makes: the one version, the tag and its `CHANGELOG.md` section, the tag on `main`, `stable` fast-forward only, the glibc floor and linked libraries, the licence file (`cargo-about`), the archive, `SHA256SUMS`, and the draft's downloaded files against the ones built (`same`) |
+| `.github/workflows/release.yml` | The release, on a `v*` tag: refusals first, then both Linux targets built natively in an `ubuntu:22.04` container (glibc floor 2.35), the `.deb` and the `.rpm` of that binary (`nfpm`) and the archive, every file installed, started and removed in clean Debian, Ubuntu, Fedora and Arch containers (job `packages`, pinned by digest), `SHA256SUMS`, attestations, the GitHub release created as a draft, downloaded again and compared with the files built, and only then published, and a fast-forward of `stable` for a full release. A dry run on pull requests that touch release files and on a run by hand. `docs/RELEASING.md` has the steps |
+| `scripts/release.sh` | Every decision the release workflow makes: the one version, the tag and its `CHANGELOG.md` section, the tag on `main`, `stable` fast-forward only, the glibc floor and linked libraries, the licence file (`cargo-about`), the archive (its name held to `Cargo.toml`'s `cargo-binstall` templates), the `.deb` and the `.rpm` (`packages`: their versions and file names, one `nfpm` version in `mise.toml` and the workflow), exactly the six files and `SHA256SUMS`, and the draft's downloaded files against the ones built (`same`) |
+| `nfpm.yaml` | The `.deb` and the `.rpm` of a release, one file for both: the binary, the packaged desktop entry, the licences and the documents; `libasound2 (>= 1.0.16)` or `alsa-lib`, the glibc floor, the optional tools only suggested; no maintainer script, service or configuration file. Built only by `scripts/release.sh packages`, which sets every `${...}` in it |
+| `scripts/package-test.sh` | One file of a release (`deb`, `rpm` or `archive`), installed, started and removed as root in a throwaway container: the file list, `ldd`, `--version`, `--list`, `--json` with no card (exit 1), a PTY start and quit, removal, and the person's event log still there. Refuses to run outside a container |
+| `packaging/scarlett-tui.desktop` | The packaged app-launcher entry (plain `Terminal=true`), installed as `Scarlett TUI.desktop` by `nfpm.yaml`, the flake and the Copr spec. `make install` still writes its own per-user entry, which depends on the machine |
+| `flake.nix`, `flake.lock` | The Nix flake: `packages` and `apps` for both Linux architectures, built with nixpkgs' `rustc` (not the pin) from a source filter that lists every file the build and its tests read; a file removed from that list's paths stops the evaluation, so update it in the same pull request. `flake.lock` is made by Nix, never by hand |
+| `.github/workflows/nix.yml` | CI for the flake, on a pull request or push to `main` that touches it, `Cargo.*`, `src/` or the desktop entry, and by hand: `nix flake check`, `nix build` in the sandbox on both architectures, the built binary started. Its own file, not a required check |
+| `packaging/nix/` | How to run and build with Nix, how the maintainer refreshes `flake.lock`, and why no nixpkgs pull request is opened yet |
 | `scripts/release-test.sh` | Plants each refusal of `release.sh` in a scratch copy (and a scratch git repository) and shows it refused; `make check-release` |
 | `scripts/about.toml`, `scripts/about.hbs` | `cargo-about` configuration and template for `THIRD-PARTY-LICENSES.txt` in each release archive; `accepted` is `deny.toml`'s allow list |
 | `Makefile` | `help` (the default), `verify-and-fix`, `verify` (= `check`), `build`, `test` (`cargo-test`), `lint` (`fmt-check`, `clippy`), `fmt`, `check-toolchain`, `check-versions` (`Cargo.toml` and `manifest.json` versions match), `check-plugin`, `check-workflows` (`scripts/check-workflows.sh`), `check-release` (`scripts/release-test.sh`), `screenshots`, `install`, `install-plugin`, `reload`, `watch`, `uninstall`, `clean`. Each public target carries a `## description` that `make help` prints |
@@ -96,7 +102,7 @@ the line above.
 | `scripts/step.sh` | Times each step of both gates, keeps its output in `target/steps/`, prints the slowest-first table and the closing banner |
 | `rustfmt.toml` | `style_edition = "2024"` only, so a toolchain bump never reformats the tree |
 | `scripts/check-workflows.sh` | `make check-workflows`: `actionlint` and `zizmor` (offline) over `.github/workflows/`, at `mise.toml`'s versions; a linter not installed is skipped and said, except in CI (`CI=true`), where that fails |
-| `.github/workflows/ci.yml` | CI: `make verify` and a staged install, `cargo deny`, the MSRV build, and the refusal of a pull request into `stable`. The linters (`actionlint`, `zizmor`, ShellCheck) come from `mise.toml` through `jdx/mise-action`; Rust stays with rustup. Actions pinned by full commit SHA, the version in a comment |
+| `.github/workflows/ci.yml` | CI: `make verify` and a staged install, `cargo deny`, the MSRV build, and the refusal of a pull request into `stable`. The linters (`actionlint`, `zizmor`, ShellCheck) and `nfpm` come from `mise.toml` through `jdx/mise-action`; Rust stays with rustup. Actions pinned by full commit SHA, the version in a comment |
 
 ## Invariants — do not break these
 
@@ -279,6 +285,9 @@ the line above.
 | Release build | no | yes | yes, then a staged install |
 | `cargo deny`, the MSRV build | no | no | yes (jobs `deny`, `msrv`; need the network) |
 | The AUR packages (`makepkg`, install, start) | no | no | yes, in `packaging.yml`, when `packaging/` or that workflow changes, and by hand; not a required check |
+| The `.deb` and the `.rpm` built (`nfpm`) | no | yes, in `check-release`; placeholders, and said, when `nfpm` is not installed | yes |
+| The packages and the archive installed in distro containers (`scripts/package-test.sh`) | no | no | yes, in `release.yml`: on a tag, on a pull request that touches release files, and by hand |
+| The Nix flake (`nix build`, the tests in its sandbox) | no | no | yes, in `nix.yml`, when the flake, `Cargo.*`, `src/` or the desktop entry changes; not a required check |
 | Hardware capture, the live panel | no | no | no: on a device, by hand |
 
 - **Why two speeds.** The fast path runs in seconds, so it can run after
@@ -302,11 +311,11 @@ the line above.
 ### All commands
 
 Run from the repository root (`mise.toml` pins Rust, ShellCheck,
-`actionlint` and `zizmor` automatically inside this folder). `make help` lists every target.
+`actionlint`, `zizmor` and `nfpm` automatically inside this folder). `make help` lists every target.
 
 | Command | What it does |
 |---|---|
-| `mise install` | Install the pinned Rust toolchain, ShellCheck, `actionlint` and `zizmor` once |
+| `mise install` | Install the pinned Rust toolchain, ShellCheck, `actionlint`, `zizmor` and `nfpm` once |
 | `make verify-and-fix` | The everyday loop: pins, `cargo fmt`, then only the checks the change touches, side by side and timed (`BASE=<ref>` to compare against something other than `origin/main`) |
 | `make verify` | The full gate: pins, then `fmt-check`, Clippy, the plugin check, the workflow lint, `cargo test`, the release refusals and the release build, side by side and timed; fixes nothing |
 | `make check` | The same as `make verify` (kept for habits and documents that name it) |

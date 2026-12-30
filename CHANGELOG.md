@@ -15,6 +15,30 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `? help`. It sends the prompt to the terminal's clipboard with the OSC 52
   escape, starts nothing, and works on any terminal that honours OSC 52
   (pasted in foot; ⚠ other terminals not checked).
+- Each release carries a `.deb` and an `.rpm` for `x86_64` and `aarch64`,
+  built with `nfpm` from the same binary as the archive: the program, an
+  app-launcher entry and the licences, depending on `libasound2` or
+  `alsa-lib`; no service, no configuration file and no install script.
+  Before anything is published, every file is installed, started and
+  removed in clean Debian 12, Ubuntu 24.04, Fedora 45 and Arch containers
+  (`scripts/package-test.sh`), and a file that fails stops the release.
+  `SHA256SUMS` and the build attestations cover the packages.
+- `cargo binstall scarlett-tui` finds the release archive
+  (`[package.metadata.binstall]` in `Cargo.toml`); the release check
+  refuses an archive name that no longer matches it. It works once the
+  crate is on crates.io ⚠ (not published yet; checked with
+  `cargo binstall --manifest-path . --dry-run` against v0.1.1).
+- A Nix flake: `nix run github:kinggs/scarlett-tui` builds from source
+  against a pinned nixpkgs and runs the tests in Nix's sandbox; its own
+  workflow builds it on both architectures (`packaging/nix/README.md`).
+- A Fedora Copr build from source is prepared: an RPM spec, the
+  `.copr/Makefile` that makes the source package with the crates vendored,
+  and a CI job that builds and installs it. ⚠ No Copr project exists yet;
+  the maintainer's steps are in `packaging/rpm/README.md`.
+- The README's Install section leads with the routes that need no
+  distribution's approval: `mise use -g github:kinggs/scarlett-tui`
+  (works with v0.1.1), the `.deb`, the `.rpm`, `cargo`, and Nix. The
+  release archive, the build from source and the Arch `PKGBUILD`s stay.
 
 ### Changed
 - The PipeWire graph's "all links / Scarlett only" toggle is `f`; it was
