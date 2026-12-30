@@ -21,9 +21,20 @@
 #   release.sh licences <out>               the third-party licence file (cargo-about)
 #   release.sh archive <target> <tag> <binary> <licences> <outdir>
 #                                           scarlett-tui-<target>-<tag>.tar.gz, one
-#                                           top-level folder of the same name
-#   release.sh files <dir> <tag>            exactly the release's archives in <dir>;
-#                                           writes and checks SHA256SUMS
+#                                           top-level folder of the same name, both
+#                                           as Cargo.toml's cargo-binstall templates
+#                                           say
+#   release.sh nfpm-pin                     mise.toml and the release workflow name
+#                                           the same nfpm; prints its version
+#   release.sh packages <target> <tag> <binary> <licences> <floor> <outdir>
+#                                           the .deb and the .rpm of that binary
+#                                           (nfpm.yaml); <floor> is the glibc they
+#                                           depend on
+#   release.sh name <archive|deb|rpm> <target> <tag>
+#                                           the file's name in the release
+#   release.sh files <dir> <tag>            exactly the release's two archives, two
+#                                           .deb and two .rpm in <dir>; writes and
+#                                           checks SHA256SUMS over all six
 #   release.sh same <built> <downloaded>    what GitHub holds is what was built:
 #                                           the same file names, SHA256SUMS byte
 #                                           for byte, every downloaded file passes
@@ -76,6 +87,64 @@ has_section() { # <section>: a heading with at least one non-blank line under it
   # A here-string, not a pipe: grep -q exits at its first match, and under
   # pipefail a writer that had not finished then fails with "Broken pipe".
   grep -q '[^[:space:]]' <<<"$body"
+}
+
+# What a target is called by nfpm (Go's name, and Debian's) and by RPM.
+goarch() {
+  case $1 in
+  x86_64-unknown-linux-gnu) echo amd64 ;;
+  aarch64-unknown-linux-gnu) echo arm64 ;;
+  *) refuse "unknown target $1 (expected one of: $TARGETS)" ;;
+  esac
+}
+# A file's name in the release. The packages carry the tag's own spelling
+# (0.1.2-rc.1), not the package version's ~: GitHub renames an asset whose
+# name has a ~, and the draft check would then miss it (docs/RELEASING.md).
+file_name() { # <archive|deb|rpm> <target> <tag>
+  local arch
+  arch=$(goarch "$2")
+  case $3 in v[0-9]*) ;; *) refuse "the tag $3 does not start with v and a version" ;; esac
+  case $1 in
+  archive) echo "scarlett-tui-$2-$3.tar.gz" ;;
+  deb) echo "scarlett-tui_${3#v}_$arch.deb" ;;
+  rpm) echo "scarlett-tui-${3#v}-1.${2%%-*}.rpm" ;;
+  *) usage ;;
+  esac
+}
+# The packages' own version: 0.1.2 for v0.1.2, 0.1.2~rc.1 for v0.1.2-rc.1.
+# dpkg and rpm sort ~ before the end of the string, so a candidate is older
+# than its release. A hyphen inside the suffix becomes a dot (dry-run,
+# dry.run): in both formats a hyphen starts the package's revision.
+package_version() { # <tag>
+  local v=${1#v} pre
+  case $v in
+  *-*)
+    pre=${v#*-}
+    echo "${v%%-*}~${pre//-/.}"
+    ;;
+  *) echo "$v" ;;
+  esac
+}
+nfpm_pin() {
+  local mise flow
+  mise=$(awk -F'"' '/^nfpm[[:space:]]*=/{print $2; exit}' "$root/mise.toml")
+  flow=$(awk '$1 == "NFPM_VERSION:"{print $2; exit}' "$root/.github/workflows/release.yml")
+  [ -n "$mise" ] || refuse "no nfpm in mise.toml"
+  [ "$mise" = "$flow" ] ||
+    refuse "the release workflow's NFPM_VERSION is ${flow:-missing}, mise.toml's nfpm $mise: one version for both, and the workflow's two hashes with it"
+  echo "$mise"
+}
+# A value of Cargo.toml's [package.metadata.binstall], its templates filled
+# in as cargo-binstall does for the release v<version>.
+binstall() { # <key> <target> <version>
+  local t
+  t=$(awk -v key="$1" '
+    /^\[/ { on = ($0 == "[package.metadata.binstall]") }
+    on && index($0, key " = \"") == 1 { sub(/^[^"]*"/, ""); sub(/"[^"]*$/, ""); print; exit }' "$root/Cargo.toml")
+  [ -n "$t" ] || refuse "Cargo.toml's [package.metadata.binstall] has no $1"
+  printf '%s\n' "$t" | sed -e 's/{ *repo *}/REPO/g' -e 's/{ *name *}/scarlett-tui/g' \
+    -e 's/{ *bin *}/scarlett-tui/g' -e "s/{ *target *}/$2/g" -e "s/{ *version *}/$3/g" \
+    -e 's/{ *archive-suffix *}/.tar.gz/g' -e 's/{ *binary-ext *}//g'
 }
 
 cmd=${1:-}
@@ -192,7 +261,8 @@ archive)
   case $tag in v*) ;; *) refuse "the tag $tag does not start with v" ;; esac
   [ -x "$bin" ] || refuse "no executable $bin"
   [ -s "$lic" ] || refuse "no licence file $lic"
-  name="scarlett-tui-$target-$tag"
+  file=$(file_name archive "$target" "$tag")
+  name=${file%.tar.gz}
   stage=$(mktemp -d)
   trap 'rm -rf -- "$stage"' EXIT
   mkdir -p "$stage/$name" "$out"
@@ -203,19 +273,59 @@ archive)
   epoch=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct 2>/dev/null || echo 0)}
   tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" \
     -C "$stage" -cf - "$name" | gzip -n >"$out/$name.tar.gz"
-  # One top-level folder, holding the binary where cargo binstall looks:
-  # {name}-{target}-v{version}/{bin}.
+  # One top-level folder of the archive's name, holding the binary.
   tops=$(tar -tzf "$out/$name.tar.gz" | cut -d/ -f1 | sort -u)
   [ "$tops" = "$name" ] || refuse "$name.tar.gz does not hold exactly one top-level folder $name"
   listing=$(tar -tzf "$out/$name.tar.gz")
   grep -qx "$name/scarlett-tui" <<<"$listing" || refuse "$name.tar.gz has no $name/scarlett-tui"
+  # Where cargo-binstall looks, from Cargo.toml's templates: the download's
+  # address, and the binary's path inside the archive. tgz covers .tar.gz.
+  fmt=$(binstall pkg-fmt "$target" "${tag#v}")
+  [ "$fmt" = tgz ] || refuse "Cargo.toml's binstall pkg-fmt is $fmt, and the archive is a tgz"
+  url=$(binstall pkg-url "$target" "${tag#v}")
+  [ "$url" = "REPO/releases/download/$tag/$name.tar.gz" ] ||
+    refuse "cargo-binstall would download $url, and the archive is REPO/releases/download/$tag/$name.tar.gz: Cargo.toml's binstall pkg-url and the archive's name must agree"
+  path=$(binstall bin-dir "$target" "${tag#v}")
+  grep -qxF -- "$path" <<<"$listing" ||
+    refuse "cargo-binstall would look for $path, which $name.tar.gz does not hold: Cargo.toml's binstall bin-dir and the archive's folder must agree"
   echo "archive ok: $out/$name.tar.gz"
   tar -tvzf "$out/$name.tar.gz"
+  ;;
+nfpm-pin)
+  [ $# -eq 0 ] || usage
+  nfpm_pin
+  ;;
+name)
+  [ $# -eq 3 ] || usage
+  file_name "$@"
+  ;;
+packages)
+  [ $# -eq 6 ] || usage
+  target=$1 tag=$2 bin=$3 lic=$4 floor=$5 out=$6
+  deb=$(file_name deb "$target" "$tag")
+  rpm=$(file_name rpm "$target" "$tag")
+  arch=$(goarch "$target")
+  [ -x "$bin" ] || refuse "no executable $bin"
+  [ -s "$lic" ] || refuse "no licence file $lic"
+  printf '%s' "$floor" | grep -Eqx '[0-9]+\.[0-9]+' || usage
+  pin=$(nfpm_pin)
+  command -v nfpm >/dev/null || refuse "nfpm is not installed (mise install, in this folder)"
+  have=$(nfpm --version | awk '$1 == "GitVersion:"{print $2}')
+  [ "$have" = "$pin" ] || refuse "nfpm is ${have:-of no known version}, and the pin is $pin"
+  mkdir -p "$out"
+  # nfpm reads SOURCE_DATE_EPOCH for every time in the package.
+  SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct 2>/dev/null || echo 0)}
+  PKG_ARCH=$arch PKG_VERSION=$(package_version "$tag") PKG_GLIBC=$floor
+  PKG_BIN=$(realpath "$bin") PKG_LICENCES=$(realpath "$lic") PKG_ROOT=$(realpath "$root")
+  export SOURCE_DATE_EPOCH PKG_ARCH PKG_VERSION PKG_GLIBC PKG_BIN PKG_LICENCES PKG_ROOT
+  nfpm package --config "$root/nfpm.yaml" --packager deb --target "$out/$deb"
+  nfpm package --config "$root/nfpm.yaml" --packager rpm --target "$out/$rpm"
+  echo "packages ok: $out/$deb and $out/$rpm, version $PKG_VERSION"
   ;;
 files)
   [ $# -eq 2 ] || usage
   dir=$1 tag=$2
-  want=$(for t in $TARGETS; do echo "scarlett-tui-$t-$tag.tar.gz"; done | sort | xargs)
+  want=$(for t in $TARGETS; do for k in archive deb rpm; do file_name "$k" "$t" "$tag"; done; done | sort | xargs)
   have=$(cd "$dir" && for f in *; do [ -e "$f" ] && printf '%s\n' "$f"; done | grep -vx SHA256SUMS | sort | xargs || true)
   [ "$have" = "$want" ] || refuse "the files are not the release's.
   Expected: $want

@@ -52,9 +52,11 @@ plant() { # <file> <regex> <line>
 
 fresh() {
   rm -rf -- "${scratch:?}/root" "${scratch:?}/dist"
-  mkdir -p "$scratch/root/scripts" "$scratch/dist"
+  mkdir -p "$scratch/root/scripts" "$scratch/root/packaging" "$scratch/root/.github/workflows" "$scratch/dist"
   cp "$repo/Cargo.toml" "$repo/Cargo.lock" "$repo/manifest.json" \
-    "$repo/LICENSE" "$repo/README.md" "$repo/CREDITS.md" "$scratch/root/"
+    "$repo/LICENSE" "$repo/README.md" "$repo/CREDITS.md" "$repo/nfpm.yaml" "$repo/mise.toml" "$scratch/root/"
+  cp "$repo/packaging/scarlett-tui.desktop" "$scratch/root/packaging/"
+  cp "$repo/.github/workflows/release.yml" "$scratch/root/.github/workflows/"
   v=$(run version)
   # A changelog of its own, so no check here depends on what the real file
   # holds today: a line under Unreleased and a released section below it.
@@ -189,12 +191,87 @@ tar -tzf "$scratch/dist/scarlett-tui-x86_64-unknown-linux-gnu-v$v.tar.gz" |
 refused "an unknown target" "unknown target" run archive riscv64gc-unknown-linux-gnu "v$v" "$scratch/script" "$scratch/licences.txt" "$scratch/dist"
 refused "a tag without its v, for an archive" "does not start with v" run archive x86_64-unknown-linux-gnu "$v" "$scratch/script" "$scratch/licences.txt" "$scratch/dist"
 refused "an archive without its licence file" "no licence file" run archive x86_64-unknown-linux-gnu "v$v" "$scratch/script" "$scratch/none.txt" "$scratch/dist"
+fresh_dist() { cp -r "$scratch/dist" "$scratch/kept"; fresh; rm -rf -- "${scratch:?}/dist"; mv "$scratch/kept" "$scratch/dist"; }
+x64=x86_64-unknown-linux-gnu a64=aarch64-unknown-linux-gnu
+to_archive() { run archive "$x64" "v$v" "$scratch/script" "$scratch/licences.txt" "$scratch/other"; }
+plant "$scratch/root/Cargo.toml" '^pkg-url = ' 'pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-{ target }{ archive-suffix }"'
+refused "a cargo-binstall address that is not the archive's" "cargo-binstall would download REPO/releases/download/v$v/scarlett-tui-v$v-$x64.tar.gz" to_archive
+fresh_dist
+plant "$scratch/root/Cargo.toml" '^bin-dir = ' 'bin-dir = "{ bin }{ binary-ext }"'
+refused "a cargo-binstall path the archive does not hold" "cargo-binstall would look for scarlett-tui, which" to_archive
+fresh_dist
+plant "$scratch/root/Cargo.toml" '^pkg-fmt = ' 'pkg-fmt = "txz"'
+refused "a cargo-binstall format that is not the archive's" "pkg-fmt is txz" to_archive
+fresh_dist
+plant "$scratch/root/Cargo.toml" '^pkg-url = ' ''
+refused "no cargo-binstall address" "has no pkg-url" to_archive
+
+echo "release-test: the .deb and the .rpm"
+fresh_dist
+pass "one nfpm version" run nfpm-pin
+plant "$scratch/root/mise.toml" '^nfpm = ' 'nfpm = "9.9.9"'
+refused "another nfpm in mise.toml" "mise.toml's nfpm 9.9.9" run nfpm-pin
+fresh_dist
+name_is() { # <words...> <expected>
+  local want=${*: -1} got
+  got=$(run name "${@:1:$#-1}")
+  [ "$got" = "$want" ] || { echo "release-test: release.sh name says $got, not $want"; exit 1; }
+  n=$((n + 1))
+}
+name_is deb "$x64" v0.1.2 scarlett-tui_0.1.2_amd64.deb
+name_is deb "$a64" v0.1.2 scarlett-tui_0.1.2_arm64.deb
+name_is rpm "$x64" v0.1.2 scarlett-tui-0.1.2-1.x86_64.rpm
+name_is rpm "$a64" v0.1.2 scarlett-tui-0.1.2-1.aarch64.rpm
+name_is deb "$x64" v0.1.2-rc.1 scarlett-tui_0.1.2-rc.1_amd64.deb
+to_packages() { # <target> [<tag> [<licences>]]
+  run packages "$1" "${2:-v$v}" "$scratch/script" "${3:-$scratch/licences.txt}" 2.35 "$scratch/dist"
+}
+refused "a package for an unknown target" "unknown target" to_packages riscv64gc-unknown-linux-gnu
+refused "a package for a tag without its v" "does not start with v" to_packages "$x64" "$v"
+refused "a package without its licence file" "no licence file" to_packages "$x64" "v$v" "$scratch/none.txt"
+mkdir "$scratch/bin"
+printf '#!/bin/sh\necho "GitVersion:    9.9.9"\n' >"$scratch/bin/nfpm"
+chmod +x "$scratch/bin/nfpm"
+other_nfpm() { (PATH="$scratch/bin:$PATH" && to_packages "$x64"); }
+refused "packages by another nfpm" "nfpm is 9.9.9, and the pin is" other_nfpm
+# nfpm itself, when it is installed (mise install). Without it the files
+# below are placeholders under the real names, and that is said; the release
+# workflow's build job always builds the real ones.
+if command -v nfpm >/dev/null 2>&1 && nfpm --version >/dev/null 2>&1; then
+  for t in "$x64" "$a64"; do
+    pass "the $t packages" env SOURCE_DATE_EPOCH=1700000000 RELEASE_ROOT="$scratch/root" bash "$here/release.sh" packages \
+      "$t" "v$v" "$scratch/script" "$scratch/licences.txt" 2.35 "$scratch/dist"
+  done
+  pass "the same packages again" env SOURCE_DATE_EPOCH=1700000000 RELEASE_ROOT="$scratch/root" bash "$here/release.sh" packages \
+    "$x64" "v$v" "$scratch/script" "$scratch/licences.txt" 2.35 "$scratch/again"
+  for k in deb rpm; do
+    f=$(run name "$k" "$x64" "v$v")
+    cmp -s "$scratch/dist/$f" "$scratch/again/$f" || { echo "release-test: two builds of $f differ"; exit 1; }
+  done
+else
+  echo "  skipped, building the packages: nfpm is not installed (mise install); placeholders stand in for them"
+  for t in "$x64" "$a64"; do for k in deb rpm; do
+    f=$(run name "$k" "$t" "v$v")
+    echo "placeholder $t $k" >"$scratch/dist/$f"
+  done; done
+fi
+
+echo "release-test: exactly the release's files"
 pass "the release's files" run files "$scratch/dist" "v$v"
 (cd "$scratch/dist" && sha256sum -c --quiet SHA256SUMS) || { echo "release-test: SHA256SUMS does not check"; exit 1; }
 refused "the files under another tag" "are not the release's" run files "$scratch/dist" "v$v-rc.1"
 cp -r "$scratch/dist" "$scratch/missing"
 rm "$scratch/missing/scarlett-tui-aarch64-unknown-linux-gnu-v$v.tar.gz"
 refused "a missing archive" "are not the release's" run files "$scratch/missing" "v$v"
+for k in deb rpm; do
+  cp "$scratch/dist/$(run name "$k" "$a64" "v$v")" "$scratch/kept"
+  rm "$scratch/dist/$(run name "$k" "$a64" "v$v")"
+  refused "a missing .$k" "are not the release's" run files "$scratch/dist" "v$v"
+  mv "$scratch/kept" "$scratch/dist/$(run name "$k" "$a64" "v$v")"
+done
+echo extra >"$scratch/dist/scarlett-tui_${v}_riscv64.deb"
+refused "an extra .deb" "are not the release's" run files "$scratch/dist" "v$v"
+rm "$scratch/dist/scarlett-tui_${v}_riscv64.deb"
 echo extra >"$scratch/dist/extra.txt"
 refused "an extra file" "are not the release's" run files "$scratch/dist" "v$v"
 rm "$scratch/dist/extra.txt"
@@ -207,6 +284,7 @@ got() {
   cp -r "$scratch/dist" "$scratch/got"
 }
 a64="scarlett-tui-aarch64-unknown-linux-gnu-v$v.tar.gz"
+deb="scarlett-tui_${v}_amd64.deb"
 got
 pass "the draft holds what was built" run same "$scratch/dist" "$scratch/got"
 got
@@ -222,10 +300,20 @@ got
 printf 'x' >>"$scratch/got/$a64"
 refused "a changed byte in an archive" "does not match SHA256SUMS" run same "$scratch/dist" "$scratch/got"
 got
+rm "$scratch/got/$deb"
+refused "a .deb missing from the draft" "missing a file that was built: $deb" run same "$scratch/dist" "$scratch/got"
+got
+printf 'x' >>"$scratch/got/$deb"
+refused "a changed byte in a .deb" "does not match SHA256SUMS" run same "$scratch/dist" "$scratch/got"
+got
+# As GitHub stores a name with a ~ in it.
+mv "$scratch/got/$deb" "$scratch/got/renamed.deb"
+refused "a renamed .deb in the draft" "missing a file that was built: $deb" run same "$scratch/dist" "$scratch/got"
+got
 # The archive and its line changed together: SHA256SUMS still checks, but it
 # is not the one built.
 printf 'x' >>"$scratch/got/$a64"
-(cd "$scratch/got" && sha256sum -- scarlett-tui-*.tar.gz >SHA256SUMS)
+(cd "$scratch/got" && rm SHA256SUMS && sha256sum -- * >../sums && mv ../sums SHA256SUMS)
 refused "a differing SHA256SUMS" "SHA256SUMS differs from the one built" run same "$scratch/dist" "$scratch/got"
 got
 printf '\n' >>"$scratch/got/SHA256SUMS"
