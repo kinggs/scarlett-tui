@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Name=Scarlett TUI
+Comment=Focusrite Scarlett mixer, routing matrix, live meters, and PipeWire links
+Exec=scarlett-tui
+Terminal=true
+Type=Application
+Icon=audio-card
+Categories=AudioVideo;Audio;Mixer;

@@ -24,6 +24,16 @@ include = [
     "/CHANGELOG.md",
 ]
 
+# `cargo binstall scarlett-tui` installs the release archive instead of
+# building: scarlett-tui-<target>-v<version>.tar.gz on the GitHub release,
+# the binary in a folder of the same name (scripts/release.sh "archive").
+# cargo-binstall's defaults find both; they are written out so a change to
+# the archive's name shows here, and scripts/release-test.sh holds them to it.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }-v{ version }{ archive-suffix }"
+bin-dir = "{ name }-{ target }-v{ version }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
 [dependencies]
 crossterm = "0.29"
 libc = "0.2"
