@@ -1,6 +1,10 @@
-# The AUR packages (packaging/aur/), built in a clean Arch container the way
-# an AUR user builds them: makepkg as an unprivileged user, the package
-# installed with pacman, the installed binary started. It publishes nothing.
+# The packages users build from source or through a build service, each built
+# in a clean container of its distribution, installed with its package
+# manager, and the installed binary started. It publishes nothing. The .deb
+# and .rpm on the release page are release.yml's, not this workflow's.
+#
+# Job makepkg: the AUR packages (packaging/aur/), the way an AUR user builds
+# them, makepkg as an unprivileged user.
 #
 #   scarlett-tui       from the tag's source tarball: cargo build and the
 #                      tests in check()
@@ -10,27 +14,34 @@
 #                      archive downloaded and verified (makepkg cannot build
 #                      it on an x86_64 runner)
 #
+# Job copr: the Fedora package (packaging/rpm/), the way Copr builds it: the
+# source RPM from .copr/Makefile as root, then rebuilt as an unprivileged
+# user. On x86_64 and aarch64, each on a runner of its own kind.
+#
 # A workflow of its own, not a job in ci.yml: ci.yml's jobs are required
 # checks, and a required check filtered by path never reports on a pull
 # request that does not touch packaging/, which would block it.
 #
-# The image is pinned by digest. Nothing updates that pin by itself
+# Both images are pinned by digest. Nothing updates those pins by itself
 # (Dependabot's github-actions ecosystem updates `uses:`, and GitHub's
 # documentation names no ecosystem that reads a workflow's `container:`):
-# it is refreshed by hand at each release and whenever the job's
+# they are refreshed by hand at each release and whenever the makepkg job's
 # `pacman -Syu` fails on an old image (docs/RELEASING.md, "The packaging
-# workflow's image").
+# workflow's image"). The Fedora image also changes when a new Fedora
+# replaces the release its tag names.
 name: Packaging
 
 on:
   pull_request:
     paths:
       - packaging/**
+      - .copr/**
       - .github/workflows/packaging.yml
   push:
     branches: [main]
     paths:
       - packaging/**
+      - .copr/**
       - .github/workflows/packaging.yml
   workflow_dispatch:
 
@@ -148,3 +159,81 @@ jobs:
             pacman -R --noconfirm "$name"
             echo "$name $ver: built, installed, '$out'" >> "$GITHUB_STEP_SUMMARY"
           done
+
+  copr:
+    name: Fedora package, as Copr builds it (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # fedora:45, the current stable release, read from Docker Hub on
+    # 30 December 2026 (the index, which holds amd64 and arm64).
+    container: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      # git first, so checkout clones instead of downloading a tarball: the
+      # source RPM is made from the commit. What else that step needs,
+      # .copr/Makefile installs itself, as it does on Copr.
+      - name: Install git, make and the RPM tools
+        run: |
+          dnf install -y git make rpmlint 'dnf-command(builddep)'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Copr's own command, as root and with the network, as there.
+      - name: The source RPM
+        run: |
+          make -f .copr/Makefile srpm outdir=/tmp/srpm spec=packaging/rpm/scarlett-tui.spec
+          ls -l /tmp/srpm
+
+      # From the spec's BuildRequires. The source RPM step has installed
+      # cargo already, so a spec that forgot cargo would still pass here.
+      - name: Install the build dependencies
+        run: |
+          dnf builddep -y /tmp/srpm/scarlett-tui-*.src.rpm
+          rpm -q rust cargo gcc alsa-lib-devel
+
+      # Cargo is told twice to stay offline (CARGO_NET_OFFLINE, and --frozen
+      # in the spec), so a crate missing from the vendored tarball fails
+      # here. This does not cut the network itself, which mock does on Copr:
+      # a build step reaching it by another program than Cargo would pass
+      # here and fail there.
+      - name: Rebuild it, with its tests
+        run: |
+          useradd --create-home builder
+          install -d -o builder /tmp/rebuild
+          runuser -u builder -- env HOME=/home/builder CARGO_NET_OFFLINE=true \
+            rpmbuild --rebuild --define '_topdir /tmp/rebuild' /tmp/srpm/scarlett-tui-*.src.rpm
+
+      # rpmlint's notes are shown, not failed on: they are advice.
+      - name: Check, install and start it, then remove it
+        run: |
+          pkgs=(/tmp/rebuild/RPMS/*/scarlett-tui-[0-9]*.rpm)
+          [ "${#pkgs[@]}" -eq 1 ] && [ -f "${pkgs[0]}" ] || { echo "::error::not one package: ${pkgs[*]}"; exit 1; }
+          pkg=${pkgs[0]}
+          rpm -qip "$pkg"
+          rpm -qp --requires --recommends "$pkg"
+          rpmlint "$pkg" || true
+          dnf install -y "$pkg"
+          files=$(rpm -ql scarlett-tui)
+          echo "$files"
+          for f in /usr/bin/scarlett-tui "/usr/share/applications/Scarlett TUI.desktop" /usr/share/licenses/scarlett-tui/LICENSE; do
+            grep -qxF "$f" <<<"$files" || { echo "::error::the package does not install $f"; exit 1; }
+          done
+          ver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          out=$(scarlett-tui --version)
+          [ "$out" = "scarlett-tui $ver" ] || { echo "::error::--version says '$out', not 'scarlett-tui $ver'"; exit 1; }
+          # No device here: --list finds none and exits 0.
+          scarlett-tui --list
+          dnf remove -y scarlett-tui
+          [ ! -e /usr/bin/scarlett-tui ] || { echo "::error::dnf remove left the binary"; exit 1; }
+          echo "$(basename "$pkg"): built, installed, '$out'" >> "$GITHUB_STEP_SUMMARY"
