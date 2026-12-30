@@ -12,3 +12,7 @@ shellcheck = "0.11.0"
 # CI installs both from this file.
 actionlint = "1.7.12"
 zizmor = "1.33.1"
+# Builds the .deb and the .rpm (nfpm.yaml, scripts/release.sh "packages").
+# The release workflow downloads the same version, checked against a hash;
+# scripts/release.sh "nfpm-pin" refuses when the two differ.
+nfpm = "2.49.2"

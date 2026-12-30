@@ -139,7 +139,12 @@ process, not its recipes (Kenny's ruling, 1 December 2026):
 |---|---|---|
 | `scarlett-tui-x86_64-unknown-linux-gnu-<tag>.tar.gz` | the `build` job on `ubuntu-24.04`, in an `ubuntu:22.04` container pinned by digest | `cargo test --locked` in the same container; `release.sh glibc`: asks for nothing past `GLIBC_2.35`, links only glibc, `libgcc_s` and `libasound.so.2`; the binary from the archive prints `scarlett-tui <version>` and runs `--list` and `--agent-brief` with exit 0 |
 | `scarlett-tui-aarch64-unknown-linux-gnu-<tag>.tar.gz` | the same job and image on `ubuntu-24.04-arm` | the same checks, on arm64 |
-| `SHA256SUMS` | `release.sh files`, over exactly the two archives | `sha256sum -c` as written |
+| `scarlett-tui_<version>_amd64.deb`, `scarlett-tui-<version>-1.x86_64.rpm` | the same `build` job, by `release.sh packages` (nfpm 2.49.2, `nfpm.yaml`), from the very binary the archive holds | installed, run and removed in clean containers ([The install tests](#the-install-tests)) |
+| `scarlett-tui_<version>_arm64.deb`, `scarlett-tui-<version>-1.aarch64.rpm` | the same, on `ubuntu-24.04-arm` | the same checks, on arm64 |
+| `SHA256SUMS` | `release.sh files`, over exactly the two archives, two `.deb` and two `.rpm` | `sha256sum -c` as written |
+
+Changed 30 December 2026: until then a release held exactly the two archives
+and `SHA256SUMS`; `v0.1.1` and older have no packages.
 
 Each archive holds one folder of its own name, with `scarlett-tui`,
 `LICENSE`, `README.md`, `CREDITS.md`, `CHANGELOG.md` and
@@ -148,13 +153,115 @@ the binary, written by `cargo-about` 0.9.3 from `Cargo.lock`;
 `scripts/about.toml` and `scripts/about.hbs`). For a release, `<tag>` is
 `v<version>`, which is `cargo binstall`'s default
 (`{ name }-{ target }-v{ version }{ archive-suffix }`, binary at
-`{ name }-{ target }-v{ version }/{ bin }`), so `Cargo.toml` needs no
-`[package.metadata.binstall]`. ⚠ Not tried with `cargo binstall` until the
+`{ name }-{ target }-v{ version }/{ bin }`). `Cargo.toml` states the same
+templates in `[package.metadata.binstall]`, and `release.sh archive` refuses
+when the archive's name or its folder no longer matches them. (Until
+30 December 2026 this said `Cargo.toml` needs no such section, because the
+default matches.) ⚠ Not tried with `cargo binstall` until the
 crate is on crates.io. The archives are byte-for-byte reproducible from the
 same commit and binary (fixed order, owner, times and gzip header).
 
 Every file, `SHA256SUMS` included, has a build attestation
 (`actions/attest`, which `actions/attest-build-provenance` v4 now wraps).
+
+### The `.deb` and the `.rpm`
+
+One file, [`nfpm.yaml`](../nfpm.yaml), describes both, and
+`release.sh packages` builds them with nfpm in the `build` job, right after
+the glibc check.
+
+- **Contents.** `/usr/bin/scarlett-tui`,
+  `/usr/share/applications/Scarlett TUI.desktop`, the licences
+  (`/usr/share/doc/scarlett-tui/` in the `.deb`, with `LICENSE` as
+  `copyright`; `/usr/share/licenses/scarlett-tui/` in the `.rpm`) and
+  `README.md`, `CHANGELOG.md` and `CREDITS.md` in
+  `/usr/share/doc/scarlett-tui/`. No maintainer scripts, no services, no
+  configuration files.
+- **What they depend on.** `.deb`: `libasound2 (>= 1.0.16)`,
+  `libc6 (>= 2.35)`, `libgcc-s1`. `.rpm`: `alsa-lib`, `glibc >= 2.35`,
+  `libgcc`. The glibc version is the workflow's `GLIBC_FLOOR`, so it cannot
+  differ from the one the binary was checked against.
+- **The version on `libasound2` matters; never drop it.** Ubuntu 24.04 has
+  no package of that name: `libasound2t64` provides it with a version, and
+  `liboss4-salsa-asound2` provides it without one. With a plain
+  `libasound2`, `apt-get install` on `ubuntu:24.04` chose the second, `ldd`
+  found every library, and the program stopped with
+  `undefined symbol: snd_ctl_event_free` (seen 30 December 2026). 1.0.16 is
+  the version Debian's symbols file gives for the functions the program
+  calls.
+- **What they only suggest.** The programs `scarlett-tui` runs when they are
+  there: `pipewire-bin` and `alsa-utils` (`.deb`), `pipewire-utils` and
+  `alsa-utils` (`.rpm`). Suggested, not recommended, because apt and dnf
+  install what is recommended, and installing a mixer must not bring
+  PipeWire to a machine that runs something else.
+- **A candidate's version** is `0.1.2~rc.1` inside the package: `~` sorts
+  before the release in both formats, so the release upgrades it. A hyphen
+  in the suffix becomes a dot (the dry run is `0.1.2~dry.run`), because a
+  hyphen starts the package's revision.
+- **A candidate's file name** keeps the tag's spelling
+  (`scarlett-tui_0.1.2-rc.1_amd64.deb`), never a `~`. GitHub's REST
+  documentation says it renames an asset whose name has special characters,
+  and other projects report `~` stored as `.`; the draft check would then
+  find a file missing. ⚠ Not tried on this repository.
+- **Reproducible from the same binary.** nfpm takes every time from
+  `SOURCE_DATE_EPOCH`, and `nfpm.yaml` fixes the `.rpm`'s build host, which
+  is otherwise the machine's name. Two builds from one binary gave
+  identical `.deb` and `.rpm` files, and `make check-release` compares them
+  when nfpm is installed. Two x86_64 builds of
+  one commit, in two fresh containers of the build image, also gave the same
+  binary. ⚠ Not checked for aarch64, or between two runs on GitHub.
+- **The packages are not signed** with a GPG key. The build attestation and
+  `SHA256SUMS` say where a file came from. They reach no apt or dnf
+  repository, so a new version is a new download.
+- **nfpm's version** is in `mise.toml` and, with a SHA-256 for each
+  architecture, in `release.yml`. `release.sh nfpm-pin` refuses when the two
+  versions differ. To move it, change both, and take the two hashes from the
+  new release's `checksums.txt`.
+
+### The install tests
+
+The `packages` job runs
+[`scripts/package-test.sh`](../scripts/package-test.sh) on every file, in a
+clean container, on every run, and `publish` needs it: a published release
+is final, so a package that does not install must stop the run first.
+
+| Image | File | x86_64 | aarch64 |
+|---|---|---|---|
+| `debian:bookworm-slim` (Debian 12, glibc 2.36) | `.deb` | yes | yes |
+| `ubuntu:24.04` | `.deb` | yes | yes |
+| `fedora:45` | `.rpm` | yes | yes |
+| `archlinux:base` | the archive's binary, no package | yes | no: the image is amd64 only |
+
+In each: the distribution's own tool installs the file; the expected files
+are in the package's list; `ldd` misses nothing; `--version` prints the
+release's version; `--list` and `--list --json` exit 0; `--json` exits 1
+with a disconnected `state`, which is what [JSON.md](JSON.md) gives for no
+card; the TUI starts in a pseudo-terminal, ends with exit 0 on `q` and
+leaves the terminal as it was; the package is removed, its files are gone,
+and an event log that was in the home folder is still there.
+
+The package is installed before the tools the checks need (`jq`, `script`),
+so nothing they bring can hide a dependency the package forgot.
+
+By hand, from the repository, with files in `dist/`:
+
+```sh
+podman run --rm -v "$PWD:/repo:ro" -v "$PWD/dist:/dist:ro" docker.io/library/ubuntu:24.04 \
+  bash /repo/scripts/package-test.sh deb /dist/scarlett-tui_0.1.2_amd64.deb 0.1.2
+```
+
+With a Focusrite interface attached to that machine the container still sees
+it in `/proc/asound`, and the script expects exit 3 (`device_missing`) from
+`--json` instead. A binary built outside the old-glibc image asks for a
+newer glibc, and apt or dnf installs it but it does not start.
+
+What was run on 30 December 2026, with rootless podman and a binary built in
+the `ubuntu:22.04` image: all four images on x86_64, and Debian 13 and
+Ubuntu 22.04 once.
+The three aarch64 rows ran too, with a binary built in the same image, but
+under qemu emulation on an x86_64 machine. ⚠ The `packages` job itself, and
+arm64 hardware, are proven only by the first dry run on GitHub. ⚠ No package
+was tried with an interface attached.
 
 ### What the workflow refuses
 
@@ -181,7 +288,14 @@ After the build:
 - a binary that asks glibc for a version newer than the floor, links
   `libasound` other than dynamically, or links anything beyond glibc,
   `libgcc_s` and `libasound`;
-- any set of files but the two archives;
+- an archive whose name or folder is not the one `Cargo.toml`'s
+  `[package.metadata.binstall]` templates give;
+- packages built by an nfpm other than the pinned one, or a workflow and
+  `mise.toml` that name different ones;
+- a `.deb`, an `.rpm` or an archive that fails its install test
+  (`scripts/package-test.sh`, a job of its own);
+- any set of files but the two archives, the two `.deb` and the two `.rpm`
+  (until 30 December 2026: but the two archives);
 - a draft release whose files, downloaded again from GitHub into an empty
   folder, are not exactly the ones built: a file missing or added, a
   `SHA256SUMS` that differs by a byte, or a file that fails
@@ -197,11 +311,12 @@ below.
 ### Dry runs
 
 A pull request that touches `release.yml`, `scripts/release*.sh`,
+`scripts/package-test.sh`, `nfpm.yaml`, `packaging/scarlett-tui.desktop`,
 `scripts/about.*`, `Cargo.toml`, `Cargo.lock` or `rust-toolchain.toml`,
 or a run by hand (Actions, Release, "Run workflow"), is a dry run. It uses
 the tag `v<version>-dry-run`, takes its notes from Unreleased if it has a
 line and otherwise from the newest released section, builds and checks
-both archives, writes `SHA256SUMS` and the notes, runs every refusal, and
+both archives and all four packages, installs each in its containers, writes `SHA256SUMS` and the notes, runs every refusal, and
 reports whether `stable` could fast-forward to the commit. It does not
 attest, publish, tag or move `stable`. `CHANGELOG.md` is not in the list,
 because nearly every pull request touches it; after the changelog fold,
@@ -370,7 +485,7 @@ For `v0.1.0-rc.1`. In order; each step is a command or a click.
 
 6. **Watch the run** (Actions, Release, the run named for the tag). In
    the `publish` job's summary, look for the draft check
-   (`same ok: 3 files, ...`) and then the published release's
+   (`same ok: 7 files, ...`; 3 before the packages came, 30 December 2026) and then the published release's
    `"isDraft": false`, `"isImmutable": true`: the first candidate after
    8 December 2026 is what proves the draft, download and publish path
    ([Draft, check, then publish](#draft-check-then-publish)). If the draft
@@ -439,7 +554,8 @@ are locked and its tag cannot be moved.
    SHA-256 of `https://github.com/kinggs/scarlett-tui/archive/refs/tags/vX.Y.Z.tar.gz`,
    downloaded to such a folder and hashed, never run. In the same pull
    request, refresh the container digest in
-   `.github/workflows/packaging.yml` ([below](#the-packaging-workflows-image)).
+   `.github/workflows/packaging.yml` and the four of `release.yml`'s
+   `packages` job ([below](#the-packaging-workflows-image)).
    The pull request runs the Packaging workflow; it must pass.
 8. **Run the Packaging workflow by hand on `main` after that merge**
    (maintainer: Actions, Packaging, "Run workflow"), and publish to the
@@ -448,13 +564,26 @@ are locked and its tag cannot be moved.
 ### The packaging workflow's image
 
 `.github/workflows/packaging.yml` builds in `archlinux:base-devel`, pinned
-by digest. Nothing refreshes that pin by itself: Dependabot's
+by digest, and since 30 December 2026 its `copr` job builds in `fedora:45`,
+the same digest as `release.yml`'s `packages` job: change both together. Nothing refreshes that pin by itself: Dependabot's
 `github-actions` ecosystem updates `uses:` references, GitHub's
 documentation says nothing of `container:` images in workflows, and its
 `docker` ecosystem reads Dockerfiles, Compose files and Kubernetes
 manifests, not workflow files (read 8 December 2026; ⚠ not tried on this
 repository). The same holds for the `ubuntu:22.04` digest in
-`release.yml`.
+`release.yml`, and since 30 December 2026 for the four images of its
+`packages` job (`debian:bookworm-slim`, `ubuntu:24.04`, `fedora:45`,
+`archlinux:base`).
+
+Those four are refreshed at each release too, in the same pull request
+(step 7 above), and when an install test fails on a package index too new
+for its image. Each digest is the index digest, which serves both
+architectures: the command below with the image's name and tag, the date or
+build in the line's comment. That pull request touches `release.yml`, so it
+is a dry run and tests the new images. The Fedora number moves by hand: to
+the newest stable Fedora when one comes out, in the image, in the job's
+`distro` names and in the table above. Debian moves when bookworm is no
+longer the oldest Debian supported.
 
 Arch is a rolling distribution, so the job starts with the keyring and a
 full `pacman -Syu`; the image is only where it starts. An old image keeps
@@ -494,6 +623,8 @@ gh release download v0.1.0-rc.1 -R kinggs/scarlett-tui
 sha256sum -c SHA256SUMS
 gh attestation verify scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz -R kinggs/scarlett-tui
 gh attestation verify scarlett-tui-aarch64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz -R kinggs/scarlett-tui
+gh attestation verify scarlett-tui_0.1.0-rc.1_amd64.deb -R kinggs/scarlett-tui
+gh attestation verify scarlett-tui-0.1.0-rc.1-1.x86_64.rpm -R kinggs/scarlett-tui
 gh attestation verify SHA256SUMS -R kinggs/scarlett-tui
 tar -xzf scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz
 ./scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1/scarlett-tui --version
@@ -502,7 +633,8 @@ tar -xzf scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz
 
 `--list` runs with a Scarlett attached and names it. Then a line in
 [issue #50](https://github.com/kinggs/scarlett-tui/issues/50) with the
-release's link and the model `--list` named. ⚠ The aarch64 archive is
+release's link and the model `--list` named. (Releases up to `v0.1.1` have
+no `.deb` or `.rpm`, so those two lines are for newer tags.) ⚠ The aarch64 archive is
 started only by CI until someone runs it on an arm64 machine.
 
 The channel plan (GitHub Releases, crates.io, AUR, the marketplace) is in

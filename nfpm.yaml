@@ -1,0 +1,146 @@
+# The .deb and the .rpm of a release, one file for both (docs/RELEASING.md,
+# "The .deb and the .rpm"). Built by `scripts/release.sh packages`, never by
+# hand: it sets every ${...} here, and nfpm turns an unset one into nothing.
+#
+#   PKG_ARCH        amd64 or arm64; nfpm writes x86_64 or aarch64 in the .rpm
+#   PKG_VERSION     0.1.2, or 0.1.2~rc.1 for a candidate: ~ sorts before the
+#                   release in both formats
+#   PKG_GLIBC       the glibc floor the binary was checked against
+#   PKG_BIN, PKG_LICENCES   the release binary and THIRD-PARTY-LICENSES.txt
+#   PKG_ROOT        the repository
+#   SOURCE_DATE_EPOCH       every time in the package
+#
+# No maintainer scripts, no services, no configuration files: installing
+# puts files in place and removing takes them away. The event log in the
+# person's home is theirs and stays.
+name: scarlett-tui
+arch: ${PKG_ARCH}
+platform: linux
+version: ${PKG_VERSION}
+version_schema: none
+section: sound
+priority: optional
+maintainer: Kenny Inggs <https://github.com/kinggs>
+description: |-
+  Terminal UI for Focusrite Scarlett USB audio interfaces
+  Keyboard-first mixer, routing matrix, live meters and PipeWire links for
+  Focusrite Scarlett, Clarett and Vocaster USB audio interfaces, over ALSA.
+homepage: https://github.com/kinggs/scarlett-tui
+license: MIT
+
+contents:
+  - src: ${PKG_BIN}
+    dst: /usr/bin/scarlett-tui
+    expand: true
+    file_info: { mode: 0755 }
+  # The same name `make install` and the AUR packages use, so an entry in
+  # ~/.local/share/applications takes its place for that user.
+  - src: ${PKG_ROOT}/packaging/scarlett-tui.desktop
+    dst: /usr/share/applications/Scarlett TUI.desktop
+    expand: true
+    file_info: { mode: 0644 }
+
+  # Debian keeps licences with the documentation; the project's is
+  # "copyright".
+  - src: ${PKG_ROOT}/LICENSE
+    dst: /usr/share/doc/scarlett-tui/copyright
+    expand: true
+    packager: deb
+    file_info: { mode: 0644 }
+  - src: ${PKG_LICENCES}
+    dst: /usr/share/doc/scarlett-tui/THIRD-PARTY-LICENSES.txt
+    expand: true
+    packager: deb
+    file_info: { mode: 0644 }
+
+  # Fedora has a folder for them. An .rpm owns the folders it makes, or they
+  # stay behind when it is removed; dpkg removes empty ones by itself.
+  - dst: /usr/share/licenses/scarlett-tui
+    type: dir
+    packager: rpm
+    file_info: { mode: 0755 }
+  - src: ${PKG_ROOT}/LICENSE
+    dst: /usr/share/licenses/scarlett-tui/LICENSE
+    type: license
+    expand: true
+    packager: rpm
+    file_info: { mode: 0644 }
+  - src: ${PKG_LICENCES}
+    dst: /usr/share/licenses/scarlett-tui/THIRD-PARTY-LICENSES.txt
+    type: license
+    expand: true
+    packager: rpm
+    file_info: { mode: 0644 }
+  - dst: /usr/share/doc/scarlett-tui
+    type: dir
+    packager: rpm
+    file_info: { mode: 0755 }
+
+  # The documentation, once a format: "doc" marks a file as documentation in
+  # the .rpm, and nfpm leaves a file of that type out of a .deb without a word.
+  - src: ${PKG_ROOT}/README.md
+    dst: /usr/share/doc/scarlett-tui/README.md
+    type: doc
+    expand: true
+    packager: rpm
+    file_info: { mode: 0644 }
+  - src: ${PKG_ROOT}/CHANGELOG.md
+    dst: /usr/share/doc/scarlett-tui/CHANGELOG.md
+    type: doc
+    expand: true
+    packager: rpm
+    file_info: { mode: 0644 }
+  - src: ${PKG_ROOT}/CREDITS.md
+    dst: /usr/share/doc/scarlett-tui/CREDITS.md
+    type: doc
+    expand: true
+    packager: rpm
+    file_info: { mode: 0644 }
+  - src: ${PKG_ROOT}/README.md
+    dst: /usr/share/doc/scarlett-tui/README.md
+    expand: true
+    packager: deb
+    file_info: { mode: 0644 }
+  - src: ${PKG_ROOT}/CHANGELOG.md
+    dst: /usr/share/doc/scarlett-tui/CHANGELOG.md
+    expand: true
+    packager: deb
+    file_info: { mode: 0644 }
+  - src: ${PKG_ROOT}/CREDITS.md
+    dst: /usr/share/doc/scarlett-tui/CREDITS.md
+    expand: true
+    packager: deb
+    file_info: { mode: 0644 }
+
+# nfpm would write the building machine's hostname.
+rpm:
+  buildhost: localhost
+
+# What the binary links (`scripts/release.sh glibc` checks it): glibc,
+# libgcc_s and libasound.so.2. On Ubuntu 24.04 and Debian 13 the last is
+# libasound2t64, which provides libasound2 with its version. The version
+# asked for here is what keeps it that package: Ubuntu's
+# liboss4-salsa-asound2 provides a bare libasound2, and with no version apt
+# chose it, whose library lacks functions this program calls (seen on
+# 30 December 2026 by scripts/package-test.sh).
+#
+# The programs it runs when they are there (pw-link, pw-dump, pw-metadata,
+# pw-top; alsactl) are only suggested: it works without them, and installing
+# a mixer must not bring PipeWire to a machine that runs something else.
+overrides:
+  deb:
+    depends:
+      - libasound2 (>= 1.0.16)
+      - libc6 (>= ${PKG_GLIBC})
+      - libgcc-s1
+    suggests:
+      - pipewire-bin
+      - alsa-utils
+  rpm:
+    depends:
+      - alsa-lib
+      - glibc >= ${PKG_GLIBC}
+      - libgcc
+    suggests:
+      - pipewire-utils
+      - alsa-utils

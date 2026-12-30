@@ -7,8 +7,13 @@
 #   licences  the third-party licence file, by cargo-about from Cargo.lock
 #   build     x86_64 and aarch64, each on its own architecture's runner in an
 #             Ubuntu 22.04 container (glibc 2.35), with the pinned toolchain
-#             and --locked; tests, the glibc floor, the archive, a start
-#   release   exactly the two archives and SHA256SUMS, the notes; on a dry
+#             and --locked; tests, the glibc floor, the .deb and the .rpm
+#             (nfpm) and the archive of that one binary, a start
+#   packages  every file installed, run and removed in clean Debian, Ubuntu,
+#             Fedora and Arch containers (scripts/package-test.sh); nothing
+#             is published unless all pass
+#   release   exactly the two archives, two .deb and two .rpm, and
+#             SHA256SUMS over the six; the notes; on a dry
 #             run, every refusal (scripts/release-test.sh) and whether stable
 #             could fast-forward
 #   publish   tag only: an attestation for every file; the GitHub release
@@ -34,6 +39,9 @@ on:
       - .github/workflows/release.yml
       - scripts/release.sh
       - scripts/release-test.sh
+      - scripts/package-test.sh
+      - nfpm.yaml
+      - packaging/scarlett-tui.desktop
       - scripts/about.toml
       - scripts/about.hbs
       - Cargo.toml
@@ -59,6 +67,9 @@ env:
   # image's. Debian 12 (2.36), Fedora 36 (2.35) and newer run it.
   GLIBC_FLOOR: '2.35'
   CARGO_TERM_COLOR: never
+  # mise.toml's nfpm; scripts/release.sh nfpm-pin refuses another. Its two
+  # hashes are in the build job's matrix.
+  NFPM_VERSION: 2.49.2
 
 jobs:
   check:
@@ -148,8 +159,12 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
+            nfpm: Linux_x86_64
+            nfpm_sha256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
+            nfpm: Linux_arm64
+            nfpm_sha256: c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde
     # Each architecture natively, so no cross-compiler and no foreign ALSA
     # headers: the same Ubuntu 22.04 image (glibc 2.35, its own
     # libasound2-dev) on an x86_64 and an arm64 runner. Pinned by digest.
@@ -201,6 +216,21 @@ jobs:
         with:
           name: licences
 
+      # The release binary, checked against the matrix's hash before it runs.
+      - name: Install nfpm
+        env:
+          ASSET: ${{ matrix.nfpm }}
+          SHA256: ${{ matrix.nfpm_sha256 }}
+        run: |
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o nfpm.tgz "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_$ASSET.tar.gz"
+          echo "$SHA256  nfpm.tgz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf nfpm.tgz -C "$RUNNER_TEMP/bin" nfpm
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: The .deb and the .rpm
+        run: bash scripts/release.sh packages "$TARGET" "$TAG" "target/$TARGET/release/scarlett-tui" THIRD-PARTY-LICENSES.txt "$GLIBC_FLOOR" dist
+
       - name: Archive
         run: bash scripts/release.sh archive "$TARGET" "$TAG" "target/$TARGET/release/scarlett-tui" THIRD-PARTY-LICENSES.txt dist
 
@@ -219,10 +249,74 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: archive-${{ matrix.target }}
-          path: dist/*.tar.gz
+          name: files-${{ matrix.target }}
+          path: dist/*
           if-no-files-found: error
           retention-days: 7
+
+  # A published release is final, so a file that does not install, start and
+  # go away again stops the run here. The containers are the plain images a
+  # person starts from, by index digest (both architectures; Arch's is amd64
+  # only), refreshed at each release (docs/RELEASING.md, "The packaging
+  # workflow's image"). Run with docker, not `container:`, so the container
+  # holds nothing but the distribution: no checkout, no runner tools.
+  packages:
+    name: Install ${{ matrix.kind }} on ${{ matrix.distro }} (${{ matrix.arch }})
+    needs: [check, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        distro: [Debian 12, Ubuntu 24.04, Fedora 45, Arch]
+        exclude:
+          - arch: aarch64
+            distro: Arch
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+          # The oldest supported Debian (glibc 2.36, one above the floor).
+          - distro: Debian 12
+            kind: deb
+            image: debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c # 12.15, 19 December 2026
+          - distro: Ubuntu 24.04
+            kind: deb
+            image: ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 # noble-20261214
+          - distro: Fedora 45
+            kind: rpm
+            image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c # 2 November 2026
+          # No package here: the release archive's binary on Arch, which the
+          # AUR's scarlett-tui-bin installs.
+          - distro: Arch
+            kind: archive
+            image: archlinux:base@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c # base-20261227.0.654923
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+      VERSION: ${{ needs.check.outputs.version }}
+      TARGET: ${{ matrix.arch }}-unknown-linux-gnu
+      KIND: ${{ matrix.kind }}
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: files-${{ matrix.arch }}-unknown-linux-gnu
+          path: dist
+
+      - name: Install, run and remove it
+        run: |
+          file=$(bash scripts/release.sh name "$KIND" "$TARGET" "$TAG")
+          docker run --rm -v "$PWD/scripts:/scripts:ro" -v "$PWD/dist:/dist:ro" "$IMAGE" \
+            bash /scripts/package-test.sh "$KIND" "/dist/$file" "$VERSION"
+          echo "$file installs, runs and is removed on ${IMAGE%%@*} ($(uname -m))" | tee -a "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Files, checksums and notes
@@ -243,7 +337,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: archive-*
+          pattern: files-*
           path: dist
           merge-multiple: true
 
@@ -261,8 +355,10 @@ jobs:
             echo
             echo '```'
             echo 'sha256sum -c --ignore-missing SHA256SUMS'
-            echo "gh attestation verify scarlett-tui-<target>-$TAG.tar.gz -R $GITHUB_REPOSITORY"
+            echo "gh attestation verify <file> -R $GITHUB_REPOSITORY"
             echo '```'
+            echo
+            echo "\`<file>\` is any file of this release: an archive, a \`.deb\`, an \`.rpm\` or \`SHA256SUMS\`. Run both before installing. The packages are not signed with a GPG key; the attestation is what says where they came from."
             echo
             echo "Built from commit $GITHUB_SHA by [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
           } >> notes.md
@@ -309,7 +405,7 @@ jobs:
 
   publish:
     name: Attest and publish
-    needs: [check, release]
+    needs: [check, packages, release]
     if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
