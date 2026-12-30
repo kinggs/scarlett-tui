@@ -62,6 +62,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - CI's checkouts no longer keep the job's GitHub token in the working
   copy's git configuration (`persist-credentials: false`), as the release
   workflow's already did; no step after them needed it.
+- `serde`, `serde_core` and `serde_derive` 1.0.229 to 1.0.230 in
+  `Cargo.lock`: crates.io yanked 1.0.229, and the dependency check
+  (`cargo deny`) refuses a yanked version. The check reported no
+  advisory for it; ⚠ why it was yanked was not looked up.
 
 ### Fixed
 - `make reload` (and `make install-plugin`) restarts the panel's daemon
