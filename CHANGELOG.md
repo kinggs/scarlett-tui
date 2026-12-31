@@ -52,6 +52,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   available, why, and that the other tabs work without it, and the header
   shows `PW n/a` instead of `PW 0`. It returns to normal when PipeWire
   answers again (`r`, or opening the tab).
+- On a machine without PipeWire the bar panel's daemon no longer adds a
+  `pw-link -l failed` line to the event log every minute. The log gets one
+  line when PipeWire becomes unavailable, with the reason, and one when it
+  answers again.
 - When the interface has no mixer controls, tab 1 shows only the advice
   that fits the model. On an older kernel with the Scarlett mixer driver
   switched off (seen on Ubuntu 22.04) that is the exact `options` line for

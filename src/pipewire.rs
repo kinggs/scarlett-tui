@@ -5,6 +5,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::io::Read;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -105,10 +106,37 @@ fn run_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<String
     Ok(String::from_utf8_lossy(&stdout).into_owned())
 }
 
+/// Whether the last `pw-link -l` of this process got no answer.
+static UNAVAILABLE: AtomicBool = AtomicBool::new(false);
+
+/// The links, asked of `pw-link`. The daemon asks every few seconds for as
+/// long as it runs, and a machine without PipeWire is normal, so the event
+/// log gets a line when PipeWire stops answering and one when it answers
+/// again, not one for each failure.
 pub fn list_links_for_card(card: Option<&CardEntry>) -> Result<Vec<PwLink>, PwError> {
-    let text = run_bounded("pw-link", &["-l", "-I"], PW_LINK_TIMEOUT)
-        .inspect_err(|e| log::warn(Pipewire, &format!("pw-link -l failed: {e}")))?;
-    Ok(parse_pw_links_for_card(&text, card))
+    list_links_with("pw-link", &UNAVAILABLE, card)
+}
+
+fn list_links_with(
+    program: &str,
+    unavailable: &AtomicBool,
+    card: Option<&CardEntry>,
+) -> Result<Vec<PwLink>, PwError> {
+    let answer = run_bounded(program, &["-l", "-I"], PW_LINK_TIMEOUT);
+    let was_unavailable = unavailable.swap(answer.is_err(), Ordering::Relaxed);
+    match &answer {
+        Err(e) if !was_unavailable => {
+            let why = match e {
+                PwError::NotFound(_) => "pw-link not found".into(),
+                PwError::TimedOut(_) => "pw-link timed out".into(),
+                PwError::Failed(detail) => format!("pw-link failed: {detail}"),
+            };
+            log::warn(Pipewire, &format!("PipeWire not available: {why}"));
+        }
+        Ok(_) if was_unavailable => log::info(Pipewire, "PipeWire answers again"),
+        _ => {}
+    }
+    Ok(parse_pw_links_for_card(&answer?, card))
 }
 
 /// A PipeWire port or node name belongs to a Focusrite interface, and to
@@ -494,6 +522,37 @@ pub fn short_port(port: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The daemon asks every 3 s. `true` and `false` stand in for a
+    /// `pw-link` that answers and one that fails.
+    #[test]
+    fn the_log_gets_pipewire_going_and_returning_not_every_failure() {
+        const MISSING: &str = "scarlett-tui-no-such-program";
+        let unavailable = AtomicBool::new(false);
+        let logged = |programs: &[&str]| {
+            log::capture::start();
+            for p in programs {
+                let _ = list_links_with(p, &unavailable, None);
+            }
+            log::capture::take()
+        };
+        assert!(
+            logged(&["true", "true"]).is_empty(),
+            "answering is no event"
+        );
+        assert_eq!(
+            logged(&[MISSING, MISSING, "false", MISSING]),
+            ["WARN pipewire: PipeWire not available: pw-link not found"],
+            "one line, whatever the later failures are"
+        );
+        assert_eq!(
+            logged(&["true", "true"]),
+            ["INFO pipewire: PipeWire answers again"]
+        );
+        let again = logged(&["false", "false"]);
+        assert_eq!(again.len(), 1, "a later loss is a new event: {again:?}");
+        assert!(again[0].contains("not available: pw-link failed"));
+    }
 
     /// The kinds the TUI words, and the detail the log and `--snapshot`
     /// print, which other readers already see.

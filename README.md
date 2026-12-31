@@ -620,8 +620,9 @@ Each entry in full: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 The TUI and the daemon keep a small event log at
 `~/.local/state/scarlett-tui/scarlett-tui.log` (or under `$XDG_STATE_HOME`).
 It records events, never meter data: card connects and disconnects, failed
-writes and readbacks, rebuilds, `pw-link` errors, daemon starts and stops,
-clip latches. It is about 256 KB with one rotated copy (`.1`), and stays on
+writes and readbacks, rebuilds, PipeWire becoming unavailable and answering
+again, failed `pw-link` disconnects, daemon starts and stops, clip latches.
+It is about 256 KB with one rotated copy (`.1`), and stays on
 your machine unless you attach it. `SCARLETT_TUI_LOG=off` turns it off;
 `SCARLETT_TUI_LOG=debug` also records every write. One-shot commands such as
 `--json` log only at `debug`.
