@@ -54,7 +54,7 @@ jobs:
       # The tools at mise.toml's versions, the ones `mise install` gives a
       # contributor: actionlint and zizmor for check-workflows, ShellCheck for
       # check-plugin and actionlint's `run:` scripts, and nfpm, so
-      # check-release builds a real .deb and .rpm instead of placeholders.
+      # check-release builds the real packages instead of placeholders.
       # Only these four: Rust stays with rustup and rust-toolchain.toml (the
       # step above), so it is not installed twice, and mise's environment is
       # not loaded (env: false), so nothing but the shims reaches PATH. mise

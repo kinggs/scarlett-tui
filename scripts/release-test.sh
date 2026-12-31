@@ -86,6 +86,17 @@ out=$(run tag "v$v")
 grep -qx 'prerelease=false' <<<"$out" || { echo "release-test: v$v is a pre-release"; exit 1; }
 out=$(run tag "v$v-rc.1")
 grep -qx "section=$v" <<<"$out" || { echo "release-test: v$v-rc.1 does not take its notes from [$v]"; exit 1; }
+crate_is() { # <expected> <release.sh arguments...>: what goes to crates.io
+  local want=$1 got
+  shift
+  got=$(run "$@" | sed -n 's/^crate=//p')
+  [ "$got" = "$want" ] || { echo "release-test: $* says crate=$got, not $want"; exit 1; }
+  n=$((n + 1))
+}
+crate_is publish tag "v$v"
+crate_is prove tag "v$v-rc.1"
+crate_is prove tag "v$v-1"
+crate_is none dry-run
 pass "a dry run" run dry-run
 out=$(run dry-run)
 grep -qx 'section=Unreleased' <<<"$out" || { echo "release-test: a dry run does not take Unreleased"; exit 1; }
@@ -135,6 +146,27 @@ out=$(run dry-run)
 grep -qx "section=$v" <<<"$out" || { echo "release-test: a dry run after the fold does not take [$v]"; exit 1; }
 printf '%s\n' "# Changelog" "" "## [Unreleased]" "" >"$scratch/root/CHANGELOG.md"
 refused "a dry run with nothing to say" "nothing for a dry run" run dry-run
+
+echo "release-test: crates.io"
+fresh
+index() { printf '{"name":"scarlett-tui","vers":"%s","deps":[],"yanked":%s}\n' "$@"; }
+on_crates() { # <expected>
+  local got
+  got=$(run on-crates "$v" "$scratch/index")
+  [ "$got" = "$1" ] || { echo "release-test: on-crates says $got, not $1"; exit 1; }
+  n=$((n + 1))
+}
+index 0.0.1 false "$v" false >"$scratch/index"
+on_crates published
+index "$v" true >"$scratch/index"
+on_crates published
+# A longer version, and one with another character where the dot is.
+index "${v}0" false "${v/./x}" false >"$scratch/index"
+on_crates missing
+refused "crates.io asked about another version" "asked crates.io about 9.9.9" run on-crates 9.9.9 "$scratch/index"
+echo '<Error><Code>NoSuchKey</Code></Error>' >"$scratch/index"
+refused "an answer that is not the crate's index" "is not crates.io's index" run on-crates "$v" "$scratch/index"
+refused "no answer from crates.io" "is not crates.io's index" run on-crates "$v" "$scratch/none"
 
 echo "release-test: main and stable"
 # A repository of its own, away from the person's git configuration (signing,
@@ -206,7 +238,7 @@ fresh_dist
 plant "$scratch/root/Cargo.toml" '^pkg-url = ' ''
 refused "no cargo-binstall address" "has no pkg-url" to_archive
 
-echo "release-test: the .deb and the .rpm"
+echo "release-test: the .deb, the .rpm and the Arch package"
 fresh_dist
 pass "one nfpm version" run nfpm-pin
 plant "$scratch/root/mise.toml" '^nfpm = ' 'nfpm = "9.9.9"'
@@ -223,6 +255,22 @@ name_is deb "$a64" v0.1.2 scarlett-tui_0.1.2_arm64.deb
 name_is rpm "$x64" v0.1.2 scarlett-tui-0.1.2-1.x86_64.rpm
 name_is rpm "$a64" v0.1.2 scarlett-tui-0.1.2-1.aarch64.rpm
 name_is deb "$x64" v0.1.2-rc.1 scarlett-tui_0.1.2-rc.1_amd64.deb
+name_is pkg "$x64" v0.1.2 scarlett-tui-0.1.2-1-x86_64.pkg.tar.zst
+name_is pkg "$x64" v0.1.2-rc.1 scarlett-tui-0.1.2-rc.1-1-x86_64.pkg.tar.zst
+refused "an Arch package for aarch64" "no Arch package for $a64" run name pkg "$a64" "v$v"
+version_is() { # <kind> <tag> <expected>
+  local got
+  got=$(run package-version "$1" "$2")
+  [ "$got" = "$3" ] || { echo "release-test: the .$1 of $2 has version $got, not $3"; exit 1; }
+  n=$((n + 1))
+}
+version_is deb v0.1.2-rc.1 '0.1.2~rc.1'
+version_is rpm v0.1.2-dry-run '0.1.2~dry.run'
+version_is pkg v0.1.2 0.1.2
+# pacman sorts 0.1.2~rc.1 and 0.1.2.rc.1 after 0.1.2; letters alone before.
+version_is pkg v0.1.2-rc.1 0.1.2rc.1
+version_is pkg v0.1.2-dry-run 0.1.2dry.run
+version_is pkg v0.1.2-1 0.1.2pre1
 # A package needs a real binary: what it asks glibc for goes into the package.
 # sh stands in for this one's, which is large in a debug build.
 to_packages() { # <target> [<tag> [<licences> [<binary>]]]
@@ -238,24 +286,53 @@ fresh_dist
 plant "$scratch/root/nfpm.yaml" '^      - libc\\.so\\.6' '      - glibc >= 2.35'
 refused "an .rpm that depends on a glibc package's version" "depends on glibc >= 2.35, not a library's soname" to_packages "$x64"
 fresh_dist
+plant "$scratch/root/nfpm.yaml" '^      - libgcc_s\\.so=1-64' '      - gcc-libs'
+refused "an Arch package that depends on gcc-libs" "Arch package depends on gcc-libs, not a library's soname" to_packages "$x64"
+fresh_dist
 mkdir "$scratch/bin"
 printf '#!/bin/sh\necho "GitVersion:    9.9.9"\n' >"$scratch/bin/nfpm"
 chmod +x "$scratch/bin/nfpm"
-other_nfpm() { # [<the glibc its .rpm asks for>]
-  env PATH="$scratch/bin:$PATH" PLANTED_GLIBC="${1:-}" RELEASE_ROOT="$scratch/root" bash "$here/release.sh" packages \
+other_nfpm() { # [<the package that is wrong> <its glibc> [<its Arch version>]]
+  env PATH="$scratch/bin:$PATH" WRONG="${1:-}" WRONG_GLIBC="${2:-}" WRONG_VERSION="${3:-}" \
+    RELEASE_ROOT="$scratch/root" bash "$here/release.sh" packages \
     "$x64" "v$v" "$sh_bin" "$scratch/licences.txt" "$scratch/dist"
 }
 refused "packages by another nfpm" "nfpm is 9.9.9, and the pin is" other_nfpm
-# An nfpm of the pinned version that writes an .rpm for another glibc, then
-# one with the right .rpm and a .deb that asks for none.
+# An nfpm of the pinned version that writes only what release.sh reads back,
+# with one package at a time asking for another glibc than the binary, or
+# an Arch package under another version.
 cat >"$scratch/bin/nfpm" <<EOF
-#!/bin/sh
+#!/usr/bin/env bash
+set -e
 case \$1 in --version) echo "GitVersion:    $(run nfpm-pin)"; exit ;; esac
-while [ "\$1" != --target ]; do shift; done
-printf 'x\\0libc.so.6(GLIBC_%s)(64bit)\\0' "\${PLANTED_GLIBC:-\$PKG_GLIBC}" >"\$2"
+while [ \$# -gt 0 ]; do
+  case \$1 in --packager) kind=\$2 ;; --target) out=\$2 ;; esac
+  shift
+done
+glibc=\$PKG_GLIBC version=\$PKG_VERSION
+if [ "\$kind" = "\$WRONG" ]; then glibc=\$WRONG_GLIBC version=\${WRONG_VERSION:-\$version}; fi
+dir=\$(mktemp -d)
+trap 'rm -rf -- "\$dir"' EXIT
+cd "\$dir"
+case \$kind in
+rpm) printf 'x\\0libc.so.6(GLIBC_%s)(64bit)\\0' "\$glibc" >"\$out" ;;
+deb)
+  printf 'Depends: libc6 (>= %s)\\n' "\$glibc" >control
+  tar -czf control.tar.gz ./control
+  rm -f -- "\$out"
+  ar rc "\$out" control.tar.gz
+  ;;
+archlinux)
+  printf '%s\\n' "pkgname = scarlett-tui" "pkgver = \$version-1" "arch = x86_64" "depend = glibc>=\$glibc" >.PKGINFO
+  tar --zstd -cf "\$out" .PKGINFO
+  ;;
+esac
 EOF
-refused "an .rpm that asks for another glibc than the binary" "does not require libc.so.6(GLIBC_" other_nfpm 9.9
-refused "a .deb that does not ask for the binary's glibc" "does not depend on libc6 (>= " other_nfpm
+pass "packages that ask for the binary's glibc" other_nfpm
+refused "an .rpm that asks for another glibc than the binary" "does not require libc.so.6(GLIBC_" other_nfpm rpm 9.9
+refused "a .deb that does not ask for the binary's glibc" "does not depend on libc6 (>= " other_nfpm deb 9.9
+refused "an Arch package that asks for another glibc" 'does not say "depend = glibc>=' other_nfpm archlinux 9.9
+refused "an Arch package of another version" "does not say \"pkgver = $v-1\"" other_nfpm archlinux "$(run nfpm-pin)" 9.9.9
 # nfpm itself, when it is installed (mise install). Without it the files
 # below are placeholders under the real names, and that is said; the release
 # workflow's build job always builds the real ones.
@@ -266,16 +343,16 @@ if command -v nfpm >/dev/null 2>&1 && nfpm --version >/dev/null 2>&1; then
   done
   pass "the same packages again" env SOURCE_DATE_EPOCH=1700000000 RELEASE_ROOT="$scratch/root" bash "$here/release.sh" packages \
     "$x64" "v$v" "$sh_bin" "$scratch/licences.txt" "$scratch/again"
-  for k in deb rpm; do
+  for k in deb rpm pkg; do
     f=$(run name "$k" "$x64" "v$v")
     cmp -s "$scratch/dist/$f" "$scratch/again/$f" || { echo "release-test: two builds of $f differ"; exit 1; }
   done
 else
   echo "  skipped, building the packages: nfpm is not installed (mise install); placeholders stand in for them"
-  for t in "$x64" "$a64"; do for k in deb rpm; do
-    f=$(run name "$k" "$t" "v$v")
-    echo "placeholder $t $k" >"$scratch/dist/$f"
-  done; done
+  for f in "deb $x64" "deb $a64" "rpm $x64" "rpm $a64" "pkg $x64"; do
+    # shellcheck disable=SC2086 # two words: the kind and the target
+    echo "placeholder $f" >"$scratch/dist/$(run name $f "v$v")"
+  done
 fi
 
 echo "release-test: exactly the release's files"
@@ -285,15 +362,19 @@ refused "the files under another tag" "are not the release's" run files "$scratc
 cp -r "$scratch/dist" "$scratch/missing"
 rm "$scratch/missing/scarlett-tui-aarch64-unknown-linux-gnu-v$v.tar.gz"
 refused "a missing archive" "are not the release's" run files "$scratch/missing" "v$v"
-for k in deb rpm; do
-  cp "$scratch/dist/$(run name "$k" "$a64" "v$v")" "$scratch/kept"
-  rm "$scratch/dist/$(run name "$k" "$a64" "v$v")"
-  refused "a missing .$k" "are not the release's" run files "$scratch/dist" "v$v"
-  mv "$scratch/kept" "$scratch/dist/$(run name "$k" "$a64" "v$v")"
+for f in "deb $a64" "rpm $a64" "pkg $x64"; do
+  # shellcheck disable=SC2086 # two words: the kind and the target
+  file=$(run name $f "v$v")
+  mv "$scratch/dist/$file" "$scratch/kept"
+  refused "a missing .${f%% *}" "are not the release's" run files "$scratch/dist" "v$v"
+  mv "$scratch/kept" "$scratch/dist/$file"
 done
 echo extra >"$scratch/dist/scarlett-tui_${v}_riscv64.deb"
 refused "an extra .deb" "are not the release's" run files "$scratch/dist" "v$v"
 rm "$scratch/dist/scarlett-tui_${v}_riscv64.deb"
+echo extra >"$scratch/dist/scarlett-tui-$v-1-aarch64.pkg.tar.zst"
+refused "an Arch package for aarch64 among the files" "are not the release's" run files "$scratch/dist" "v$v"
+rm "$scratch/dist/scarlett-tui-$v-1-aarch64.pkg.tar.zst"
 echo extra >"$scratch/dist/extra.txt"
 refused "an extra file" "are not the release's" run files "$scratch/dist" "v$v"
 rm "$scratch/dist/extra.txt"

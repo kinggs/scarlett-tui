@@ -141,9 +141,11 @@ process, not its recipes (Kenny's ruling, 1 December 2026):
 | `scarlett-tui-aarch64-unknown-linux-gnu-<tag>.tar.gz` | the same job and image on `ubuntu-24.04-arm` | the same checks, on arm64 |
 | `scarlett-tui_<version>_amd64.deb`, `scarlett-tui-<version>-1.x86_64.rpm` | the same `build` job, by `release.sh packages` (nfpm 2.49.2, `nfpm.yaml`), from the very binary the archive holds | installed, run and removed in clean containers ([The install tests](#the-install-tests)) |
 | `scarlett-tui_<version>_arm64.deb`, `scarlett-tui-<version>-1.aarch64.rpm` | the same, on `ubuntu-24.04-arm` | the same checks, on arm64 |
-| `SHA256SUMS` | `release.sh files`, over exactly the two archives, two `.deb` and two `.rpm` | `sha256sum -c` as written |
+| `scarlett-tui-<version>-1-x86_64.pkg.tar.zst` | the same, on `ubuntu-24.04` only | the same checks, on Arch ([The Arch package](#the-arch-package)) |
+| `SHA256SUMS` | `release.sh files`, over exactly the two archives, two `.deb`, two `.rpm` and the Arch package | `sha256sum -c` as written |
 
-Changed 30 December 2026: until then a release held exactly the two archives
+Changed 31 December 2026: the Arch package is new, so a release holds seven
+files and `SHA256SUMS`; `v0.1.2` has six. Changed 30 December 2026: until then a release held exactly the two archives
 and `SHA256SUMS`; `v0.1.1` and older have no packages.
 
 Each archive holds one folder of its own name, with `scarlett-tui`,
@@ -166,8 +168,8 @@ Every file, `SHA256SUMS` included, has a build attestation
 
 ### The `.deb` and the `.rpm`
 
-One file, [`nfpm.yaml`](../nfpm.yaml), describes both, and
-`release.sh packages` builds them with nfpm in the `build` job, right after
+One file, [`nfpm.yaml`](../nfpm.yaml), describes both (and
+[the Arch package](#the-arch-package)), and `release.sh packages` builds them with nfpm in the `build` job, right after
 the glibc check.
 
 - **Contents.** `/usr/bin/scarlett-tui`,
@@ -236,6 +238,49 @@ the glibc check.
   versions differ. To move it, change both, and take the two hashes from the
   new release's `checksums.txt`.
 
+### The Arch package
+
+Ruling (Kenny, 31 December 2026): each release carries a pacman package,
+installed with `pacman -U`. AUR account registration has been closed
+since at least 3 December 2026, with no date for its return, so Arch and Omarchy had no package
+route. `release.sh packages` builds it with nfpm's `archlinux` packager,
+from the same `nfpm.yaml` and binary as the other two.
+
+- **x86_64 only.** The official `archlinux` image has no arm64, and no file
+  is published that the gate has not installed and started.
+  `release.sh name pkg` refuses another target.
+- **Its name is `scarlett-tui`**, as the AUR source recipe's is. How it
+  stands beside the two recipes is in
+  [packaging/aur/README.md](../packaging/aur/README.md).
+- **Contents.** The `.rpm`'s files in the `.rpm`'s folders. No install
+  script.
+- **What it depends on.** `libasound.so=2-64`, `libgcc_s.so=1-64` and
+  `glibc>=2.34` (the version read from the binary, as above). The first two
+  are the words Arch's own packages provide: `alsa-lib` and `libgcc`
+  (`pacman -Si`, 31 December 2026). They outlive a move between packages:
+  `libgcc_s.so.1` once came in `gcc-libs`, which today only depends on
+  `libgcc`. `glibc` provides no such word, so it is named. `release.sh
+  packages` refuses anything else in the list. Optional: `pipewire` and
+  `alsa-utils`.
+- **A candidate's version** is `0.1.2rc.1` inside the package, not
+  `0.1.2~rc.1`: pacman gives `~` no meaning and sorts it after the release
+  (`vercmp 0.1.3~rc.1 0.1.3` prints 1), and a hyphen is not allowed. Letters
+  straight after the number sort before it. A suffix that starts with a
+  digit gets `pre` in front, or `v0.1.2-1` would become `0.1.21`. The file
+  name keeps the tag's spelling, as the others do.
+- **It carries no signature.** pacman accepts an unsigned local file by
+  default; the build attestation says where it came from. It is no
+  repository, so `pacman -Syu` never updates it.
+- **Its description** in `pacman -Qi` is `nfpm.yaml`'s two paragraphs on one
+  line, because pacman's description is one line and nfpm joins them.
+
+What was run on 31 December 2026: the released 0.1.2 x86_64 binary, packaged
+as `v0.1.2` and as `v0.1.2-rc.1`, passed `package-test.sh` on
+`archlinux:base` with rootless podman; the second upgraded to the first; with
+a Scarlett 4i4 (3rd Gen) passed in, `--list` and `--json` read it. Two builds
+from one binary gave the same file. ⚠ The workflow job itself is proven only
+by the next dry run.
+
 ### The install tests
 
 The `packages` job runs
@@ -250,6 +295,7 @@ is final, so a package that does not install must stop the run first.
 | `fedora:45` | `.rpm` | yes | yes |
 | `almalinux:9` (RHEL 9's rebuild, glibc 2.34) | `.rpm` | yes | yes |
 | `opensuse/leap:16.0` | `.rpm` | yes | yes |
+| `archlinux:base` | the Arch package (since 31 December 2026) | yes | no: the image is amd64 only |
 | `archlinux:base` | the archive's binary, no package | yes | no: the image is amd64 only |
 
 AlmaLinux 9 and openSUSE were added on 31 December 2026. AlmaLinux 9 has the
@@ -280,7 +326,10 @@ podman run --rm -v "$PWD:/repo:ro" -v "$PWD/dist:/dist:ro" docker.io/library/ubu
 With a Focusrite interface attached to that machine the container still sees
 it in `/proc/asound`, and the script expects exit 3 (`device_missing`) from
 `--json` instead. A binary built outside the old-glibc image asks for a
-newer glibc, and apt or dnf installs it but it does not start.
+newer glibc, and apt or dnf installs it but it does not start. On an x86_64
+machine that has pulled an image for arm64 before, podman may take that one:
+add `--platform linux/amd64` (seen 31 December 2026; the first output line
+names the architecture).
 
 What was run on 30 December 2026, with rootless podman and a binary built in
 the `ubuntu:22.04` image: all four images on x86_64, and Debian 13 and
@@ -324,21 +373,28 @@ After the build:
   `libgcc_s` and `libasound`;
 - an archive whose name or folder is not the one `Cargo.toml`'s
   `[package.metadata.binstall]` templates give;
-- an `.rpm` that depends on anything but a library's soname, or a `.deb` or
-  `.rpm` that does not ask for exactly the glibc its binary asks for;
+- an `.rpm` or an Arch package that depends on anything but a library's
+  soname (and `glibc`, on Arch), or any package that does not ask for exactly the glibc its binary asks for;
 - packages built by an nfpm other than the pinned one, or a workflow and
   `mise.toml` that name different ones;
-- a `.deb`, an `.rpm` or an archive that fails its install test
+- an Arch package for anything but x86_64, or one whose name, version or
+  architecture inside is not the release's;
+- a crate that `cargo publish --dry-run --locked` does not package and build;
+- a package or an archive that fails its install test
   (`scripts/package-test.sh`, a job of its own);
-- any set of files but the two archives, the two `.deb` and the two `.rpm`
-  (until 30 December 2026: but the two archives);
+- any set of files but the two archives, the two `.deb`, the two `.rpm` and
+  the Arch package (until 30 December 2026: but the two archives);
 - a draft release whose files, downloaded again from GitHub into an empty
   folder, are not exactly the ones built: a file missing or added, a
   `SHA256SUMS` that differs by a byte, or a file that fails
   `sha256sum -c` (`release.sh same`). The run fails and the draft stays
   unpublished for the maintainer
   ([Draft, check, then publish](#draft-check-then-publish));
-- moving `stable` other than by fast-forward.
+- moving `stable` other than by fast-forward;
+- publishing the crate for any tag but `v<version>`, asking crates.io about
+  another version than `Cargo.toml`'s, or going on when its answer is not
+  the crate's index. These come after the release is published and do not
+  undo it.
 
 The maintainer-only rule is not checked by the workflow: anyone who can push
 a tag to this repository can start a release. See "Repository settings"
@@ -352,7 +408,8 @@ A pull request that touches `release.yml`, `scripts/release*.sh`,
 or a run by hand (Actions, Release, "Run workflow"), is a dry run. It uses
 the tag `v<version>-dry-run`, takes its notes from Unreleased if it has a
 line and otherwise from the newest released section, builds and checks
-both archives and all four packages, installs each in its containers, writes `SHA256SUMS` and the notes, runs every refusal, and
+both archives and all five packages, installs each in its containers, packages the crate (`cargo publish
+--dry-run`), writes `SHA256SUMS` and the notes, runs every refusal, and
 reports whether `stable` could fast-forward to the commit. It does not
 attest, publish, tag or move `stable`. `CHANGELOG.md` is not in the list,
 because nearly every pull request touches it; after the changelog fold,
@@ -523,7 +580,8 @@ For `v0.1.0-rc.1`. In order; each step is a command or a click.
 
 6. **Watch the run** (Actions, Release, the run named for the tag). In
    the `publish` job's summary, look for the draft check
-   (`same ok: 7 files, ...`; 3 before the packages came, 30 December 2026) and then the published release's
+   (`same ok: 8 files, ...`; 7 before the Arch package came, 31 December
+   2026, and 3 before the other packages, the day before) and then the published release's
    `"isDraft": false`, `"isImmutable": true`: the first candidate after
    8 December 2026 is what proves the draft, download and publish path
    ([Draft, check, then publish](#draft-check-then-publish)). If the draft
@@ -534,6 +592,9 @@ For `v0.1.0-rc.1`. In order; each step is a command or a click.
    `git tag -d v0.1.0-rc.1`), fix the cause in a pull request, and tag
    again. That holds only while nothing was published. Once the run has
    published, fix forward with the next candidate number.
+   The `crates-io` job must be green too: it gets a token from crates.io and
+   publishes nothing
+   ([crates.io follows the release](#cratesio-follows-the-release)).
 7. **The checks after**, below. A pre-release does not move `stable`:
    `git ls-remote origin refs/heads/stable` still prints nothing.
 
@@ -574,7 +635,9 @@ are locked and its tag cannot be moved.
    ```
 
 3. Watch the run. It publishes the release as Latest, then creates `stable`
-   at the tag (later releases fast-forward it).
+   at the tag (later releases fast-forward it), and last publishes the
+   crate. If only that last job fails, the release stands
+   ([crates.io follows the release](#cratesio-follows-the-release)).
 4. `stable` is at the tag: the two lines of
    `git ls-remote origin refs/heads/stable 'refs/tags/v0.1.0^{}'` show the
    same commit.
@@ -593,7 +656,7 @@ are locked and its tag cannot be moved.
    downloaded to such a folder and hashed, never run. In the same pull
    request, refresh the container digest in
    `.github/workflows/packaging.yml` and the six of `release.yml`'s
-   `packages` job ([below](#the-packaging-workflows-image)).
+   `packages` job, where Arch's is written twice ([below](#the-packaging-workflows-image)).
    The pull request runs the Packaging workflow; it must pass.
 8. **Run the Packaging workflow by hand on `main` after that merge**
    (maintainer: Actions, Packaging, "Run workflow"), and publish to the
@@ -669,6 +732,7 @@ gh attestation verify scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz -
 gh attestation verify scarlett-tui-aarch64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz -R kinggs/scarlett-tui
 gh attestation verify scarlett-tui_0.1.0-rc.1_amd64.deb -R kinggs/scarlett-tui
 gh attestation verify scarlett-tui-0.1.0-rc.1-1.x86_64.rpm -R kinggs/scarlett-tui
+gh attestation verify scarlett-tui-0.1.0-rc.1-1-x86_64.pkg.tar.zst -R kinggs/scarlett-tui
 gh attestation verify SHA256SUMS -R kinggs/scarlett-tui
 tar -xzf scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz
 ./scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1/scarlett-tui --version
@@ -678,14 +742,83 @@ tar -xzf scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz
 `--list` runs with a Scarlett attached and names it. Then a line in
 [issue #50](https://github.com/kinggs/scarlett-tui/issues/50) with the
 release's link and the model `--list` named. (Releases up to `v0.1.1` have
-no `.deb` or `.rpm`, so those two lines are for newer tags.) ⚠ The aarch64 archive is
+no `.deb` or `.rpm`, and up to `v0.1.2` no Arch package, so those three
+lines are for newer tags.) ⚠ The aarch64 archive is
 started only by CI until someone runs it on an arm64 machine.
 
 ### crates.io follows the release
 
-The maintainer publishes the crate by hand after the release's checks, from
-the release's own commit (first done for `v0.1.2`, 31 December 2026). A
-published name and version cannot be removed.
+**From 0.1.3 the release workflow publishes the crate** (Kenny's ruling,
+31 December 2026), through crates.io's
+[Trusted Publishing](https://crates.io/docs/trusted-publishing): no token is
+stored anywhere. A published name and version cannot be removed.
+
+- Correction (31 December 2026): until 0.1.2 this section said the
+  maintainer publishes by hand after the release's checks, with a token.
+  0.1.2 was published that way. Those steps are now
+  [the fallback](#publishing-the-crate-by-hand).
+
+| Run | Job `crate`, before anything is published | Job `crates-io`, last |
+|---|---|---|
+| A pull request that touches release files, or a run by hand | `cargo publish --dry-run --locked` | Does not run |
+| A candidate tag | The same | Gets a token from crates.io and gives it back. Publishes nothing |
+| A release tag | The same; a crate that does not package stops the release | Asks crates.io for the version; publishes it, or says `published` when it is already there |
+
+- **A failure in `crates-io` is not a failed release.** It runs after the
+  GitHub release is published and `stable` has moved, and undoes neither.
+  The run turns red and says so. Re-run the job (Actions, the run, "Re-run
+  failed jobs"): it is safe after a publish that worked, because it asks
+  crates.io first. Or publish by hand, below. If the `stable` job failed,
+  `crates-io` waits: re-run both.
+- **Why a candidate never publishes.** Its `Cargo.toml` already has the
+  release's version; publishing it would use that version up.
+  `release.sh tag` decides (`crate=publish` for `v<version>` alone).
+- **Why it publishes with `--no-verify`.** That skips building the package a
+  second time. The `crate` job has built it from the same commit, and a
+  build here would run every dependency's build script beside the token.
+- **The token** lasts 30 minutes, works for this crate only, and
+  `rust-lang/crates-io-auth-action` takes it back when the job ends.
+- **No GitHub environment.** Without required reviewers it would only stop a
+  changed `release.yml` on a branch from getting a token, and whoever can
+  push that branch today is the maintainer, who can push the tag too. ⚠
+  Worth adding, limited to `v*` tags, once somebody else can push here.
+- ⚠ **Not proven yet.** The token exchange needs GitHub's identity on a tag.
+  The first candidate after 31 December 2026 proves that crates.io accepts
+  this repository and `release.yml` and gives a token. The upload itself is
+  proven only by the first release.
+
+#### The maintainer's one-time steps on crates.io
+
+Before the first candidate tag. (Field names read from crates.io's own
+source on 31 December 2026 ⚠, not clicked through.)
+
+1. Log in at <https://crates.io> with GitHub. The account needs a verified
+   email address and must own the crate.
+2. Open <https://crates.io/crates/scarlett-tui/settings>.
+3. Under **Trusted Publishing**, click **Add**.
+4. Fill in the form:
+   - **Publisher**: `GitHub`
+   - **Repository owner**: `kinggs`
+   - **Repository name**: `scarlett-tui`
+   - **Workflow filename**: `release.yml`
+   - **Environment name (optional)**: leave it empty
+5. Click **Add**. The settings page now lists
+   `Repository: kinggs/scarlett-tui` and `Workflow: release.yml`.
+6. Push the candidate tag. Its `crates-io` job must be green.
+
+After the first release published this way (the crate's page shows the new
+version):
+
+7. On the same settings page, tick **Require trusted publishing for all new
+   versions**. From then on crates.io refuses a publish with a token.
+8. Open <https://crates.io/settings/tokens> and click **Revoke** beside the
+   token made for 0.1.2.
+
+#### Publishing the crate by hand
+
+The fallback, for a release whose `crates-io` job cannot be made to pass.
+If step 7 above is done, untick that box first and tick it again after.
+From the release's own commit:
 
 ```
 git switch --detach vX.Y.Z
@@ -713,9 +846,11 @@ resolves the release's archive, and `cargo install scarlett-tui --locked
   checkout equals the package nothing shows, and a test of the binary
   could pass against old code. Deleting the packaged copy and the crate's
   build output made the next build honest. ⚠ Seen once, on one machine;
-  CI builds from a fresh checkout and is not affected.
-- ⚠ Trusted publishing from the release workflow is not set up; the scope
-  `trusted-publishing` on crates.io is where it would start.
+  CI builds from a fresh checkout and is not affected. To try only the dry
+  run, `CARGO_TARGET_DIR=<an empty folder> cargo publish --dry-run --locked`
+  leaves the checkout's `target/` alone.
+- Correction (31 December 2026): a line here said trusted publishing from the
+  release workflow is not set up. It is, above.
 
 The channel plan (GitHub Releases, crates.io, AUR, the marketplace) is in
 [issue #5](https://github.com/kinggs/scarlett-tui/issues/5).

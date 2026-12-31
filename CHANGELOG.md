@@ -7,6 +7,19 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- Each release carries an Arch package for `x86_64`,
+  `scarlett-tui-<version>-1-x86_64.pkg.tar.zst`, installed with `pacman -U`:
+  the same program and files as the `.deb` and the `.rpm`. It is one file,
+  not a repository, so `pacman -Syu` does not update it. Before a release is
+  published it is installed, started and removed in a clean Arch container.
+  There is none for `aarch64`, because the official Arch image, and so the
+  install test, is `x86_64` only.
+- The release workflow publishes the crate to crates.io, after the GitHub
+  release and with no stored token (Trusted Publishing). A candidate only
+  proves that crates.io gives it a token; every run checks that the crate
+  packages before anything is published. 0.1.2 was published by hand.
+
 ### Changed
 - The AUR packages in `packaging/aur/` are at 0.1.2 (not yet published to
   the AUR), and the container images CI builds and tests in were

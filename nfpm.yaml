@@ -1,10 +1,11 @@
-# The .deb and the .rpm of a release, one file for both (docs/RELEASING.md,
-# "The .deb and the .rpm"). Built by `scripts/release.sh packages`, never by
+# The .deb, the .rpm and the Arch package (.pkg.tar.zst) of a release, one file
+# for all three (docs/RELEASING.md, "The .deb and the .rpm" and "The Arch
+# package"). Built by `scripts/release.sh packages`, never by
 # hand: it sets every ${...} here, and nfpm turns an unset one into nothing.
 #
 #   PKG_ARCH        amd64 or arm64; nfpm writes x86_64 or aarch64 in the .rpm
-#   PKG_VERSION     0.1.2, or 0.1.2~rc.1 for a candidate: ~ sorts before the
-#                   release in both formats
+#   PKG_VERSION     0.1.2, or for a candidate 0.1.2~rc.1 (.deb, .rpm: ~ sorts
+#                   before the release) and 0.1.2rc.1 (Arch: letters do)
 #   PKG_GLIBC       the newest glibc symbol version the binary asks for, read
 #                   from the binary; not the floor it was checked against
 #   PKG_BIN, PKG_LICENCES   the release binary and THIRD-PARTY-LICENSES.txt
@@ -77,6 +78,19 @@ contents:
     packager: rpm
     file_info: { mode: 0755 }
 
+  # Arch: the same folders as the .rpm. pacman removes a package's empty
+  # folders by itself, and nfpm lists them.
+  - src: ${PKG_ROOT}/LICENSE
+    dst: /usr/share/licenses/scarlett-tui/LICENSE
+    expand: true
+    packager: archlinux
+    file_info: { mode: 0644 }
+  - src: ${PKG_LICENCES}
+    dst: /usr/share/licenses/scarlett-tui/THIRD-PARTY-LICENSES.txt
+    expand: true
+    packager: archlinux
+    file_info: { mode: 0644 }
+
   # The documentation, once a format: "doc" marks a file as documentation in
   # the .rpm, and nfpm leaves a file of that type out of a .deb without a word.
   - src: ${PKG_ROOT}/README.md
@@ -112,6 +126,25 @@ contents:
     expand: true
     packager: deb
     file_info: { mode: 0644 }
+  - src: ${PKG_ROOT}/README.md
+    dst: /usr/share/doc/scarlett-tui/README.md
+    expand: true
+    packager: archlinux
+    file_info: { mode: 0644 }
+  - src: ${PKG_ROOT}/CHANGELOG.md
+    dst: /usr/share/doc/scarlett-tui/CHANGELOG.md
+    expand: true
+    packager: archlinux
+    file_info: { mode: 0644 }
+  - src: ${PKG_ROOT}/CREDITS.md
+    dst: /usr/share/doc/scarlett-tui/CREDITS.md
+    expand: true
+    packager: archlinux
+    file_info: { mode: 0644 }
+
+# nfpm would write "Unknown Packager".
+archlinux:
+  packager: Kenny Inggs <https://github.com/kinggs>
 
 # nfpm would write the building machine's hostname.
 rpm:
@@ -138,6 +171,12 @@ rpm:
 # pipewire-utils and openSUSE in pipewire-tools; alsa-utils by its name,
 # which both use, because alsactl's folder differs (/usr/bin on Fedora 45,
 # /usr/sbin on RHEL 9 and 10).
+#
+# The Arch package asks for libraries too, in the words makepkg writes and
+# Arch's packages provide: libgcc_s.so.1 moved from gcc-libs to a package
+# libgcc, and a name would have had to follow it. glibc provides no such
+# word, so it is asked for by name. "suggests" becomes pacman's optional
+# dependencies, whose text after the colon is shown to the person.
 overrides:
   deb:
     depends:
@@ -155,3 +194,11 @@ overrides:
     suggests:
       - /usr/bin/pw-link
       - alsa-utils
+  archlinux:
+    depends:
+      - libasound.so=2-64
+      - glibc>=${PKG_GLIBC}
+      - libgcc_s.so=1-64
+    suggests:
+      - "pipewire: PipeWire graph tab, profile and volumes, --snapshot"
+      - "alsa-utils: the alsactl store dump in --report"

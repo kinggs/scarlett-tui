@@ -11,7 +11,7 @@ terminal window. Written in Rust with Ratatui, it talks straight to the
 mainline Linux kernel's `scarlett2` / FCP ALSA driver through `libasound`.
 
 **Install:** `mise use -g github:kinggs/scarlett-tui` on any distro, a
-`.deb` or `.rpm` from the
+`.deb`, `.rpm` or Arch package from the
 [latest release](https://github.com/kinggs/scarlett-tui/releases/latest),
 `cargo binstall`, Nix, or a checkout: every route is under
 [Install](#install).
@@ -140,17 +140,18 @@ package.
 | [`.rpm`](#fedora-rhel-and-opensuse-the-rpm) | Fedora; RHEL, AlmaLinux and Rocky 9+; openSUSE | Yes | A system package: from 0.1.2, on RHEL 9 and openSUSE from the version after it |
 | [`cargo binstall`, `cargo install`](#cargo) | Any distro with Rust's `cargo` | No | The release archive, or a build, from 0.1.2 |
 | [Nix](#nix) | NixOS, or Nix on any distro | No | A build from source |
+| [Arch package](#arch-and-omarchy-the-package) | Arch, Omarchy and relatives, `x86_64` only | Yes | A pacman package, from the version after 0.1.2; no automatic updates |
 | [Arch `PKGBUILD`](#arch-the-pkgbuild) | Arch and its relatives | Yes | A pacman package you build |
 | [The release archive, by hand](#the-release-archive-by-hand) | Any distro | No | The binary in `~/.local/bin` |
 | [From source](#from-source) | Any distro | No | A build from a checkout |
 
-Every file of a release (the archives, the `.deb` and `.rpm`, and
+Every file of a release (the archives, the packages and
 `SHA256SUMS`) has a build attestation: `gh attestation verify <file> --repo
 kinggs/scarlett-tui` passes only for a file this repository's release
 workflow built. Each package was installed, started and removed in clean
 containers before the release was published: the `.deb` on Debian 12 and
 Ubuntu 24.04, the `.rpm` on Fedora and, after 0.1.2, on AlmaLinux 9 and
-openSUSE Leap ([docs/RELEASING.md](docs/RELEASING.md)). The packages
+openSUSE Leap, the Arch package on Arch ([docs/RELEASING.md](docs/RELEASING.md)). The packages
 carry no GPG signature.
 
 #### mise (any distro, no root)
@@ -232,6 +233,30 @@ The flake builds from source with the Rust of the nixpkgs revision it
 pins; there is no binary cache, so the first run compiles
 ([packaging/nix](packaging/nix/README.md)). `nix profile add
 github:kinggs/scarlett-tui` keeps it. Not in nixpkgs.
+
+#### Arch and Omarchy: the package
+
+From the version after 0.1.2, `x86_64` only. In a new, empty folder, with
+the GitHub CLI (`github-cli`), logged in (`gh auth login`):
+
+```sh
+gh release download --repo kinggs/scarlett-tui --pattern "scarlett-tui-*.pkg.tar.zst"
+gh attestation verify scarlett-tui-*.pkg.tar.zst --repo kinggs/scarlett-tui
+sudo pacman -U ./scarlett-tui-*.pkg.tar.zst
+scarlett-tui --version
+```
+
+Without `gh`, download the file from the
+[latest release](https://github.com/kinggs/scarlett-tui/releases/latest)
+in a browser and start at the `pacman` line; its origin is then not
+checked. The package installs the same files as the `.deb` and brings
+`alsa-lib`; `pipewire` (tab 5) and `alsa-utils` (`--report`) are optional
+dependencies.
+
+It is one file, not a repository: `pacman -Syu` does not update it. To
+update, take the same steps again in a new folder. `sudo pacman -R
+scarlett-tui` removes it. It is not on the AUR, where new accounts cannot
+be registered (31 December 2026).
 
 #### Arch: the `PKGBUILD`
 

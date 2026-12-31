@@ -7,13 +7,16 @@
 #   licences  the third-party licence file, by cargo-about from Cargo.lock
 #   build     x86_64 and aarch64, each on its own architecture's runner in an
 #             Ubuntu 22.04 container (glibc 2.35), with the pinned toolchain
-#             and --locked; tests, the glibc floor, the .deb and the .rpm
-#             (nfpm) and the archive of that one binary, a start
+#             and --locked; tests, the glibc floor, the .deb, the .rpm
+#             and on x86_64 the Arch package (nfpm) and the archive of that
+#             one binary, a start
 #   packages  every file installed, run and removed in clean Debian, Ubuntu,
 #             Fedora, AlmaLinux, openSUSE and Arch containers
 #             (scripts/package-test.sh); nothing is published unless all pass
-#   release   exactly the two archives, two .deb and two .rpm, and
-#             SHA256SUMS over the six; the notes; on a dry
+#   crate     cargo publish --dry-run: the crate packages, and builds from its
+#             package, before anything is published
+#   release   exactly the two archives, two .deb, two .rpm and the Arch
+#             package, and SHA256SUMS over the seven; the notes; on a dry
 #             run, every refusal (scripts/release-test.sh) and whether stable
 #             could fast-forward
 #   publish   tag only: an attestation for every file; the GitHub release
@@ -22,13 +25,18 @@
 #             (a pre-release for v<version>-<pre>). A failed comparison
 #             leaves the draft for the maintainer and publishes nothing
 #   stable    full release tag only: fast-forward stable to the tag
+#   crates-io tag only, last: crates.io's Trusted Publishing gives a token for
+#             30 minutes. A full release publishes the crate, unless crates.io
+#             has the version; a candidate only gets the token, which proves
+#             the setup. A failure here leaves the release as it is
+#             (docs/RELEASING.md, "crates.io follows the release")
 #
 # A pull request that touches the release's files, or a run by hand (Actions,
 # Release, "Run workflow"), is a dry run with the tag v<version>-dry-run: it
 # builds and checks everything, and publishes, tags and moves nothing.
 #
 # Actions are pinned by commit, the version in a comment. No secret but the
-# run's own token.
+# run's own token, and the one crates.io gives the crates-io job.
 name: Release
 
 on:
@@ -86,6 +94,7 @@ jobs:
       prerelease: ${{ steps.tag.outputs.prerelease }}
       section: ${{ steps.tag.outputs.section }}
       epoch: ${{ steps.tag.outputs.epoch }}
+      crate: ${{ steps.tag.outputs.crate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -185,7 +194,7 @@ jobs:
       - name: Build tools and ALSA headers
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends build-essential ca-certificates curl git libasound2-dev
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl git libasound2-dev zstd
           ldd --version | sed -n 1p
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -229,7 +238,7 @@ jobs:
           tar -xzf nfpm.tgz -C "$RUNNER_TEMP/bin" nfpm
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      - name: The .deb and the .rpm
+      - name: The .deb, the .rpm and the Arch package
         run: bash scripts/release.sh packages "$TARGET" "$TAG" "target/$TARGET/release/scarlett-tui" THIRD-PARTY-LICENSES.txt dist
 
       - name: Archive
@@ -268,10 +277,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        distro: [Debian 12, Ubuntu 24.04, Fedora 45, AlmaLinux 9, openSUSE Leap 16.0, Arch]
-        exclude:
-          - arch: aarch64
-            distro: Arch
+        distro: [Debian 12, Ubuntu 24.04, Fedora 45, AlmaLinux 9, openSUSE Leap 16.0]
         include:
           - arch: x86_64
             runner: ubuntu-24.04
@@ -297,9 +303,18 @@ jobs:
           - distro: openSUSE Leap 16.0
             kind: rpm
             image: opensuse/leap:16.0@sha256:b94821957cddbf502a3fbdccc750fe5d8e5cdf939b21d519af7f39e6b6de03f8 # 30 December 2026
-          # No package here: the release archive's binary on Arch, which the
-          # AUR's scarlett-tui-bin installs.
+          # Arch twice, x86_64 only (the image is), one image for both: its
+          # package, and the release archive's binary, which the AUR recipe
+          # scarlett-tui-bin installs. Whole entries, because Arch is not in
+          # the lists above.
           - distro: Arch
+            arch: x86_64
+            runner: ubuntu-24.04
+            kind: pkg
+            image: archlinux:base@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c # base-20261227.0.654923
+          - distro: Arch
+            arch: x86_64
+            runner: ubuntu-24.04
             kind: archive
             image: archlinux:base@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c # base-20261227.0.654923
     runs-on: ${{ matrix.runner }}
@@ -328,6 +343,32 @@ jobs:
           docker run --rm -v "$PWD/scripts:/scripts:ro" -v "$PWD/dist:/dist:ro" "$IMAGE" \
             bash /scripts/package-test.sh "$KIND" "/dist/$file" "$VERSION"
           echo "$file installs, runs and is removed on ${IMAGE%%@*} ($(uname -m))" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Here and not in the crates-io job, so a crate that does not package stops
+  # the run before the release is final, and so the third-party build scripts
+  # it runs never see crates.io's token.
+  crate:
+    name: The crate packages (cargo publish, dry run)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: ALSA headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (from rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - name: Package it and build the package, publishing nothing
+        run: cargo publish --dry-run --locked
 
   release:
     name: Files, checksums and notes
@@ -369,7 +410,7 @@ jobs:
             echo "gh attestation verify <file> -R $GITHUB_REPOSITORY"
             echo '```'
             echo
-            echo "\`<file>\` is any file of this release: an archive, a \`.deb\`, an \`.rpm\` or \`SHA256SUMS\`. Run both before installing. The packages are not signed with a GPG key; the attestation is what says where they came from."
+            echo "\`<file>\` is any file of this release: an archive, a \`.deb\`, an \`.rpm\`, the Arch package (\`.pkg.tar.zst\`) or \`SHA256SUMS\`. Run both before installing. The packages are not signed with a GPG key; the attestation is what says where they came from."
             echo
             echo "Built from commit $GITHUB_SHA by [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
           } >> notes.md
@@ -416,7 +457,7 @@ jobs:
 
   publish:
     name: Attest and publish
-    needs: [check, packages, release]
+    needs: [check, packages, crate, release]
     if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -519,3 +560,74 @@ jobs:
             gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/heads/stable -f sha="$sha"
           fi
           echo "stable is at $TAG (${sha:0:12})" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Last, because the release is final before this starts: a failure here is
+  # a crate not published, never a release undone. The maintainer re-runs this
+  # job or publishes by hand (docs/RELEASING.md). `stable` is skipped for a
+  # candidate, so the condition names what each kind of tag needs.
+  crates-io:
+    name: crates.io (the release stands without it)
+    needs: [check, publish, stable]
+    if: >-
+      !cancelled() && needs.publish.result == 'success' &&
+      ((needs.check.outputs.crate == 'publish' && needs.stable.result == 'success') ||
+      needs.check.outputs.crate == 'prove')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # who this run is, which crates.io exchanges for a token
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+      VERSION: ${{ needs.check.outputs.version }}
+      CRATE: ${{ needs.check.outputs.crate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (from rust-toolchain.toml)
+        run: rustup toolchain install
+
+      # A version can be published once, so a re-run after it worked says so
+      # and passes.
+      - name: Does crates.io have this version?
+        id: index
+        run: |
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -A "scarlett-tui release workflow" \
+            -o "$RUNNER_TEMP/index" https://index.crates.io/sc/ar/scarlett-tui
+          state=$(bash scripts/release.sh on-crates "$VERSION" "$RUNNER_TEMP/index")
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          echo "crates.io, scarlett-tui $VERSION: $state" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Refused unless the crate's settings on crates.io name this repository
+      # and this file. The action takes the token back when the job ends.
+      - name: A token from crates.io (Trusted Publishing)
+        id: auth
+        if: env.CRATE == 'prove' || steps.index.outputs.state == 'missing'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      - name: The route is proven, nothing published (candidate)
+        if: env.CRATE == 'prove'
+        run: echo "$TAG is a candidate. crates.io gave this workflow a token, and nothing was published." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # --no-verify: the crate job built this commit's package. Building it
+      # again here would run every dependency's build script beside the token.
+      - name: Publish the crate
+        if: env.CRATE == 'publish' && steps.index.outputs.state == 'missing'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          cargo publish --locked --no-verify
+          echo "Published: https://crates.io/crates/scarlett-tui/$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: What a failure here means
+        if: failure()
+        run: |
+          if [ "$CRATE" = publish ]; then
+            what="re-run this job, or follow the steps by hand"
+          else
+            what="nothing was to be published; check the trusted publisher on crates.io before the release tag"
+          fi
+          echo "::error::The GitHub release $TAG is published and stands. Only the crates.io step failed: $what (docs/RELEASING.md, \"crates.io follows the release\")."
+          echo "The GitHub release $TAG is published and stands; only the crates.io step failed." >> "$GITHUB_STEP_SUMMARY"
