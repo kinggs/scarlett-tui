@@ -26,7 +26,7 @@ his kernel driver. If you want a window instead, use his `alsa-scarlett-gui`
 
 | Part | Runs on | Needs |
 |---|---|---|
-| Terminal UI (`scarlett-tui`) | Any Linux | A supported interface, kernel 6.7+ and `alsa-lib`. PipeWire is optional (tab 5). |
+| Terminal UI (`scarlett-tui`) | Any Linux | A supported interface, a kernel with its mixer driver on ([which distributions](docs/DISTROS.md)) and `alsa-lib`. PipeWire is optional (tab 5). |
 | JSON interface (`--json`, `--daemon`) | Any Linux | The same. Any bar, script or widget can read it. |
 | Bar panel (`Panel.qml`) | Omarchy only | The Omarchy shell. It is a Quickshell QML plugin that imports Omarchy's own `qs.Ui` and `qs.Commons` libraries, so a plain Quickshell setup cannot load it as it stands ⚠ (not tested). |
 
@@ -101,11 +101,20 @@ here** — point your agent at `AGENTS.md` and `docs/HARDWARE-TESTING.md`.
 
 ### Before you install
 
-- **Linux kernel 6.7+** (mainline `snd_usb_audio` enables the `scarlett2` mixer
-  driver automatically without module options; some older kernels, such as
-  Ubuntu 22.04's 5.15, have it switched off and need
-  `options snd_usb_audio vid=0x1235 pid=0x<pid> device_setup=1`
-  ([how](docs/TROUBLESHOOTING.md#mixer-unavailable-on-an-older-kernel))).
+- **A kernel with the Scarlett mixer driver on.** Linux 6.7 and newer have
+  it on, and so do the kernels of Debian 12, Ubuntu 22.04 desktop and
+  24.04, Fedora, RHEL / AlmaLinux / Rocky 9 and 10 and Arch. Ubuntu 22.04's
+  server and cloud kernel (5.15) and Linux Mint 21 have it switched off:
+  one line switches it on
+  ([how](docs/TROUBLESHOOTING.md#mixer-unavailable-on-an-older-kernel)).
+  The system by system table, with what was run and what was only read,
+  is [docs/DISTROS.md](docs/DISTROS.md).
+  - History: until 31 December 2026 this said "Linux kernel 6.7+". That
+    is where mainline switched the driver on; distributions with older
+    kernels have carried the change since.
+- **A kernel that knows your model.** 3rd Gen needs 5.14, Clarett USB 6.7,
+  4th Gen Solo, 2i2 and 4i4 need 6.8, Vocaster 6.10
+  ([the table](docs/DISTROS.md#the-kernel-is-the-driver-on-and-does-it-know-your-model)).
 - **Large Scarlett Gen 4 (`16i16`, `18i16`, `18i20`):** require Linux `6.14+`
   FCP support and the userspace **`fcp-server`** daemon running so ALSA mixer
   controls exist. Without `fcp-server`, `scarlett-tui` detects the USB card and
@@ -583,7 +592,8 @@ Each entry in full: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 - **"Mixer unavailable" on a Scarlett 16i16, 18i16 or 18i20 4th Gen.** Start
   `fcp-server` ([more](docs/TROUBLESHOOTING.md#mixer-unavailable-on-a-large-4th-gen-scarlett)).
 - **"Mixer unavailable" on an older kernel.** The kernel's Scarlett mixer
-  driver may be switched off (Ubuntu 22.04): tab 1 shows the one line to add
+  driver may be switched off (Ubuntu 22.04's server kernel, Linux Mint 21):
+  tab 1 shows the one line to add
   ([more](docs/TROUBLESHOOTING.md#mixer-unavailable-on-an-older-kernel)).
 - **The panel says "scarlett-tui is not installed" or "Update scarlett-tui".**
   Install or update the binary yourself ([Install the binary](#install-the-binary);

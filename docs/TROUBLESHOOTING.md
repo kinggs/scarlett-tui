@@ -55,7 +55,21 @@ it on.
    enough, because the module stays loaded; not tested.
 
 If the log has no such line, the kernel may be too old to know your model
-at all ⚠; a newer kernel is then the way.
+at all ⚠; a newer kernel is then the way
+([which kernel knows which model](DISTROS.md#the-kernel-is-the-driver-on-and-does-it-know-your-model)).
+
+**On Ubuntu 22.04 a newer kernel is one command away**, and it has the
+driver on with no option: Ubuntu's own newer kernel for 22.04 (the "HWE"
+kernel). A 22.04 desktop install already runs it; a server install or a
+cloud image runs the older 5.15. Ubuntu's kernel page gives the command:
+
+```
+sudo apt install --install-recommends linux-generic-hwe-22.04
+```
+
+then restart. Tried on 31 December 2026: after it the guest ran
+6.8.0-163, the kernel log said "Mixer Driver enabled" with no option file
+in place, and the mixer was there.
 
 What was seen, on 31 December 2026, with `scarlett-tui` 0.1.2:
 
@@ -65,11 +79,15 @@ What was seen, on 31 December 2026, with `scarlett-tui` 0.1.2:
 | Ubuntu 24.04 | 6.8.0-155 | On by default | Works; 90 controls |
 | AlmaLinux 10.3 | 6.12.0-264 | On by default | Works; 90 controls |
 | Ubuntu 22.04 | 5.15.0-208 | **Off** | "Mixer unavailable"; works after the option and a module reload, or a restart |
+| Ubuntu 22.04, its HWE kernel | 6.8.0-163 | On by default | Works |
+| AlmaLinux 9.9 | 5.14.0-741 | On by default | Works (0.1.2's `.rpm` refuses to install there; the binary runs) |
 
 ⚠ Seen on one machine, in virtual machines with one Scarlett 4i4 3rd Gen
 passed through over USB. Other models and other kernels were not checked.
 This page and the README first said "older than 6.7" needs the option;
-Debian 12's 6.1 kernel does not.
+Debian 12's 6.1 kernel does not: the change that switched the driver on
+in 6.7 was also put into the 6.1 long-term kernel (from 6.1.88).
+Every system, with how each was checked: [DISTROS.md](DISTROS.md).
 
 ## The panel says scarlett-tui is not installed, or to update it
 

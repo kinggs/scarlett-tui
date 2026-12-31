@@ -25,6 +25,18 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `cargo publish`, cargo 1.100 kept running tests against the packaged
   copy's binary in this checkout.
 
+- `docs/DISTROS.md` is new: system by system, the kernel, whether the
+  Scarlett mixer driver is on by default, the install route and the sound
+  server, each marked as run on real hardware, read from the
+  distribution's source, or guessed; which kernel knows which model; and
+  what works without PipeWire. Run on 31 December 2026 against a Scarlett
+  4i4 3rd Gen passed through to virtual machines: Debian 12, Ubuntu 22.04
+  (both kernels), Ubuntu 24.04, AlmaLinux 9 and 10.
+- The README no longer says "Linux kernel 6.7+": Debian 12, Ubuntu 22.04
+  desktop and RHEL 9 run older kernels with the driver on. The
+  troubleshooting entry for an older kernel gains Ubuntu 22.04's own newer
+  kernel as a second way.
+
 ### Fixed
 - On a machine without PipeWire the TUI no longer shows a raw `pw-link`
   error in the status row. The PipeWire graph tab says that PipeWire is not
