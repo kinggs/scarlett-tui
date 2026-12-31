@@ -92,6 +92,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   advisory for it; ⚠ why it was yanked was not looked up.
 
 ### Fixed
+- If the TUI crashes, its error message now stays on the screen. The
+  terminal was already given back, but the message was printed to the
+  TUI's own screen and vanished with it, so a crash said nothing
+  (issue #71).
 - `make reload` (and `make install-plugin`) restarts the panel's daemon
   again after a binary-only change: on Omarchy 4.6.0 a plugin rescan only
   re-reads the plugin list, so it now calls `omarchy-shell shell

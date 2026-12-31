@@ -22,6 +22,10 @@ use ratatui::{
 };
 use std::collections::HashMap;
 use std::io::{self, IsTerminal};
+use std::panic;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 use std::time::{Duration, Instant};
 
 mod chrome;
@@ -225,14 +229,24 @@ fn leave_title(out: &mut impl io::Write) -> io::Result<()> {
     execute!(out, PopTitle)
 }
 
-/// RAII guard that restores raw mode, alternate screen, cursor and window
-/// title even on panic.
-struct TerminalGuard {
+/// What the TUI changed in the terminal, and whether it still has to be
+/// undone. The guard and the panic hook share one, so whichever comes first
+/// restores the terminal and the other does nothing. Twice is not harmless:
+/// a second "leave the alternate screen" also moves the cursor back to where
+/// it was saved, over the panic's message, and a second title pop takes a
+/// title some other program pushed.
+struct TerminalState {
     titled: bool,
+    changed: AtomicBool,
 }
 
-impl Drop for TerminalGuard {
-    fn drop(&mut self) {
+impl TerminalState {
+    /// Undo raw mode, the alternate screen, the hidden cursor and the window
+    /// title, the first time it is called.
+    fn restore(&self) {
+        if !self.changed.swap(false, Ordering::SeqCst) {
+            return;
+        }
         let _ = disable_raw_mode();
         let mut stdout = io::stdout();
         let _ = execute!(stdout, LeaveAlternateScreen, Show);
@@ -240,6 +254,31 @@ impl Drop for TerminalGuard {
             let _ = leave_title(&mut stdout);
         }
     }
+}
+
+/// RAII guard that restores the terminal on every way out of the TUI.
+struct TerminalGuard(Arc<TerminalState>);
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        self.0.restore();
+    }
+}
+
+/// Restore the terminal before a panic prints its message. Rust prints it
+/// before it unwinds, so with the guard alone the message went to the
+/// alternate screen and vanished with it (issue #71). Only for a panic on
+/// the calling thread: one in a helper thread (`src/pipewire.rs`) does not
+/// end the TUI, which still needs its screen.
+fn restore_before_panic_message(state: Arc<TerminalState>) {
+    let tui_thread = thread::current().id();
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        if thread::current().id() == tui_thread {
+            state.restore();
+        }
+        previous(info);
+    }));
 }
 
 pub struct App {
@@ -981,7 +1020,12 @@ pub fn run_tui(card_override: Option<u32>, opts: RenderOpts) -> io::Result<()> {
         }
         return Err(e);
     }
-    let _guard = TerminalGuard { titled };
+    let state = Arc::new(TerminalState {
+        titled,
+        changed: AtomicBool::new(true),
+    });
+    let _guard = TerminalGuard(Arc::clone(&state));
+    restore_before_panic_message(state);
 
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
@@ -1006,6 +1050,16 @@ pub fn run_tui(card_override: Option<u32>, opts: RenderOpts) -> io::Result<()> {
     result
 }
 
+/// A deliberate panic with the first frame on the screen, for
+/// `tests/tui_panic.rs`. Debug builds only: a release binary has neither the
+/// variable nor the panic.
+#[cfg(debug_assertions)]
+fn panic_if_asked() {
+    if std::env::var_os("SCARLETT_TUI_TEST_PANIC").is_some() {
+        panic!("deliberate test panic");
+    }
+}
+
 fn run_loop(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     app: &mut App,
@@ -1013,6 +1067,8 @@ fn run_loop(
     while !app.should_quit {
         app.tick();
         terminal.draw(|f| app.render(f))?;
+        #[cfg(debug_assertions)]
+        panic_if_asked();
         if event::poll(Duration::from_millis(50))?
             && let Event::Key(k) = event::read()?
             && k.kind == KeyEventKind::Press
