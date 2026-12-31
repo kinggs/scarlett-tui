@@ -32,7 +32,7 @@ setting. "Checked" says how that is known:
 
 | System | Kernel | Driver | Checked | Install | Sound server |
 |---|---|---|---|---|---|
-| Arch, Omarchy | 7.3 | On | run (the development machine) | The Arch package with `pacman -U` (from the version after 0.1.2, `x86_64` only; it was run on Arch's userland in a container), `mise`, archive, cargo; AUR not published | PipeWire |
+| Arch, Omarchy | 7.3 | On | run (the development machine) | The Arch package with `pacman -U` (from 0.1.3, `x86_64` only; it was run on Arch's userland in a container), `mise`, archive, cargo; AUR not published | PipeWire |
 | Debian 13 | 6.12 | On | version | `.deb` | PipeWire |
 | Debian 12 | 6.1.0-59 | On | run | `.deb` | PipeWire with GNOME |
 | Debian 11 | 5.10 | Off, and no 3rd Gen support | source | None: glibc 2.31 is too old for the binaries; support ended in August 2026 | PulseAudio |
@@ -45,9 +45,9 @@ setting. "Checked" says how that is known:
 | Pop!_OS 22.04, 24.04 | 7.x | On | version | `.deb` | PipeWire |
 | Fedora 44, 45 | 7.3 | On | version; the `.rpm` was run on Fedora 45's userland in a container | `.rpm`; Copr is prepared, not set up | PipeWire |
 | AlmaLinux, Rocky, RHEL 10 | 6.12.0-264 | On | run (AlmaLinux 10.3) | `.rpm` | PipeWire |
-| AlmaLinux, Rocky, RHEL 9 | 5.14.0-741 | On (off before 9.4 ⚠) | run (AlmaLinux 9.9) | `.rpm` from the version after 0.1.2; see [below](#known-faults-in-012) | PipeWire |
-| openSUSE Leap 16.0, 16.1 | 6.12 | On | source (16.0); the fixed `.rpm` was run on both userlands in containers | `.rpm` from the version after 0.1.2 | PipeWire ⚠ |
-| openSUSE Tumbleweed | 7.4 | On | version; the fixed `.rpm` was run on its userland in a container | `.rpm` from the version after 0.1.2 | PipeWire ⚠ |
+| AlmaLinux, Rocky, RHEL 9 | 5.14.0-741 | On (off before 9.4 ⚠) | run (AlmaLinux 9.9) | `.rpm` from 0.1.3; see [below](#known-faults-in-012) | PipeWire |
+| openSUSE Leap 16.0, 16.1 | 6.12 | On | source (16.0); the fixed `.rpm` was run on both userlands in containers | `.rpm` from 0.1.3 | PipeWire ⚠ |
+| openSUSE Tumbleweed | 7.4 | On | version; the fixed `.rpm` was run on its userland in a container | `.rpm` from 0.1.3 | PipeWire ⚠ |
 | openSUSE Leap 15.6 | 6.4 | On once updated | source | The same; support ended in April 2026 | PulseAudio |
 | NixOS 26.11 | 6.18 | On | version; the flake was built and started in a Nix container | The flake | PipeWire |
 
@@ -108,8 +108,8 @@ interface, for tab 5.
 |---|---|---|
 | Tabs 1 to 4: meters, inputs, outputs, routing, the mix matrix | Work | Work |
 | `--list`, `--json`, `--meters`, `--daemon`, `--report` | Work | Work; `pipewire_available` is `false` |
-| Tab 5, PipeWire graph | Shows the links to the interface | Says PipeWire is not available (from the version after 0.1.2; 0.1.2 shows a `pw-link` error in the status row and an empty tab) |
-| The header's `PW` | A count of links | `PW n/a` (from the version after 0.1.2) |
+| Tab 5, PipeWire graph | Shows the links to the interface | Says PipeWire is not available (from 0.1.3; 0.1.2 shows a `pw-link` error in the status row and an empty tab) |
+| The header's `PW` | A count of links | `PW n/a` (from 0.1.3) |
 
 `pw-link` and `pw-dump` are the two programs it asks; the packages only
 suggest the package that holds them (`pipewire-bin` on Debian and Ubuntu,
@@ -121,24 +121,27 @@ desktop) was not run.
 
 ## Known faults in 0.1.2
 
-Found on 31 December 2026, fixed in the version after it:
+Found on 31 December 2026, fixed in 0.1.3:
 
 - **The `.rpm` does not install on openSUSE.** It asks for a package
   named `libgcc`, which is Fedora's name; `zypper` answers "nothing
   provides 'libgcc'" (run in Leap 15.6, Leap 16.0 and Tumbleweed
-  containers). Until then: `mise`, the archive or cargo. The fixed
+  containers). On 0.1.2: `mise`, the archive or cargo. The fixed
   package asks for the libraries themselves (`libasound.so.2`,
   `libgcc_s.so.1`), which every distribution provides under its own
   package name.
 - **The `.rpm` refuses RHEL, AlmaLinux and Rocky 9.** It asks for glibc
   2.35; they have 2.34, which is all the binary needs (run on AlmaLinux
   9.9 with the dependency check switched off: `--list`, `--json` and
-  `--meters` read the interface). Until then: `mise`, the archive or
+  `--meters` read the interface). On 0.1.2: `mise`, the archive or
   cargo. The fixed package asks for what the binary asks for, and the
   release workflow installs it on AlmaLinux 9 and openSUSE Leap 16.0
   before publishing.
 - **The TUI words two states badly**: a machine without PipeWire, and the
   tabs behind "Mixer unavailable" (run on Ubuntu 22.04).
+- **Without PipeWire, `--daemon` writes a `pw-link` line to its event log
+  about once a minute** for as long as it runs. From 0.1.3 the log gets
+  one line when PipeWire stops answering and one when it answers again.
 
 ## How the "run" rows were made
 
@@ -155,7 +158,7 @@ five tabs are opened in a 95×30 terminal over SSH. No control is written.
 - ⚠ aarch64 was not run with an interface on any system. The release
   workflow installs and starts the aarch64 packages on Debian 12, Ubuntu
   24.04, Fedora 45, AlmaLinux 9 and openSUSE Leap 16.0 before publishing,
-  without a device (the last two from the version after 0.1.2).
+  without a device (the last two from 0.1.3).
 - ⚠ RHEL and Rocky themselves were not run; AlmaLinux stands for them.
 
 The release workflow's own install tests (every file installed, started

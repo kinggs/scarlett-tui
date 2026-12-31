@@ -140,7 +140,7 @@ package.
 | [`.rpm`](#fedora-rhel-and-opensuse-the-rpm) | Fedora; RHEL, AlmaLinux and Rocky 9+; openSUSE | Yes | A system package: from 0.1.2, on RHEL 9 and openSUSE from the version after it |
 | [`cargo binstall`, `cargo install`](#cargo) | Any distro with Rust's `cargo` | No | The release archive, or a build, from 0.1.2 |
 | [Nix](#nix) | NixOS, or Nix on any distro | No | A build from source |
-| [Arch package](#arch-and-omarchy-the-package) | Arch, Omarchy and relatives, `x86_64` only | Yes | A pacman package, from the version after 0.1.2; no automatic updates |
+| [Arch package](#arch-and-omarchy-the-package) | Arch, Omarchy and relatives, `x86_64` only | Yes | A pacman package, from 0.1.3; no automatic updates |
 | [Arch `PKGBUILD`](#arch-the-pkgbuild) | Arch and its relatives | Yes | A pacman package you build |
 | [The release archive, by hand](#the-release-archive-by-hand) | Any distro | No | The binary in `~/.local/bin` |
 | [From source](#from-source) | Any distro | No | A build from a checkout |
@@ -150,7 +150,7 @@ Every file of a release (the archives, the packages and
 kinggs/scarlett-tui` passes only for a file this repository's release
 workflow built. Each package was installed, started and removed in clean
 containers before the release was published: the `.deb` on Debian 12 and
-Ubuntu 24.04, the `.rpm` on Fedora and, after 0.1.2, on AlmaLinux 9 and
+Ubuntu 24.04, the `.rpm` on Fedora and, from 0.1.3, on AlmaLinux 9 and
 openSUSE Leap, the Arch package on Arch ([docs/RELEASING.md](docs/RELEASING.md)). The packages
 carry no GPG signature.
 
@@ -236,7 +236,7 @@ github:kinggs/scarlett-tui` keeps it. Not in nixpkgs.
 
 #### Arch and Omarchy: the package
 
-From the version after 0.1.2, `x86_64` only. In a new, empty folder, with
+From 0.1.3, `x86_64` only. In a new, empty folder, with
 the GitHub CLI (`github-cli`), logged in (`gh auth login`):
 
 ```sh

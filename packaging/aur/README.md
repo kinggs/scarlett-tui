@@ -13,7 +13,7 @@ Both install `/usr/bin/scarlett-tui`, the licence, the docs and a plain
 why). The Omarchy bar panel is not packaged: `omarchy plugin add`
 installs it.
 
-**Beside the release's own Arch package.** From the version after 0.1.2
+**Beside the release's own Arch package.** From 0.1.3
 each GitHub release carries a built package, installed with `pacman -U`
 ([docs/RELEASING.md](../../docs/RELEASING.md#the-arch-package)). It is
 named `scarlett-tui`, as the source recipe here is, on purpose:

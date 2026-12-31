@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-31
+
 ### Added
 - Each release carries an Arch package for `x86_64`,
   `scarlett-tui-<version>-1-x86_64.pkg.tar.zst`, installed with `pacman -U`:
@@ -56,7 +58,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The `.rpm` installs on openSUSE, and on RHEL, AlmaLinux and Rocky 9. The
   0.1.2 `.rpm` does not: it asked for a package named `libgcc`, which
   openSUSE does not have, and for glibc 2.35, though the program needs only
-  2.34. From the next version it asks for the libraries themselves, which
+  2.34. From 0.1.3 it asks for the libraries themselves, which
   every one of these distributions provides, and both packages ask for the
   glibc the program needs. Before a release is published, the `.rpm` is now
   also installed, started and removed on AlmaLinux 9 and openSUSE Leap 16.0.
@@ -517,7 +519,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   now shows in full (`2.0.2464.0`) instead of "FW 2". Scripts that read
   `firmware` as a number must parse the string.
 
-[Unreleased]: https://github.com/kinggs/scarlett-tui/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/kinggs/scarlett-tui/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/kinggs/scarlett-tui/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/kinggs/scarlett-tui/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/kinggs/scarlett-tui/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kinggs/scarlett-tui/releases/tag/v0.1.0

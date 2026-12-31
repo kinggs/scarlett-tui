@@ -179,7 +179,7 @@ jobs:
     # headers: the same Ubuntu 22.04 image (glibc 2.35, its own
     # libasound2-dev) on an x86_64 and an arm64 runner. Pinned by digest.
     runs-on: ${{ matrix.runner }}
-    container: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f # read 31 December 2026
     timeout-minutes: 40
     permissions:
       contents: read
