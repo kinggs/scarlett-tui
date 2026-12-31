@@ -11,7 +11,7 @@ terminal window. Written in Rust with Ratatui, it talks straight to the
 mainline Linux kernel's `scarlett2` / FCP ALSA driver through `libasound`.
 
 **Install:** `mise use -g github:kinggs/scarlett-tui` on any distro, a
-`.deb` or `.rpm` from the
+`.deb`, `.rpm` or Arch package from the
 [latest release](https://github.com/kinggs/scarlett-tui/releases/latest),
 `cargo binstall`, Nix, or a checkout: every route is under
 [Install](#install).
@@ -26,7 +26,7 @@ his kernel driver. If you want a window instead, use his `alsa-scarlett-gui`
 
 | Part | Runs on | Needs |
 |---|---|---|
-| Terminal UI (`scarlett-tui`) | Any Linux | A supported interface, kernel 6.7+ and `alsa-lib`. PipeWire is optional (tab 5). |
+| Terminal UI (`scarlett-tui`) | Any Linux | A supported interface, a kernel with its mixer driver on ([which distributions](docs/DISTROS.md)) and `alsa-lib`. PipeWire is optional (tab 5). |
 | JSON interface (`--json`, `--daemon`) | Any Linux | The same. Any bar, script or widget can read it. |
 | Bar panel (`Panel.qml`) | Omarchy only | The Omarchy shell. It is a Quickshell QML plugin that imports Omarchy's own `qs.Ui` and `qs.Commons` libraries, so a plain Quickshell setup cannot load it as it stands ⚠ (not tested). |
 
@@ -101,11 +101,20 @@ here** — point your agent at `AGENTS.md` and `docs/HARDWARE-TESTING.md`.
 
 ### Before you install
 
-- **Linux kernel 6.7+** (mainline `snd_usb_audio` enables the `scarlett2` mixer
-  driver automatically without module options; some older kernels, such as
-  Ubuntu 22.04's 5.15, have it switched off and need
-  `options snd_usb_audio vid=0x1235 pid=0x<pid> device_setup=1`
-  ([how](docs/TROUBLESHOOTING.md#mixer-unavailable-on-an-older-kernel))).
+- **A kernel with the Scarlett mixer driver on.** Linux 6.7 and newer have
+  it on, and so do the kernels of Debian 12, Ubuntu 22.04 desktop and
+  24.04, Fedora, RHEL / AlmaLinux / Rocky 9 and 10 and Arch. Ubuntu 22.04's
+  server and cloud kernel (5.15) and Linux Mint 21 have it switched off:
+  one line switches it on
+  ([how](docs/TROUBLESHOOTING.md#mixer-unavailable-on-an-older-kernel)).
+  The system by system table, with what was run and what was only read,
+  is [docs/DISTROS.md](docs/DISTROS.md).
+  - History: until 31 December 2026 this said "Linux kernel 6.7+". That
+    is where mainline switched the driver on; distributions with older
+    kernels have carried the change since.
+- **A kernel that knows your model.** 3rd Gen needs 5.14, Clarett USB 6.7,
+  4th Gen Solo, 2i2 and 4i4 need 6.8, Vocaster 6.10
+  ([the table](docs/DISTROS.md#the-kernel-is-the-driver-on-and-does-it-know-your-model)).
 - **Large Scarlett Gen 4 (`16i16`, `18i16`, `18i20`):** require Linux `6.14+`
   FCP support and the userspace **`fcp-server`** daemon running so ALSA mixer
   controls exist. Without `fcp-server`, `scarlett-tui` detects the USB card and
@@ -119,28 +128,31 @@ here** — point your agent at `AGENTS.md` and `docs/HARDWARE-TESTING.md`.
 
 Pick one route. Each puts one `scarlett-tui` on your `PATH`, and
 `scarlett-tui --version` prints the version you have. The release builds
-are for `x86_64` and `aarch64` Linux with glibc 2.35 or newer (Debian 12,
-Ubuntu 22.04, Fedora 36 and later). None of these routes waits for a
-distribution to accept a package.
+are for `x86_64` and `aarch64` Linux with glibc 2.34 or newer (RHEL 9,
+Debian 12, Ubuntu 22.04, openSUSE Leap 16 and later, and every current
+Fedora). None of these routes waits for a distribution to accept a
+package.
 
 | Route | Where | Root | What you get |
 |---|---|---|---|
 | [`mise`](#mise-any-distro-no-root) | Any distro | No | The release archive, in mise's own folder |
 | [`.deb`](#debian-and-ubuntu-the-deb) | Debian 12+, Ubuntu 22.04+ and their relatives | Yes | A system package, from 0.1.2 |
-| [`.rpm`](#fedora-the-rpm) | Fedora and its relatives | Yes | A system package, from 0.1.2 |
+| [`.rpm`](#fedora-rhel-and-opensuse-the-rpm) | Fedora; RHEL, AlmaLinux and Rocky 9+; openSUSE | Yes | A system package: from 0.1.2, on RHEL 9 and openSUSE from the version after it |
 | [`cargo binstall`, `cargo install`](#cargo) | Any distro with Rust's `cargo` | No | The release archive, or a build, from 0.1.2 |
 | [Nix](#nix) | NixOS, or Nix on any distro | No | A build from source |
+| [Arch package](#arch-and-omarchy-the-package) | Arch, Omarchy and relatives, `x86_64` only | Yes | A pacman package, from 0.1.3; no automatic updates |
 | [Arch `PKGBUILD`](#arch-the-pkgbuild) | Arch and its relatives | Yes | A pacman package you build |
 | [The release archive, by hand](#the-release-archive-by-hand) | Any distro | No | The binary in `~/.local/bin` |
 | [From source](#from-source) | Any distro | No | A build from a checkout |
 
-Every file of a release (the archives, the `.deb` and `.rpm`, and
+Every file of a release (the archives, the packages and
 `SHA256SUMS`) has a build attestation: `gh attestation verify <file> --repo
 kinggs/scarlett-tui` passes only for a file this repository's release
-workflow built. Each package was installed, started and removed in a clean
-Debian 12, Ubuntu 24.04 and Fedora container before the release was
-published ([docs/RELEASING.md](docs/RELEASING.md)). The packages carry no
-GPG signature.
+workflow built. Each package was installed, started and removed in clean
+containers before the release was published: the `.deb` on Debian 12 and
+Ubuntu 24.04, the `.rpm` on Fedora and, from 0.1.3, on AlmaLinux 9 and
+openSUSE Leap, the Arch package on Arch ([docs/RELEASING.md](docs/RELEASING.md)). The packages
+carry no GPG signature.
 
 #### mise (any distro, no root)
 
@@ -174,22 +186,28 @@ are only suggested: tab 5 and `--report` use them when they are there.
 `sudo apt remove scarlett-tui` removes it. A newer release is the same
 two steps again; there is no apt repository to follow.
 
-#### Fedora: the `.rpm`
+#### Fedora, RHEL and openSUSE: the `.rpm`
 
-From version 0.1.2. Download `scarlett-tui-<version>-1.x86_64.rpm` (or
+From version 0.1.2; on openSUSE and on RHEL, AlmaLinux and Rocky 9 from
+the version after it (the 0.1.2 `.rpm` does not install there). Download `scarlett-tui-<version>-1.x86_64.rpm` (or
 `.aarch64.rpm`) from the
 [latest release](https://github.com/kinggs/scarlett-tui/releases/latest),
 then, in that folder:
 
 ```sh
-sudo dnf install ./scarlett-tui-*.rpm
+sudo dnf install ./scarlett-tui-*.rpm                            # Fedora, RHEL, AlmaLinux, Rocky
+sudo zypper install --allow-unsigned-rpm ./scarlett-tui-*.rpm    # openSUSE
 scarlett-tui --version
 ```
 
-It installs the same files and depends on `alsa-lib`; `pipewire-utils`
-and `alsa-utils` are only suggested. `sudo dnf remove scarlett-tui`
-removes it. A Copr repository, which would bring updates through `dnf`,
-is prepared but not set up
+`zypper` stops at a file with no GPG signature unless it is told;
+`gh attestation verify`, above, is the check of where the file came from.
+The package installs the same files as the `.deb` and depends on ALSA's
+library (`alsa-lib`; `libasound2` on openSUSE). The tools for tab 5
+(`pipewire-utils`; `pipewire-tools` on openSUSE) and for `--report`
+(`alsa-utils`) are only suggested. `sudo dnf remove scarlett-tui` or
+`sudo zypper remove scarlett-tui` removes it. A Copr repository, which
+would bring updates through `dnf`, is prepared but not set up
 ([packaging/rpm](packaging/rpm/README.md)).
 
 #### cargo
@@ -215,6 +233,30 @@ The flake builds from source with the Rust of the nixpkgs revision it
 pins; there is no binary cache, so the first run compiles
 ([packaging/nix](packaging/nix/README.md)). `nix profile add
 github:kinggs/scarlett-tui` keeps it. Not in nixpkgs.
+
+#### Arch and Omarchy: the package
+
+From 0.1.3, `x86_64` only. In a new, empty folder, with
+the GitHub CLI (`github-cli`), logged in (`gh auth login`):
+
+```sh
+gh release download --repo kinggs/scarlett-tui --pattern "scarlett-tui-*.pkg.tar.zst"
+gh attestation verify scarlett-tui-*.pkg.tar.zst --repo kinggs/scarlett-tui
+sudo pacman -U ./scarlett-tui-*.pkg.tar.zst
+scarlett-tui --version
+```
+
+Without `gh`, download the file from the
+[latest release](https://github.com/kinggs/scarlett-tui/releases/latest)
+in a browser and start at the `pacman` line; its origin is then not
+checked. The package installs the same files as the `.deb` and brings
+`alsa-lib`; `pipewire` (tab 5) and `alsa-utils` (`--report`) are optional
+dependencies.
+
+It is one file, not a repository: `pacman -Syu` does not update it. To
+update, take the same steps again in a new folder. `sudo pacman -R
+scarlett-tui` removes it. It is not on the AUR, where new accounts cannot
+be registered (31 December 2026).
 
 #### Arch: the `PKGBUILD`
 
@@ -583,7 +625,8 @@ Each entry in full: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 - **"Mixer unavailable" on a Scarlett 16i16, 18i16 or 18i20 4th Gen.** Start
   `fcp-server` ([more](docs/TROUBLESHOOTING.md#mixer-unavailable-on-a-large-4th-gen-scarlett)).
 - **"Mixer unavailable" on an older kernel.** The kernel's Scarlett mixer
-  driver may be switched off (Ubuntu 22.04): tab 1 shows the one line to add
+  driver may be switched off (Ubuntu 22.04's server kernel, Linux Mint 21):
+  tab 1 shows the one line to add
   ([more](docs/TROUBLESHOOTING.md#mixer-unavailable-on-an-older-kernel)).
 - **The panel says "scarlett-tui is not installed" or "Update scarlett-tui".**
   Install or update the binary yourself ([Install the binary](#install-the-binary);
@@ -602,8 +645,9 @@ Each entry in full: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 The TUI and the daemon keep a small event log at
 `~/.local/state/scarlett-tui/scarlett-tui.log` (or under `$XDG_STATE_HOME`).
 It records events, never meter data: card connects and disconnects, failed
-writes and readbacks, rebuilds, `pw-link` errors, daemon starts and stops,
-clip latches. It is about 256 KB with one rotated copy (`.1`), and stays on
+writes and readbacks, rebuilds, PipeWire becoming unavailable and answering
+again, failed `pw-link` disconnects, daemon starts and stops, clip latches.
+It is about 256 KB with one rotated copy (`.1`), and stays on
 your machine unless you attach it. `SCARLETT_TUI_LOG=off` turns it off;
 `SCARLETT_TUI_LOG=debug` also records every write. One-shot commands such as
 `--json` log only at `debug`.
@@ -655,7 +699,8 @@ omarchy plugin remove io.github.kinggs.scarlett-tui
 ```
 
 A package is removed by the tool that installed it (`sudo apt remove
-scarlett-tui`, `sudo dnf remove scarlett-tui`, `sudo pacman -R
+scarlett-tui`, `sudo dnf remove scarlett-tui`, `sudo zypper remove
+scarlett-tui`, `sudo pacman -R
 scarlett-tui-bin`), and a mise install with `mise uninstall
 github:kinggs/scarlett-tui`. None of them touches the event log.
 

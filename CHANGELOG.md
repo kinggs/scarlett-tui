@@ -7,6 +7,21 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-31
+
+### Added
+- Each release carries an Arch package for `x86_64`,
+  `scarlett-tui-<version>-1-x86_64.pkg.tar.zst`, installed with `pacman -U`:
+  the same program and files as the `.deb` and the `.rpm`. It is one file,
+  not a repository, so `pacman -Syu` does not update it. Before a release is
+  published it is installed, started and removed in a clean Arch container.
+  There is none for `aarch64`, because the official Arch image, and so the
+  install test, is `x86_64` only.
+- The release workflow publishes the crate to crates.io, after the GitHub
+  release and with no stored token (Trusted Publishing). A candidate only
+  proves that crates.io gives it a token; every run checks that the crate
+  packages before anything is published. 0.1.2 was published by hand.
+
 ### Changed
 - The AUR packages in `packaging/aur/` are at 0.1.2 (not yet published to
   the AUR), and the container images CI builds and tests in were
@@ -24,13 +39,38 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   end by deleting `target/package` and the crate's build output: after
   `cargo publish`, cargo 1.100 kept running tests against the packaged
   copy's binary in this checkout.
+- `docs/DISTROS.md` is new: system by system, the kernel, whether the
+  Scarlett mixer driver is on by default, the install route and the sound
+  server, each marked as run on real hardware, read from the
+  distribution's source, or guessed; which kernel knows which model; and
+  what works without PipeWire. Run on 31 December 2026 against a Scarlett
+  4i4 3rd Gen passed through to virtual machines: Debian 12, Ubuntu 22.04
+  (both kernels), Ubuntu 24.04, AlmaLinux 9 and 10.
+- The README no longer says "Linux kernel 6.7+": Debian 12, Ubuntu 22.04
+  desktop and RHEL 9 run older kernels with the driver on. The
+  troubleshooting entry for an older kernel gains Ubuntu 22.04's own newer
+  kernel as a second way, what to do when another sound card already has
+  an `options snd_usb_audio` line (one line for both, by position), that a
+  replug is not enough, and why the packages do not set the option
+  themselves. Each was tried on Ubuntu 22.04's 5.15 kernel.
 
 ### Fixed
+- The `.rpm` installs on openSUSE, and on RHEL, AlmaLinux and Rocky 9. The
+  0.1.2 `.rpm` does not: it asked for a package named `libgcc`, which
+  openSUSE does not have, and for glibc 2.35, though the program needs only
+  2.34. From 0.1.3 it asks for the libraries themselves, which
+  every one of these distributions provides, and both packages ask for the
+  glibc the program needs. Before a release is published, the `.rpm` is now
+  also installed, started and removed on AlmaLinux 9 and openSUSE Leap 16.0.
 - On a machine without PipeWire the TUI no longer shows a raw `pw-link`
   error in the status row. The PipeWire graph tab says that PipeWire is not
   available, why, and that the other tabs work without it, and the header
   shows `PW n/a` instead of `PW 0`. It returns to normal when PipeWire
   answers again (`r`, or opening the tab).
+- On a machine without PipeWire the bar panel's daemon no longer adds a
+  `pw-link -l failed` line to the event log every minute. The log gets one
+  line when PipeWire becomes unavailable, with the reason, and one when it
+  answers again.
 - When the interface has no mixer controls, tab 1 shows only the advice
   that fits the model. On an older kernel with the Scarlett mixer driver
   switched off (seen on Ubuntu 22.04) that is the exact `options` line for
@@ -479,7 +519,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   now shows in full (`2.0.2464.0`) instead of "FW 2". Scripts that read
   `firmware` as a number must parse the string.
 
-[Unreleased]: https://github.com/kinggs/scarlett-tui/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/kinggs/scarlett-tui/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/kinggs/scarlett-tui/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/kinggs/scarlett-tui/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/kinggs/scarlett-tui/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kinggs/scarlett-tui/releases/tag/v0.1.0

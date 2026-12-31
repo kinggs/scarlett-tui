@@ -3,7 +3,7 @@
 # in a clean distribution. .github/workflows/release.yml runs it on every
 # file before anything is published (docs/RELEASING.md, "The install tests").
 #
-#   package-test.sh <deb|rpm|archive> <file> <version>
+#   package-test.sh <deb|rpm|pkg|archive> <file> <version>
 #
 # <version> is what `scarlett-tui --version` must print. Runs as root in a
 # throwaway container and nowhere else: it installs and removes packages.
@@ -12,9 +12,10 @@
 #   podman run --rm -v "$PWD:/repo:ro" -v "$PWD/dist:/dist:ro" ubuntu:24.04 \
 #     bash /repo/scripts/package-test.sh deb /dist/<file>.deb 0.1.2
 #
-# deb needs apt (Debian, Ubuntu), rpm needs dnf (Fedora), archive needs
-# pacman (Arch: the release archive's binary, no package). Needs the network
-# for the dependencies, and jq and script(1) for the checks. No Scarlett.
+# deb needs apt (Debian, Ubuntu), rpm needs dnf (Fedora, RHEL and its
+# rebuilds) or zypper (openSUSE), pkg and archive need pacman (Arch: its
+# package, and the release archive's binary). Needs the network for the
+# dependencies, and jq and script(1) for the checks. No Scarlett.
 set -euo pipefail
 
 fail() {
@@ -46,6 +47,13 @@ echo "package-test: a line from before" >"$log"
 # The package goes in before the tools the checks need, so none of their
 # dependencies can stand in for one it forgot to name.
 want=()
+# Arch is a rolling distribution: brought up to date first, the keyring before
+# the rest, as .github/workflows/packaging.yml does.
+arch_update() {
+  pacman -Sy --noconfirm --needed archlinux-keyring >/dev/null
+  pacman -Su --noconfirm --needed "$@" >/dev/null
+}
+
 case $kind in
 deb)
   apt-get update -qq
@@ -55,22 +63,42 @@ deb)
   list=$(dpkg -L scarlett-tui)
   want=("$bin" "$desktop" "$doc/copyright" "$doc/THIRD-PARTY-LICENSES.txt")
   have=$(dpkg-query -W -f '${Version}' scarlett-tui)
+  candidate="$version~*"
   older() { dpkg --compare-versions "$1" lt "$2"; }
   ;;
 rpm)
-  dnf install -y "$file"
-  dnf install -y -q jq util-linux-script >/dev/null
+  if command -v dnf >/dev/null; then
+    dnf install -y "$file"
+    # script(1) by its path: util-linux-script on Fedora, util-linux on RHEL.
+    dnf install -y -q jq /usr/bin/script >/dev/null
+  else
+    # The packages carry no GPG signature (docs/RELEASING.md); zypper stops
+    # for that, dnf does not for a local file.
+    zypper --non-interactive install --allow-unsigned-rpm "$file"
+    zypper --non-interactive --quiet install jq util-linux >/dev/null
+  fi
   bin=/usr/bin/scarlett-tui
   list=$(rpm -ql scarlett-tui)
   want=("$bin" "$desktop" "$lic/LICENSE" "$lic/THIRD-PARTY-LICENSES.txt")
   have=$(rpm -q --qf '%{VERSION}' scarlett-tui)
+  candidate="$version~*"
   older() { [ "$(rpm --eval "%{lua:print(rpm.vercmp('$1', '$2'))}")" = -1 ]; }
   ;;
+pkg)
+  arch_update
+  pacman -U --noconfirm "$file"
+  pacman -S --noconfirm --needed jq util-linux >/dev/null
+  bin=/usr/bin/scarlett-tui
+  list=$(pacman -Qlq scarlett-tui)
+  want=("$bin" "$desktop" "$lic/LICENSE" "$lic/THIRD-PARTY-LICENSES.txt")
+  have=$(pacman -Q scarlett-tui)
+  have=${have#* } have=${have%-*}
+  # pacman's order: 0.1.2rc.1 is older than 0.1.2, 0.1.2.rc.1 is not.
+  candidate="${version}[A-Za-z]*"
+  older() { [ "$(vercmp "$1" "$2")" = -1 ]; }
+  ;;
 archive)
-  # A rolling distribution: brought up to date first, the keyring before the
-  # rest, as .github/workflows/packaging.yml does.
-  pacman -Sy --noconfirm --needed archlinux-keyring >/dev/null
-  pacman -Su --noconfirm --needed alsa-lib >/dev/null
+  arch_update alsa-lib
   pacman -S --noconfirm --needed jq util-linux >/dev/null
   tar -xzf "$file" -C "$work"
   dir="$work/$(basename "$file" .tar.gz)"
@@ -78,7 +106,7 @@ archive)
   list=$(find "$dir" -type f)
   for f in scarlett-tui LICENSE README.md CREDITS.md CHANGELOG.md THIRD-PARTY-LICENSES.txt; do want+=("$dir/$f"); done
   ;;
-*) fail "unknown kind $kind (deb, rpm or archive)" ;;
+*) fail "unknown kind $kind (deb, rpm, pkg or archive)" ;;
 esac
 
 if [ "$kind" != archive ]; then
@@ -86,8 +114,9 @@ if [ "$kind" != archive ]; then
   # Compared as files: on Fedora /usr/sbin is the same folder as /usr/bin.
   [ "$(command -v scarlett-tui)" -ef "$bin" ] || fail "scarlett-tui is not $bin on PATH"
   [ "$(stat -c '%a %U' "$desktop")" = "644 root" ] || fail "$desktop is not root's with mode 644"
+  # shellcheck disable=SC2053 # $candidate is a pattern
   # The release's own version, or one that sorts before it.
-  [ "$have" = "$version" ] || { [[ $have == "$version~"* ]] && older "$have" "$version"; } ||
+  [ "$have" = "$version" ] || { [[ $have == $candidate ]] && older "$have" "$version"; } ||
     fail "the package's version $have is neither $version nor a candidate older than it"
   echo "ok: the package's version is $have"
 fi
@@ -164,7 +193,8 @@ echo "ok: the TUI starts, q ends it with exit 0, the terminal is as it was"
 
 case $kind in
 deb) apt-get remove -y scarlett-tui ;;
-rpm) dnf remove -y scarlett-tui ;;
+rpm) if command -v dnf >/dev/null; then dnf remove -y scarlett-tui; else zypper --non-interactive remove scarlett-tui; fi ;;
+pkg) pacman -R --noconfirm scarlett-tui ;;
 archive) rm -r -- "$dir" ;;
 esac
 for f in "$bin" "$desktop" "$doc" "$lic"; do
