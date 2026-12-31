@@ -8,8 +8,11 @@
 #   release.sh tag <tag>                    the tag is v<version> or v<version>-<pre>
 #                                           and CHANGELOG.md has a section for it;
 #                                           prints tag=, version=, prerelease=, section=
+#                                           and crate=: publish (to crates.io) for
+#                                           v<version> only, prove (the token, nothing
+#                                           published) for a candidate
 #   release.sh dry-run                      the same lines for a dry run: the tag
-#                                           v<version>-dry-run, notes from Unreleased if
+#                                           v<version>-dry-run, crate=none, notes from Unreleased if
 #                                           it has a line, else the newest section
 #   release.sh notes <section> <out>        the release notes: CHANGELOG.md's section
 #   release.sh on-main <commit> <main>      the tag's commit is on main
@@ -41,6 +44,10 @@
 #                                           .deb, two .rpm and one Arch package in
 #                                           <dir>; writes and checks SHA256SUMS over
 #                                           all seven
+#   release.sh on-crates <version> <index>  whether crates.io has that version:
+#                                           prints published or missing. <index> is
+#                                           the crate's file from the sparse index;
+#                                           <version> must be Cargo.toml's
 #   release.sh same <built> <downloaded>    what GitHub holds is what was built:
 #                                           the same file names, SHA256SUMS byte
 #                                           for byte, every downloaded file passes
@@ -207,7 +214,7 @@ tag)
   t=$1
   case $t in
   "v$v")
-    pre=false
+    pre=false crate=publish
     has_section "$v" ||
       refuse "CHANGELOG.md has no section \"## [$v]\" with a line in it: fold Unreleased into it in the commit before the tag"
     sec=$v
@@ -215,7 +222,9 @@ tag)
   "v$v"-*)
     printf '%s' "${t#"v$v"-}" | grep -Eqx '[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*' ||
       refuse "the tag $t has a pre-release suffix that is not SemVer (dot-separated letters, digits and hyphens)"
-    pre=true
+    # Never "publish": Cargo.toml's version is the release's, so publishing a
+    # candidate would use up the release's version on crates.io for good.
+    pre=true crate=prove
     # A release candidate's notes: its own section if it has one, else the
     # version's.
     if has_section "${t#v}"; then
@@ -228,7 +237,7 @@ tag)
     ;;
   *) refuse "the tag $t is not v$v or v$v-<pre-release>: Cargo.toml and manifest.json say $v" ;;
   esac
-  printf 'tag=%s\nversion=%s\nprerelease=%s\nsection=%s\n' "$t" "$v" "$pre" "$sec"
+  printf 'tag=%s\nversion=%s\nprerelease=%s\nsection=%s\ncrate=%s\n' "$t" "$v" "$pre" "$sec" "$crate"
   ;;
 dry-run)
   [ $# -eq 0 ] || usage
@@ -241,7 +250,7 @@ dry-run)
       refuse "CHANGELOG.md has nothing for a dry run: Unreleased is empty and no version is released below it"
     fi
   fi
-  printf 'tag=%s\nversion=%s\nprerelease=%s\nsection=%s\n' "v$v-dry-run" "$v" true "$sec"
+  printf 'tag=%s\nversion=%s\nprerelease=%s\nsection=%s\ncrate=none\n' "v$v-dry-run" "$v" true "$sec"
   ;;
 notes)
   [ $# -eq 2 ] || usage
@@ -414,6 +423,16 @@ files)
   # shellcheck disable=SC2086 # the names have no spaces; one word each
   (cd "$dir" && sha256sum -- $want >SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
   cat "$dir/SHA256SUMS"
+  ;;
+on-crates)
+  [ $# -eq 2 ] || usage
+  v=$(version)
+  [ "$1" = "$v" ] || refuse "asked crates.io about $1, and Cargo.toml's version is $v"
+  # A line of JSON for each version ever published, yanked ones too: neither
+  # can be published again.
+  grep -q '^{"name":"scarlett-tui","vers":"' "$2" 2>/dev/null ||
+    refuse "$2 is not crates.io's index of scarlett-tui, so whether $v is published is not known"
+  if grep -qF "{\"name\":\"scarlett-tui\",\"vers\":\"$v\"," "$2"; then echo published; else echo missing; fi
   ;;
 same)
   [ $# -eq 2 ] || usage

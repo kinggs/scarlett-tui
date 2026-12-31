@@ -379,6 +379,7 @@ After the build:
   `mise.toml` that name different ones;
 - an Arch package for anything but x86_64, or one whose name, version or
   architecture inside is not the release's;
+- a crate that `cargo publish --dry-run --locked` does not package and build;
 - a package or an archive that fails its install test
   (`scripts/package-test.sh`, a job of its own);
 - any set of files but the two archives, the two `.deb`, the two `.rpm` and
@@ -389,7 +390,11 @@ After the build:
   `sha256sum -c` (`release.sh same`). The run fails and the draft stays
   unpublished for the maintainer
   ([Draft, check, then publish](#draft-check-then-publish));
-- moving `stable` other than by fast-forward.
+- moving `stable` other than by fast-forward;
+- publishing the crate for any tag but `v<version>`, asking crates.io about
+  another version than `Cargo.toml`'s, or going on when its answer is not
+  the crate's index. These come after the release is published and do not
+  undo it.
 
 The maintainer-only rule is not checked by the workflow: anyone who can push
 a tag to this repository can start a release. See "Repository settings"
@@ -403,7 +408,8 @@ A pull request that touches `release.yml`, `scripts/release*.sh`,
 or a run by hand (Actions, Release, "Run workflow"), is a dry run. It uses
 the tag `v<version>-dry-run`, takes its notes from Unreleased if it has a
 line and otherwise from the newest released section, builds and checks
-both archives and all five packages, installs each in its containers, writes `SHA256SUMS` and the notes, runs every refusal, and
+both archives and all five packages, installs each in its containers, packages the crate (`cargo publish
+--dry-run`), writes `SHA256SUMS` and the notes, runs every refusal, and
 reports whether `stable` could fast-forward to the commit. It does not
 attest, publish, tag or move `stable`. `CHANGELOG.md` is not in the list,
 because nearly every pull request touches it; after the changelog fold,
@@ -586,6 +592,9 @@ For `v0.1.0-rc.1`. In order; each step is a command or a click.
    `git tag -d v0.1.0-rc.1`), fix the cause in a pull request, and tag
    again. That holds only while nothing was published. Once the run has
    published, fix forward with the next candidate number.
+   The `crates-io` job must be green too: it gets a token from crates.io and
+   publishes nothing
+   ([crates.io follows the release](#cratesio-follows-the-release)).
 7. **The checks after**, below. A pre-release does not move `stable`:
    `git ls-remote origin refs/heads/stable` still prints nothing.
 
@@ -626,7 +635,9 @@ are locked and its tag cannot be moved.
    ```
 
 3. Watch the run. It publishes the release as Latest, then creates `stable`
-   at the tag (later releases fast-forward it).
+   at the tag (later releases fast-forward it), and last publishes the
+   crate. If only that last job fails, the release stands
+   ([crates.io follows the release](#cratesio-follows-the-release)).
 4. `stable` is at the tag: the two lines of
    `git ls-remote origin refs/heads/stable 'refs/tags/v0.1.0^{}'` show the
    same commit.
@@ -737,9 +748,77 @@ started only by CI until someone runs it on an arm64 machine.
 
 ### crates.io follows the release
 
-The maintainer publishes the crate by hand after the release's checks, from
-the release's own commit (first done for `v0.1.2`, 31 December 2026). A
-published name and version cannot be removed.
+**From 0.1.3 the release workflow publishes the crate** (Kenny's ruling,
+31 December 2026), through crates.io's
+[Trusted Publishing](https://crates.io/docs/trusted-publishing): no token is
+stored anywhere. A published name and version cannot be removed.
+
+- Correction (31 December 2026): until 0.1.2 this section said the
+  maintainer publishes by hand after the release's checks, with a token.
+  0.1.2 was published that way. Those steps are now
+  [the fallback](#publishing-the-crate-by-hand).
+
+| Run | Job `crate`, before anything is published | Job `crates-io`, last |
+|---|---|---|
+| A pull request that touches release files, or a run by hand | `cargo publish --dry-run --locked` | Does not run |
+| A candidate tag | The same | Gets a token from crates.io and gives it back. Publishes nothing |
+| A release tag | The same; a crate that does not package stops the release | Asks crates.io for the version; publishes it, or says `published` when it is already there |
+
+- **A failure in `crates-io` is not a failed release.** It runs after the
+  GitHub release is published and `stable` has moved, and undoes neither.
+  The run turns red and says so. Re-run the job (Actions, the run, "Re-run
+  failed jobs"): it is safe after a publish that worked, because it asks
+  crates.io first. Or publish by hand, below. If the `stable` job failed,
+  `crates-io` waits: re-run both.
+- **Why a candidate never publishes.** Its `Cargo.toml` already has the
+  release's version; publishing it would use that version up.
+  `release.sh tag` decides (`crate=publish` for `v<version>` alone).
+- **Why it publishes with `--no-verify`.** That skips building the package a
+  second time. The `crate` job has built it from the same commit, and a
+  build here would run every dependency's build script beside the token.
+- **The token** lasts 30 minutes, works for this crate only, and
+  `rust-lang/crates-io-auth-action` takes it back when the job ends.
+- **No GitHub environment.** Without required reviewers it would only stop a
+  changed `release.yml` on a branch from getting a token, and whoever can
+  push that branch today is the maintainer, who can push the tag too. ⚠
+  Worth adding, limited to `v*` tags, once somebody else can push here.
+- ⚠ **Not proven yet.** The token exchange needs GitHub's identity on a tag.
+  The first candidate after 31 December 2026 proves that crates.io accepts
+  this repository and `release.yml` and gives a token. The upload itself is
+  proven only by the first release.
+
+#### The maintainer's one-time steps on crates.io
+
+Before the first candidate tag. (Field names read from crates.io's own
+source on 31 December 2026 ⚠, not clicked through.)
+
+1. Log in at <https://crates.io> with GitHub. The account needs a verified
+   email address and must own the crate.
+2. Open <https://crates.io/crates/scarlett-tui/settings>.
+3. Under **Trusted Publishing**, click **Add**.
+4. Fill in the form:
+   - **Publisher**: `GitHub`
+   - **Repository owner**: `kinggs`
+   - **Repository name**: `scarlett-tui`
+   - **Workflow filename**: `release.yml`
+   - **Environment name (optional)**: leave it empty
+5. Click **Add**. The settings page now lists
+   `Repository: kinggs/scarlett-tui` and `Workflow: release.yml`.
+6. Push the candidate tag. Its `crates-io` job must be green.
+
+After the first release published this way (the crate's page shows the new
+version):
+
+7. On the same settings page, tick **Require trusted publishing for all new
+   versions**. From then on crates.io refuses a publish with a token.
+8. Open <https://crates.io/settings/tokens> and click **Revoke** beside the
+   token made for 0.1.2.
+
+#### Publishing the crate by hand
+
+The fallback, for a release whose `crates-io` job cannot be made to pass.
+If step 7 above is done, untick that box first and tick it again after.
+From the release's own commit:
 
 ```
 git switch --detach vX.Y.Z
@@ -767,9 +846,11 @@ resolves the release's archive, and `cargo install scarlett-tui --locked
   checkout equals the package nothing shows, and a test of the binary
   could pass against old code. Deleting the packaged copy and the crate's
   build output made the next build honest. ⚠ Seen once, on one machine;
-  CI builds from a fresh checkout and is not affected.
-- ⚠ Trusted publishing from the release workflow is not set up; the scope
-  `trusted-publishing` on crates.io is where it would start.
+  CI builds from a fresh checkout and is not affected. To try only the dry
+  run, `CARGO_TARGET_DIR=<an empty folder> cargo publish --dry-run --locked`
+  leaves the checkout's `target/` alone.
+- Correction (31 December 2026): a line here said trusted publishing from the
+  release workflow is not set up. It is, above.
 
 The channel plan (GitHub Releases, crates.io, AUR, the marketplace) is in
 [issue #5](https://github.com/kinggs/scarlett-tui/issues/5).

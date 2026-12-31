@@ -86,6 +86,17 @@ out=$(run tag "v$v")
 grep -qx 'prerelease=false' <<<"$out" || { echo "release-test: v$v is a pre-release"; exit 1; }
 out=$(run tag "v$v-rc.1")
 grep -qx "section=$v" <<<"$out" || { echo "release-test: v$v-rc.1 does not take its notes from [$v]"; exit 1; }
+crate_is() { # <expected> <release.sh arguments...>: what goes to crates.io
+  local want=$1 got
+  shift
+  got=$(run "$@" | sed -n 's/^crate=//p')
+  [ "$got" = "$want" ] || { echo "release-test: $* says crate=$got, not $want"; exit 1; }
+  n=$((n + 1))
+}
+crate_is publish tag "v$v"
+crate_is prove tag "v$v-rc.1"
+crate_is prove tag "v$v-1"
+crate_is none dry-run
 pass "a dry run" run dry-run
 out=$(run dry-run)
 grep -qx 'section=Unreleased' <<<"$out" || { echo "release-test: a dry run does not take Unreleased"; exit 1; }
@@ -135,6 +146,27 @@ out=$(run dry-run)
 grep -qx "section=$v" <<<"$out" || { echo "release-test: a dry run after the fold does not take [$v]"; exit 1; }
 printf '%s\n' "# Changelog" "" "## [Unreleased]" "" >"$scratch/root/CHANGELOG.md"
 refused "a dry run with nothing to say" "nothing for a dry run" run dry-run
+
+echo "release-test: crates.io"
+fresh
+index() { printf '{"name":"scarlett-tui","vers":"%s","deps":[],"yanked":%s}\n' "$@"; }
+on_crates() { # <expected>
+  local got
+  got=$(run on-crates "$v" "$scratch/index")
+  [ "$got" = "$1" ] || { echo "release-test: on-crates says $got, not $1"; exit 1; }
+  n=$((n + 1))
+}
+index 0.0.1 false "$v" false >"$scratch/index"
+on_crates published
+index "$v" true >"$scratch/index"
+on_crates published
+# A longer version, and one with another character where the dot is.
+index "${v}0" false "${v/./x}" false >"$scratch/index"
+on_crates missing
+refused "crates.io asked about another version" "asked crates.io about 9.9.9" run on-crates 9.9.9 "$scratch/index"
+echo '<Error><Code>NoSuchKey</Code></Error>' >"$scratch/index"
+refused "an answer that is not the crate's index" "is not crates.io's index" run on-crates "$v" "$scratch/index"
+refused "no answer from crates.io" "is not crates.io's index" run on-crates "$v" "$scratch/none"
 
 echo "release-test: main and stable"
 # A repository of its own, away from the person's git configuration (signing,
