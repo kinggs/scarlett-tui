@@ -32,7 +32,7 @@ setting. "Checked" says how that is known:
 
 | System | Kernel | Driver | Checked | Install | Sound server |
 |---|---|---|---|---|---|
-| Arch, Omarchy | 7.3 | On | run (the development machine) | `mise`, archive, cargo; AUR not published | PipeWire |
+| Arch, Omarchy | 7.3 | On | run (the development machine) | The Arch package with `pacman -U` (from the version after 0.1.2, `x86_64` only; it was run on Arch's userland in a container), `mise`, archive, cargo; AUR not published | PipeWire |
 | Debian 13 | 6.12 | On | version | `.deb` | PipeWire |
 | Debian 12 | 6.1.0-59 | On | run | `.deb` | PipeWire with GNOME |
 | Debian 11 | 5.10 | Off, and no 3rd Gen support | source | None: glibc 2.31 is too old for the binaries; support ended in August 2026 | PulseAudio |

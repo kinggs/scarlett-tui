@@ -13,6 +13,22 @@ Both install `/usr/bin/scarlett-tui`, the licence, the docs and a plain
 why). The Omarchy bar panel is not packaged: `omarchy plugin add`
 installs it.
 
+**Beside the release's own Arch package.** From the version after 0.1.2
+each GitHub release carries a built package, installed with `pacman -U`
+([docs/RELEASING.md](../../docs/RELEASING.md#the-arch-package)). It is
+named `scarlett-tui`, as the source recipe here is, on purpose:
+
+- With `scarlett-tui-bin` it conflicts, in both directions, through that
+  recipe's own `conflicts`: `pacman -U` asks before it replaces one with
+  the other, and the two are never installed together (seen on
+  31 December 2026 in an Arch container).
+- With `scarlett-tui` it is one package to pacman, so the higher version
+  replaces the lower. Once the recipe is on the AUR, an AUR helper takes
+  over updating a package that came from a release.
+- ⚠ Until these recipes are on the AUR, nothing there called
+  `scarlett-tui` or `scarlett-tui-bin` is this project's, and an AUR helper
+  would still offer it as an update to the release's package.
+
 These files are the source of truth; the AUR repositories hold copies.
 Both carry the real checksums of `v0.1.2` (31 December 2026), and must
 never be published with `SKIP`.

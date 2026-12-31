@@ -141,9 +141,11 @@ process, not its recipes (Kenny's ruling, 1 December 2026):
 | `scarlett-tui-aarch64-unknown-linux-gnu-<tag>.tar.gz` | the same job and image on `ubuntu-24.04-arm` | the same checks, on arm64 |
 | `scarlett-tui_<version>_amd64.deb`, `scarlett-tui-<version>-1.x86_64.rpm` | the same `build` job, by `release.sh packages` (nfpm 2.49.2, `nfpm.yaml`), from the very binary the archive holds | installed, run and removed in clean containers ([The install tests](#the-install-tests)) |
 | `scarlett-tui_<version>_arm64.deb`, `scarlett-tui-<version>-1.aarch64.rpm` | the same, on `ubuntu-24.04-arm` | the same checks, on arm64 |
-| `SHA256SUMS` | `release.sh files`, over exactly the two archives, two `.deb` and two `.rpm` | `sha256sum -c` as written |
+| `scarlett-tui-<version>-1-x86_64.pkg.tar.zst` | the same, on `ubuntu-24.04` only | the same checks, on Arch ([The Arch package](#the-arch-package)) |
+| `SHA256SUMS` | `release.sh files`, over exactly the two archives, two `.deb`, two `.rpm` and the Arch package | `sha256sum -c` as written |
 
-Changed 30 December 2026: until then a release held exactly the two archives
+Changed 31 December 2026: the Arch package is new, so a release holds seven
+files and `SHA256SUMS`; `v0.1.2` has six. Changed 30 December 2026: until then a release held exactly the two archives
 and `SHA256SUMS`; `v0.1.1` and older have no packages.
 
 Each archive holds one folder of its own name, with `scarlett-tui`,
@@ -166,8 +168,8 @@ Every file, `SHA256SUMS` included, has a build attestation
 
 ### The `.deb` and the `.rpm`
 
-One file, [`nfpm.yaml`](../nfpm.yaml), describes both, and
-`release.sh packages` builds them with nfpm in the `build` job, right after
+One file, [`nfpm.yaml`](../nfpm.yaml), describes both (and
+[the Arch package](#the-arch-package)), and `release.sh packages` builds them with nfpm in the `build` job, right after
 the glibc check.
 
 - **Contents.** `/usr/bin/scarlett-tui`,
@@ -236,6 +238,49 @@ the glibc check.
   versions differ. To move it, change both, and take the two hashes from the
   new release's `checksums.txt`.
 
+### The Arch package
+
+Ruling (Kenny, 31 December 2026): each release carries a pacman package,
+installed with `pacman -U`. AUR account registration has been closed
+since at least 3 December 2026, with no date for its return, so Arch and Omarchy had no package
+route. `release.sh packages` builds it with nfpm's `archlinux` packager,
+from the same `nfpm.yaml` and binary as the other two.
+
+- **x86_64 only.** The official `archlinux` image has no arm64, and no file
+  is published that the gate has not installed and started.
+  `release.sh name pkg` refuses another target.
+- **Its name is `scarlett-tui`**, as the AUR source recipe's is. How it
+  stands beside the two recipes is in
+  [packaging/aur/README.md](../packaging/aur/README.md).
+- **Contents.** The `.rpm`'s files in the `.rpm`'s folders. No install
+  script.
+- **What it depends on.** `libasound.so=2-64`, `libgcc_s.so=1-64` and
+  `glibc>=2.34` (the version read from the binary, as above). The first two
+  are the words Arch's own packages provide: `alsa-lib` and `libgcc`
+  (`pacman -Si`, 31 December 2026). They outlive a move between packages:
+  `libgcc_s.so.1` once came in `gcc-libs`, which today only depends on
+  `libgcc`. `glibc` provides no such word, so it is named. `release.sh
+  packages` refuses anything else in the list. Optional: `pipewire` and
+  `alsa-utils`.
+- **A candidate's version** is `0.1.2rc.1` inside the package, not
+  `0.1.2~rc.1`: pacman gives `~` no meaning and sorts it after the release
+  (`vercmp 0.1.3~rc.1 0.1.3` prints 1), and a hyphen is not allowed. Letters
+  straight after the number sort before it. A suffix that starts with a
+  digit gets `pre` in front, or `v0.1.2-1` would become `0.1.21`. The file
+  name keeps the tag's spelling, as the others do.
+- **It carries no signature.** pacman accepts an unsigned local file by
+  default; the build attestation says where it came from. It is no
+  repository, so `pacman -Syu` never updates it.
+- **Its description** in `pacman -Qi` is `nfpm.yaml`'s two paragraphs on one
+  line, because pacman's description is one line and nfpm joins them.
+
+What was run on 31 December 2026: the released 0.1.2 x86_64 binary, packaged
+as `v0.1.2` and as `v0.1.2-rc.1`, passed `package-test.sh` on
+`archlinux:base` with rootless podman; the second upgraded to the first; with
+a Scarlett 4i4 (3rd Gen) passed in, `--list` and `--json` read it. Two builds
+from one binary gave the same file. ⚠ The workflow job itself is proven only
+by the next dry run.
+
 ### The install tests
 
 The `packages` job runs
@@ -250,6 +295,7 @@ is final, so a package that does not install must stop the run first.
 | `fedora:45` | `.rpm` | yes | yes |
 | `almalinux:9` (RHEL 9's rebuild, glibc 2.34) | `.rpm` | yes | yes |
 | `opensuse/leap:16.0` | `.rpm` | yes | yes |
+| `archlinux:base` | the Arch package (since 31 December 2026) | yes | no: the image is amd64 only |
 | `archlinux:base` | the archive's binary, no package | yes | no: the image is amd64 only |
 
 AlmaLinux 9 and openSUSE were added on 31 December 2026. AlmaLinux 9 has the
@@ -280,7 +326,10 @@ podman run --rm -v "$PWD:/repo:ro" -v "$PWD/dist:/dist:ro" docker.io/library/ubu
 With a Focusrite interface attached to that machine the container still sees
 it in `/proc/asound`, and the script expects exit 3 (`device_missing`) from
 `--json` instead. A binary built outside the old-glibc image asks for a
-newer glibc, and apt or dnf installs it but it does not start.
+newer glibc, and apt or dnf installs it but it does not start. On an x86_64
+machine that has pulled an image for arm64 before, podman may take that one:
+add `--platform linux/amd64` (seen 31 December 2026; the first output line
+names the architecture).
 
 What was run on 30 December 2026, with rootless podman and a binary built in
 the `ubuntu:22.04` image: all four images on x86_64, and Debian 13 and
@@ -324,14 +373,16 @@ After the build:
   `libgcc_s` and `libasound`;
 - an archive whose name or folder is not the one `Cargo.toml`'s
   `[package.metadata.binstall]` templates give;
-- an `.rpm` that depends on anything but a library's soname, or a `.deb` or
-  `.rpm` that does not ask for exactly the glibc its binary asks for;
+- an `.rpm` or an Arch package that depends on anything but a library's
+  soname (and `glibc`, on Arch), or any package that does not ask for exactly the glibc its binary asks for;
 - packages built by an nfpm other than the pinned one, or a workflow and
   `mise.toml` that name different ones;
-- a `.deb`, an `.rpm` or an archive that fails its install test
+- an Arch package for anything but x86_64, or one whose name, version or
+  architecture inside is not the release's;
+- a package or an archive that fails its install test
   (`scripts/package-test.sh`, a job of its own);
-- any set of files but the two archives, the two `.deb` and the two `.rpm`
-  (until 30 December 2026: but the two archives);
+- any set of files but the two archives, the two `.deb`, the two `.rpm` and
+  the Arch package (until 30 December 2026: but the two archives);
 - a draft release whose files, downloaded again from GitHub into an empty
   folder, are not exactly the ones built: a file missing or added, a
   `SHA256SUMS` that differs by a byte, or a file that fails
@@ -352,7 +403,7 @@ A pull request that touches `release.yml`, `scripts/release*.sh`,
 or a run by hand (Actions, Release, "Run workflow"), is a dry run. It uses
 the tag `v<version>-dry-run`, takes its notes from Unreleased if it has a
 line and otherwise from the newest released section, builds and checks
-both archives and all four packages, installs each in its containers, writes `SHA256SUMS` and the notes, runs every refusal, and
+both archives and all five packages, installs each in its containers, writes `SHA256SUMS` and the notes, runs every refusal, and
 reports whether `stable` could fast-forward to the commit. It does not
 attest, publish, tag or move `stable`. `CHANGELOG.md` is not in the list,
 because nearly every pull request touches it; after the changelog fold,
@@ -523,7 +574,8 @@ For `v0.1.0-rc.1`. In order; each step is a command or a click.
 
 6. **Watch the run** (Actions, Release, the run named for the tag). In
    the `publish` job's summary, look for the draft check
-   (`same ok: 7 files, ...`; 3 before the packages came, 30 December 2026) and then the published release's
+   (`same ok: 8 files, ...`; 7 before the Arch package came, 31 December
+   2026, and 3 before the other packages, the day before) and then the published release's
    `"isDraft": false`, `"isImmutable": true`: the first candidate after
    8 December 2026 is what proves the draft, download and publish path
    ([Draft, check, then publish](#draft-check-then-publish)). If the draft
@@ -593,7 +645,7 @@ are locked and its tag cannot be moved.
    downloaded to such a folder and hashed, never run. In the same pull
    request, refresh the container digest in
    `.github/workflows/packaging.yml` and the six of `release.yml`'s
-   `packages` job ([below](#the-packaging-workflows-image)).
+   `packages` job, where Arch's is written twice ([below](#the-packaging-workflows-image)).
    The pull request runs the Packaging workflow; it must pass.
 8. **Run the Packaging workflow by hand on `main` after that merge**
    (maintainer: Actions, Packaging, "Run workflow"), and publish to the
@@ -669,6 +721,7 @@ gh attestation verify scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz -
 gh attestation verify scarlett-tui-aarch64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz -R kinggs/scarlett-tui
 gh attestation verify scarlett-tui_0.1.0-rc.1_amd64.deb -R kinggs/scarlett-tui
 gh attestation verify scarlett-tui-0.1.0-rc.1-1.x86_64.rpm -R kinggs/scarlett-tui
+gh attestation verify scarlett-tui-0.1.0-rc.1-1-x86_64.pkg.tar.zst -R kinggs/scarlett-tui
 gh attestation verify SHA256SUMS -R kinggs/scarlett-tui
 tar -xzf scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz
 ./scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1/scarlett-tui --version
@@ -678,7 +731,8 @@ tar -xzf scarlett-tui-x86_64-unknown-linux-gnu-v0.1.0-rc.1.tar.gz
 `--list` runs with a Scarlett attached and names it. Then a line in
 [issue #50](https://github.com/kinggs/scarlett-tui/issues/50) with the
 release's link and the model `--list` named. (Releases up to `v0.1.1` have
-no `.deb` or `.rpm`, so those two lines are for newer tags.) ⚠ The aarch64 archive is
+no `.deb` or `.rpm`, and up to `v0.1.2` no Arch package, so those three
+lines are for newer tags.) ⚠ The aarch64 archive is
 started only by CI until someone runs it on an arm64 machine.
 
 ### crates.io follows the release

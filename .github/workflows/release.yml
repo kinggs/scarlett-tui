@@ -7,13 +7,14 @@
 #   licences  the third-party licence file, by cargo-about from Cargo.lock
 #   build     x86_64 and aarch64, each on its own architecture's runner in an
 #             Ubuntu 22.04 container (glibc 2.35), with the pinned toolchain
-#             and --locked; tests, the glibc floor, the .deb and the .rpm
-#             (nfpm) and the archive of that one binary, a start
+#             and --locked; tests, the glibc floor, the .deb, the .rpm
+#             and on x86_64 the Arch package (nfpm) and the archive of that
+#             one binary, a start
 #   packages  every file installed, run and removed in clean Debian, Ubuntu,
 #             Fedora, AlmaLinux, openSUSE and Arch containers
 #             (scripts/package-test.sh); nothing is published unless all pass
-#   release   exactly the two archives, two .deb and two .rpm, and
-#             SHA256SUMS over the six; the notes; on a dry
+#   release   exactly the two archives, two .deb, two .rpm and the Arch
+#             package, and SHA256SUMS over the seven; the notes; on a dry
 #             run, every refusal (scripts/release-test.sh) and whether stable
 #             could fast-forward
 #   publish   tag only: an attestation for every file; the GitHub release
@@ -185,7 +186,7 @@ jobs:
       - name: Build tools and ALSA headers
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends build-essential ca-certificates curl git libasound2-dev
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl git libasound2-dev zstd
           ldd --version | sed -n 1p
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -229,7 +230,7 @@ jobs:
           tar -xzf nfpm.tgz -C "$RUNNER_TEMP/bin" nfpm
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      - name: The .deb and the .rpm
+      - name: The .deb, the .rpm and the Arch package
         run: bash scripts/release.sh packages "$TARGET" "$TAG" "target/$TARGET/release/scarlett-tui" THIRD-PARTY-LICENSES.txt dist
 
       - name: Archive
@@ -268,10 +269,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        distro: [Debian 12, Ubuntu 24.04, Fedora 45, AlmaLinux 9, openSUSE Leap 16.0, Arch]
-        exclude:
-          - arch: aarch64
-            distro: Arch
+        distro: [Debian 12, Ubuntu 24.04, Fedora 45, AlmaLinux 9, openSUSE Leap 16.0]
         include:
           - arch: x86_64
             runner: ubuntu-24.04
@@ -297,9 +295,18 @@ jobs:
           - distro: openSUSE Leap 16.0
             kind: rpm
             image: opensuse/leap:16.0@sha256:b94821957cddbf502a3fbdccc750fe5d8e5cdf939b21d519af7f39e6b6de03f8 # 30 December 2026
-          # No package here: the release archive's binary on Arch, which the
-          # AUR's scarlett-tui-bin installs.
+          # Arch twice, x86_64 only (the image is), one image for both: its
+          # package, and the release archive's binary, which the AUR recipe
+          # scarlett-tui-bin installs. Whole entries, because Arch is not in
+          # the lists above.
           - distro: Arch
+            arch: x86_64
+            runner: ubuntu-24.04
+            kind: pkg
+            image: archlinux:base@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c # base-20261227.0.654923
+          - distro: Arch
+            arch: x86_64
+            runner: ubuntu-24.04
             kind: archive
             image: archlinux:base@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c # base-20261227.0.654923
     runs-on: ${{ matrix.runner }}
@@ -369,7 +376,7 @@ jobs:
             echo "gh attestation verify <file> -R $GITHUB_REPOSITORY"
             echo '```'
             echo
-            echo "\`<file>\` is any file of this release: an archive, a \`.deb\`, an \`.rpm\` or \`SHA256SUMS\`. Run both before installing. The packages are not signed with a GPG key; the attestation is what says where they came from."
+            echo "\`<file>\` is any file of this release: an archive, a \`.deb\`, an \`.rpm\`, the Arch package (\`.pkg.tar.zst\`) or \`SHA256SUMS\`. Run both before installing. The packages are not signed with a GPG key; the attestation is what says where they came from."
             echo
             echo "Built from commit $GITHUB_SHA by [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
           } >> notes.md
