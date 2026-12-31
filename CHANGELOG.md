@@ -34,7 +34,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The README no longer says "Linux kernel 6.7+": Debian 12, Ubuntu 22.04
   desktop and RHEL 9 run older kernels with the driver on. The
   troubleshooting entry for an older kernel gains Ubuntu 22.04's own newer
-  kernel as a second way.
+  kernel as a second way, what to do when another sound card already has
+  an `options snd_usb_audio` line (one line for both, by position), that a
+  replug is not enough, and why the packages do not set the option
+  themselves. Each was tried on Ubuntu 22.04's 5.15 kernel.
 
 ### Fixed
 - The `.rpm` installs on openSUSE, and on RHEL, AlmaLinux and Rocky 9. The
