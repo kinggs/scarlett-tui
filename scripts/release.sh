@@ -26,10 +26,11 @@
 #                                           say
 #   release.sh nfpm-pin                     mise.toml and the release workflow name
 #                                           the same nfpm; prints its version
-#   release.sh packages <target> <tag> <binary> <licences> <floor> <outdir>
+#   release.sh packages <target> <tag> <binary> <licences> <outdir>
 #                                           the .deb and the .rpm of that binary
-#                                           (nfpm.yaml); <floor> is the glibc they
-#                                           depend on
+#                                           (nfpm.yaml); they depend on the glibc the
+#                                           binary asks for, and the .rpm on
+#                                           libraries, never on a package's name
 #   release.sh name <archive|deb|rpm> <target> <tag>
 #                                           the file's name in the release
 #   release.sh files <dir> <tag>            exactly the release's two archives, two
@@ -124,6 +125,16 @@ package_version() { # <tag>
     ;;
   *) echo "$v" ;;
   esac
+}
+# The newest glibc symbol version a binary asks for (2.34), from the version
+# needs of its dynamic section; readelf reads any architecture. The floor
+# check and the packages' own requirement both use it.
+glibc_asked() { # <binary>
+  local top
+  readelf -h "$1" >/dev/null 2>&1 || refuse "$1 is not an ELF binary"
+  top=$(readelf -W --version-info "$1" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n1) || true
+  [ -n "$top" ] || refuse "$1 asks for no glibc symbol version: is it a dynamically linked glibc binary?"
+  echo "$top"
 }
 nfpm_pin() {
   local mise flow
@@ -232,10 +243,7 @@ glibc)
   bin=$1 floor=$2
   [ -f "$bin" ] || refuse "no binary $bin"
   printf '%s' "$floor" | grep -Eqx '[0-9]+\.[0-9]+' || usage
-  readelf -h "$bin" >/dev/null 2>&1 || refuse "$bin is not an ELF binary"
-  # The version needs of the dynamic section; readelf reads any architecture.
-  top=$(readelf -W --version-info "$bin" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n1)
-  [ -n "$top" ] || refuse "$bin asks for no glibc symbol version: is it a dynamically linked glibc binary?"
+  top=$(glibc_asked "$bin")
   [ "$(printf '%s\n%s\n' "$top" "$floor" | sort -V | tail -n1)" = "$floor" ] ||
     refuse "$bin asks for GLIBC_$top, newer than the floor $floor: build it in the old-glibc image (docs/RELEASING.md)"
   # Only glibc's own libraries, libgcc's unwinder and ALSA's: libasound is
@@ -300,14 +308,23 @@ name)
   file_name "$@"
   ;;
 packages)
-  [ $# -eq 6 ] || usage
-  target=$1 tag=$2 bin=$3 lic=$4 floor=$5 out=$6
+  [ $# -eq 5 ] || usage
+  target=$1 tag=$2 bin=$3 lic=$4 out=$5
   deb=$(file_name deb "$target" "$tag")
   rpm=$(file_name rpm "$target" "$tag")
   arch=$(goarch "$target")
   [ -x "$bin" ] || refuse "no executable $bin"
   [ -s "$lic" ] || refuse "no licence file $lic"
-  printf '%s' "$floor" | grep -Eqx '[0-9]+\.[0-9]+' || usage
+  top=$(glibc_asked "$bin")
+  # What the .rpm requires is a library by its soname, which Fedora, RHEL and
+  # openSUSE all provide; a package's name is one distribution's.
+  requires=$(awk '
+    /^  [a-z]/ { rpm = ($0 == "  rpm:"); on = 0 }
+    rpm && /^    [a-z]/ { on = ($0 == "    depends:"); next }
+    on && sub(/^      - /, "") { print }' "$root/nfpm.yaml")
+  [ -n "$requires" ] || refuse "nfpm.yaml's .rpm depends on nothing"
+  named=$(grep -Evx 'lib[a-z_]+\.so\.[0-9]+\([^()]*\)\(64bit\)' <<<"$requires" || true)
+  [ -z "$named" ] || refuse "nfpm.yaml's .rpm depends on $(paste -sd, <<<"$named"), not a library's soname like libasound.so.2()(64bit): package names differ between Fedora and openSUSE"
   pin=$(nfpm_pin)
   command -v nfpm >/dev/null || refuse "nfpm is not installed (mise install, in this folder)"
   have=$(nfpm --version | awk '$1 == "GitVersion:"{print $2}')
@@ -315,12 +332,20 @@ packages)
   mkdir -p "$out"
   # nfpm reads SOURCE_DATE_EPOCH for every time in the package.
   SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct 2>/dev/null || echo 0)}
-  PKG_ARCH=$arch PKG_VERSION=$(package_version "$tag") PKG_GLIBC=$floor
+  PKG_ARCH=$arch PKG_VERSION=$(package_version "$tag") PKG_GLIBC=$top
   PKG_BIN=$(realpath "$bin") PKG_LICENCES=$(realpath "$lic") PKG_ROOT=$(realpath "$root")
   export SOURCE_DATE_EPOCH PKG_ARCH PKG_VERSION PKG_GLIBC PKG_BIN PKG_LICENCES PKG_ROOT
   nfpm package --config "$root/nfpm.yaml" --packager deb --target "$out/$deb"
   nfpm package --config "$root/nfpm.yaml" --packager rpm --target "$out/$rpm"
-  echo "packages ok: $out/$deb and $out/$rpm, version $PKG_VERSION"
+  # Read back from the files, with no rpm or dpkg: an .rpm's header holds its
+  # strings uncompressed, each ended by a NUL; a .deb is an ar archive.
+  asks="libc.so.6(GLIBC_$top)(64bit)"
+  strings=$(tr '\0' '\n' <"$out/$rpm" | grep -aFx -- "$asks" || true)
+  [ -n "$strings" ] || refuse "$rpm does not require $asks, which is what the binary asks for"
+  control=$(ar p "$out/$deb" control.tar.gz 2>/dev/null | tar -xzO ./control 2>/dev/null || true)
+  grep -Eq "^Depends: (.*, )?libc6 \(>= ${top//./\\.}\)(,|\$)" <<<"$control" ||
+    refuse "$deb does not depend on libc6 (>= $top), which is what the binary asks for"
+  echo "packages ok: $out/$deb and $out/$rpm, version $PKG_VERSION, for glibc $top or newer"
   ;;
 files)
   [ $# -eq 2 ] || usage

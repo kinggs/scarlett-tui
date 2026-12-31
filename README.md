@@ -119,15 +119,16 @@ here** — point your agent at `AGENTS.md` and `docs/HARDWARE-TESTING.md`.
 
 Pick one route. Each puts one `scarlett-tui` on your `PATH`, and
 `scarlett-tui --version` prints the version you have. The release builds
-are for `x86_64` and `aarch64` Linux with glibc 2.35 or newer (Debian 12,
-Ubuntu 22.04, Fedora 36 and later). None of these routes waits for a
-distribution to accept a package.
+are for `x86_64` and `aarch64` Linux with glibc 2.34 or newer (RHEL 9,
+Debian 12, Ubuntu 22.04, openSUSE Leap 16 and later, and every current
+Fedora). None of these routes waits for a distribution to accept a
+package.
 
 | Route | Where | Root | What you get |
 |---|---|---|---|
 | [`mise`](#mise-any-distro-no-root) | Any distro | No | The release archive, in mise's own folder |
 | [`.deb`](#debian-and-ubuntu-the-deb) | Debian 12+, Ubuntu 22.04+ and their relatives | Yes | A system package, from 0.1.2 |
-| [`.rpm`](#fedora-the-rpm) | Fedora and its relatives | Yes | A system package, from 0.1.2 |
+| [`.rpm`](#fedora-rhel-and-opensuse-the-rpm) | Fedora; RHEL, AlmaLinux and Rocky 9+; openSUSE | Yes | A system package: from 0.1.2, on RHEL 9 and openSUSE from the version after it |
 | [`cargo binstall`, `cargo install`](#cargo) | Any distro with Rust's `cargo` | No | The release archive, or a build, from 0.1.2 |
 | [Nix](#nix) | NixOS, or Nix on any distro | No | A build from source |
 | [Arch `PKGBUILD`](#arch-the-pkgbuild) | Arch and its relatives | Yes | A pacman package you build |
@@ -137,10 +138,11 @@ distribution to accept a package.
 Every file of a release (the archives, the `.deb` and `.rpm`, and
 `SHA256SUMS`) has a build attestation: `gh attestation verify <file> --repo
 kinggs/scarlett-tui` passes only for a file this repository's release
-workflow built. Each package was installed, started and removed in a clean
-Debian 12, Ubuntu 24.04 and Fedora container before the release was
-published ([docs/RELEASING.md](docs/RELEASING.md)). The packages carry no
-GPG signature.
+workflow built. Each package was installed, started and removed in clean
+containers before the release was published: the `.deb` on Debian 12 and
+Ubuntu 24.04, the `.rpm` on Fedora and, after 0.1.2, on AlmaLinux 9 and
+openSUSE Leap ([docs/RELEASING.md](docs/RELEASING.md)). The packages
+carry no GPG signature.
 
 #### mise (any distro, no root)
 
@@ -174,22 +176,28 @@ are only suggested: tab 5 and `--report` use them when they are there.
 `sudo apt remove scarlett-tui` removes it. A newer release is the same
 two steps again; there is no apt repository to follow.
 
-#### Fedora: the `.rpm`
+#### Fedora, RHEL and openSUSE: the `.rpm`
 
-From version 0.1.2. Download `scarlett-tui-<version>-1.x86_64.rpm` (or
+From version 0.1.2; on openSUSE and on RHEL, AlmaLinux and Rocky 9 from
+the version after it (the 0.1.2 `.rpm` does not install there). Download `scarlett-tui-<version>-1.x86_64.rpm` (or
 `.aarch64.rpm`) from the
 [latest release](https://github.com/kinggs/scarlett-tui/releases/latest),
 then, in that folder:
 
 ```sh
-sudo dnf install ./scarlett-tui-*.rpm
+sudo dnf install ./scarlett-tui-*.rpm                            # Fedora, RHEL, AlmaLinux, Rocky
+sudo zypper install --allow-unsigned-rpm ./scarlett-tui-*.rpm    # openSUSE
 scarlett-tui --version
 ```
 
-It installs the same files and depends on `alsa-lib`; `pipewire-utils`
-and `alsa-utils` are only suggested. `sudo dnf remove scarlett-tui`
-removes it. A Copr repository, which would bring updates through `dnf`,
-is prepared but not set up
+`zypper` stops at a file with no GPG signature unless it is told;
+`gh attestation verify`, above, is the check of where the file came from.
+The package installs the same files as the `.deb` and depends on ALSA's
+library (`alsa-lib`; `libasound2` on openSUSE). The tools for tab 5
+(`pipewire-utils`; `pipewire-tools` on openSUSE) and for `--report`
+(`alsa-utils`) are only suggested. `sudo dnf remove scarlett-tui` or
+`sudo zypper remove scarlett-tui` removes it. A Copr repository, which
+would bring updates through `dnf`, is prepared but not set up
 ([packaging/rpm](packaging/rpm/README.md)).
 
 #### cargo
@@ -655,7 +663,8 @@ omarchy plugin remove io.github.kinggs.scarlett-tui
 ```
 
 A package is removed by the tool that installed it (`sudo apt remove
-scarlett-tui`, `sudo dnf remove scarlett-tui`, `sudo pacman -R
+scarlett-tui`, `sudo dnf remove scarlett-tui`, `sudo zypper remove
+scarlett-tui`, `sudo pacman -R
 scarlett-tui-bin`), and a mise install with `mise uninstall
 github:kinggs/scarlett-tui`. None of them touches the event log.
 

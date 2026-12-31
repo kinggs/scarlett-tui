@@ -178,9 +178,24 @@ the glibc check.
   `/usr/share/doc/scarlett-tui/`. No maintainer scripts, no services, no
   configuration files.
 - **What they depend on.** `.deb`: `libasound2 (>= 1.0.16)`,
-  `libc6 (>= 2.35)`, `libgcc-s1`. `.rpm`: `alsa-lib`, `glibc >= 2.35`,
-  `libgcc`. The glibc version is the workflow's `GLIBC_FLOOR`, so it cannot
-  differ from the one the binary was checked against.
+  `libc6 (>= 2.34)`, `libgcc-s1`. `.rpm`: `libasound.so.2()(64bit)`,
+  `libc.so.6(GLIBC_2.34)(64bit)`, `libgcc_s.so.1()(64bit)`. The glibc
+  version is the newest symbol version the binary asks for, which
+  `release.sh packages` reads from the binary and then looks for in both
+  files; 2.34 is 0.1.2's.
+- **The `.rpm` names libraries, never packages.** These are the words
+  rpmbuild writes, and the distributions' own packages provide them:
+  `libasound.so.2()(64bit)` is in `alsa-lib` on Fedora and RHEL and in
+  `libasound2` on openSUSE. `(64bit)` is part of the name on aarch64 too
+  (read from glibc's own provides on Fedora 45, AlmaLinux 9 and Leap 16.0
+  for arm64). `release.sh packages` refuses anything else in the list.
+- Correction (31 December 2026): until then the `.rpm` asked for `alsa-lib`,
+  `glibc >= 2.35` and `libgcc`, and the `.deb` for `libc6 (>= 2.35)`: the
+  workflow's `GLIBC_FLOOR`, "so it cannot differ from the one the binary was
+  checked against". The floor is the most the binary may ask for, not what it
+  does ask for. The published 0.1.2 `.rpm` therefore refuses RHEL 9 (glibc
+  2.34), where its binary runs, and it does not install on openSUSE, where
+  nothing provides `libgcc`.
 - **The version on `libasound2` matters; never drop it.** Ubuntu 24.04 has
   no package of that name: `libasound2t64` provides it with a version, and
   `liboss4-salsa-asound2` provides it without one. With a plain
@@ -190,8 +205,11 @@ the glibc check.
   the version Debian's symbols file gives for the functions the program
   calls.
 - **What they only suggest.** The programs `scarlett-tui` runs when they are
-  there: `pipewire-bin` and `alsa-utils` (`.deb`), `pipewire-utils` and
-  `alsa-utils` (`.rpm`). Suggested, not recommended, because apt and dnf
+  there: `pipewire-bin` and `alsa-utils` (`.deb`), `/usr/bin/pw-link` and
+  `alsa-utils` (`.rpm`). The path stands for `pipewire-utils` on Fedora and
+  RHEL and `pipewire-tools` on openSUSE; `dnf` and `zypper` both find the
+  package by it. `alsactl` has no such path: it is in `/usr/bin` on Fedora
+  45 and in `/usr/sbin` on RHEL. Suggested, not recommended, because apt and dnf
   install what is recommended, and installing a mixer must not bring
   PipeWire to a machine that runs something else.
 - **A candidate's version** is `0.1.2~rc.1` inside the package: `~` sorts
@@ -230,7 +248,16 @@ is final, so a package that does not install must stop the run first.
 | `debian:bookworm-slim` (Debian 12, glibc 2.36) | `.deb` | yes | yes |
 | `ubuntu:24.04` | `.deb` | yes | yes |
 | `fedora:45` | `.rpm` | yes | yes |
+| `almalinux:9` (RHEL 9's rebuild, glibc 2.34) | `.rpm` | yes | yes |
+| `opensuse/leap:16.0` | `.rpm` | yes | yes |
 | `archlinux:base` | the archive's binary, no package | yes | no: the image is amd64 only |
+
+AlmaLinux 9 and openSUSE were added on 31 December 2026. AlmaLinux 9 has the
+oldest glibc a package installs on; openSUSE has other package names and
+`zypper`. Leap 16.0 is the oldest supported Leap (16.1 came out in November
+2026). Tumbleweed is not in the list: its repository changes every few days,
+away from any pinned image, and a failure there would block a release for a
+reason that is not this project's. Try it by hand.
 
 In each: the distribution's own tool installs the file; the expected files
 are in the package's list; `ldd` misses nothing; `--version` prints the
@@ -263,6 +290,13 @@ under qemu emulation on an x86_64 machine. ⚠ The `packages` job itself, and
 arm64 hardware, are proven only by the first dry run on GitHub. ⚠ No package
 was tried with an interface attached.
 
+On 31 December 2026, with the released 0.1.2 binaries packaged again by the
+corrected `nfpm.yaml`, all passed: on x86_64 Fedora 45, AlmaLinux 9 and 10,
+openSUSE Leap 16.0 and 16.1, Tumbleweed, Debian 12, Ubuntu 22.04 and 24.04;
+on aarch64, under qemu, the five package images above. On x86_64 each
+package also ran `--list` and `--json` against a Scarlett 4i4 (3rd Gen)
+passed into the container. ⚠ RHEL and Rocky themselves were not tried.
+
 ### What the workflow refuses
 
 All in [`scripts/release.sh`](../scripts/release.sh). Each refusal is planted
@@ -290,6 +324,8 @@ After the build:
   `libgcc_s` and `libasound`;
 - an archive whose name or folder is not the one `Cargo.toml`'s
   `[package.metadata.binstall]` templates give;
+- an `.rpm` that depends on anything but a library's soname, or a `.deb` or
+  `.rpm` that does not ask for exactly the glibc its binary asks for;
 - packages built by an nfpm other than the pinned one, or a workflow and
   `mise.toml` that name different ones;
 - a `.deb`, an `.rpm` or an archive that fails its install test
@@ -345,7 +381,9 @@ below say what to look at.
 - **The glibc floor is 2.35** (Ubuntu 22.04; Debian 12 has 2.36, Fedora 36
   has 2.35). The terminal UI already needs kernel 6.7 or newer, so nothing
   older is lost in practice. A local build on a current Arch asks for
-  `GLIBC_2.39`, which the check refuses. ⚠ What the container build asks
+  `GLIBC_2.39`, which the check refuses. The floor is a limit for the build,
+  not what the packages require: 0.1.2's binaries ask for 2.34 on both
+  architectures, so RHEL 9 runs them (31 December 2026). ⚠ What the container build asks
   for is measured by the first dry run (it is printed in the run's
   summary). Ubuntu 22.04's standard support ends in April 2027; moving to
   `debian:12` then raises the floor to 2.36.
@@ -554,7 +592,7 @@ are locked and its tag cannot be moved.
    SHA-256 of `https://github.com/kinggs/scarlett-tui/archive/refs/tags/vX.Y.Z.tar.gz`,
    downloaded to such a folder and hashed, never run. In the same pull
    request, refresh the container digest in
-   `.github/workflows/packaging.yml` and the four of `release.yml`'s
+   `.github/workflows/packaging.yml` and the six of `release.yml`'s
    `packages` job ([below](#the-packaging-workflows-image)).
    The pull request runs the Packaging workflow; it must pass.
 8. **Run the Packaging workflow by hand on `main` after that merge**
@@ -571,20 +609,25 @@ documentation says nothing of `container:` images in workflows, and its
 `docker` ecosystem reads Dockerfiles, Compose files and Kubernetes
 manifests, not workflow files (read 8 December 2026; ⚠ not tried on this
 repository). The same holds for the `ubuntu:22.04` digest in
-`release.yml`, and since 30 December 2026 for the four images of its
+`release.yml`, and since 30 December 2026 for the images of its
 `packages` job (`debian:bookworm-slim`, `ubuntu:24.04`, `fedora:45`,
-`archlinux:base`).
+`archlinux:base`; since 31 December also `almalinux:9` and
+`opensuse/leap:16.0`).
 
-Those four are refreshed at each release too, in the same pull request
+Those six are refreshed at each release too, in the same pull request
 (step 7 above), and when an install test fails on a package index too new
 for its image. Each digest is the index digest, which serves both
 architectures: the command below with the image's name and tag, the date or
-build in the line's comment. When one of the four has changed, that pull
+build in the line's comment. (openSUSE's is a Docker manifest list: ask for
+`application/vnd.docker.distribution.manifest.list.v2+json` in the `Accept`
+header.) When one of the six has changed, that pull
 request touches `release.yml`, so it is a dry run and tests the new images;
 when none has (31 December 2026, for `v0.1.2`), it runs no dry run. The
 Fedora number moves by hand: to the newest stable Fedora when one comes
 out, in the image, in the job's `distro` names and in the table above. Debian moves when bookworm is no
-longer the oldest Debian supported.
+longer the oldest Debian supported, and Leap when 16.0 is no longer the
+oldest Leap supported (October 2027). AlmaLinux stays at 9 while the
+packages are meant for RHEL 9.
 
 Arch is a rolling distribution, so the job starts with the keyring and a
 full `pacman -Syu`; the image is only where it starts. An old image keeps

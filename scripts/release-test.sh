@@ -223,27 +223,49 @@ name_is deb "$a64" v0.1.2 scarlett-tui_0.1.2_arm64.deb
 name_is rpm "$x64" v0.1.2 scarlett-tui-0.1.2-1.x86_64.rpm
 name_is rpm "$a64" v0.1.2 scarlett-tui-0.1.2-1.aarch64.rpm
 name_is deb "$x64" v0.1.2-rc.1 scarlett-tui_0.1.2-rc.1_amd64.deb
-to_packages() { # <target> [<tag> [<licences>]]
-  run packages "$1" "${2:-v$v}" "$scratch/script" "${3:-$scratch/licences.txt}" 2.35 "$scratch/dist"
+# A package needs a real binary: what it asks glibc for goes into the package.
+# sh stands in for this one's, which is large in a debug build.
+to_packages() { # <target> [<tag> [<licences> [<binary>]]]
+  run packages "$1" "${2:-v$v}" "${4:-$sh_bin}" "${3:-$scratch/licences.txt}" "$scratch/dist"
 }
 refused "a package for an unknown target" "unknown target" to_packages riscv64gc-unknown-linux-gnu
 refused "a package for a tag without its v" "does not start with v" to_packages "$x64" "$v"
 refused "a package without its licence file" "no licence file" to_packages "$x64" "v$v" "$scratch/none.txt"
+refused "a package of a script, not a binary" "is not an ELF binary" to_packages "$x64" "v$v" "$scratch/licences.txt" "$scratch/script"
+plant "$scratch/root/nfpm.yaml" '^      - libasound\\.so\\.2' '      - alsa-lib'
+refused "an .rpm that depends on Fedora's alsa-lib" "depends on alsa-lib, not a library's soname" to_packages "$x64"
+fresh_dist
+plant "$scratch/root/nfpm.yaml" '^      - libc\\.so\\.6' '      - glibc >= 2.35'
+refused "an .rpm that depends on a glibc package's version" "depends on glibc >= 2.35, not a library's soname" to_packages "$x64"
+fresh_dist
 mkdir "$scratch/bin"
 printf '#!/bin/sh\necho "GitVersion:    9.9.9"\n' >"$scratch/bin/nfpm"
 chmod +x "$scratch/bin/nfpm"
-other_nfpm() { (PATH="$scratch/bin:$PATH" && to_packages "$x64"); }
+other_nfpm() { # [<the glibc its .rpm asks for>]
+  env PATH="$scratch/bin:$PATH" PLANTED_GLIBC="${1:-}" RELEASE_ROOT="$scratch/root" bash "$here/release.sh" packages \
+    "$x64" "v$v" "$sh_bin" "$scratch/licences.txt" "$scratch/dist"
+}
 refused "packages by another nfpm" "nfpm is 9.9.9, and the pin is" other_nfpm
+# An nfpm of the pinned version that writes an .rpm for another glibc, then
+# one with the right .rpm and a .deb that asks for none.
+cat >"$scratch/bin/nfpm" <<EOF
+#!/bin/sh
+case \$1 in --version) echo "GitVersion:    $(run nfpm-pin)"; exit ;; esac
+while [ "\$1" != --target ]; do shift; done
+printf 'x\\0libc.so.6(GLIBC_%s)(64bit)\\0' "\${PLANTED_GLIBC:-\$PKG_GLIBC}" >"\$2"
+EOF
+refused "an .rpm that asks for another glibc than the binary" "does not require libc.so.6(GLIBC_" other_nfpm 9.9
+refused "a .deb that does not ask for the binary's glibc" "does not depend on libc6 (>= " other_nfpm
 # nfpm itself, when it is installed (mise install). Without it the files
 # below are placeholders under the real names, and that is said; the release
 # workflow's build job always builds the real ones.
 if command -v nfpm >/dev/null 2>&1 && nfpm --version >/dev/null 2>&1; then
   for t in "$x64" "$a64"; do
     pass "the $t packages" env SOURCE_DATE_EPOCH=1700000000 RELEASE_ROOT="$scratch/root" bash "$here/release.sh" packages \
-      "$t" "v$v" "$scratch/script" "$scratch/licences.txt" 2.35 "$scratch/dist"
+      "$t" "v$v" "$sh_bin" "$scratch/licences.txt" "$scratch/dist"
   done
   pass "the same packages again" env SOURCE_DATE_EPOCH=1700000000 RELEASE_ROOT="$scratch/root" bash "$here/release.sh" packages \
-    "$x64" "v$v" "$scratch/script" "$scratch/licences.txt" 2.35 "$scratch/again"
+    "$x64" "v$v" "$sh_bin" "$scratch/licences.txt" "$scratch/again"
   for k in deb rpm; do
     f=$(run name "$k" "$x64" "v$v")
     cmp -s "$scratch/dist/$f" "$scratch/again/$f" || { echo "release-test: two builds of $f differ"; exit 1; }
