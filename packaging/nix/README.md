@@ -23,6 +23,11 @@ These need Nix with flakes enabled
   release that has one, or until `main` is the default branch.
   `github:kinggs/scarlett-tui/main` names the development branch, and a tag
   or commit works in its place.
+  - Correction (31 December 2026): `v0.1.2` has the flake and `stable` is
+    at it, so the short form now builds the last full release. Run that
+    day in a `nixos/nix` container: `nix run github:kinggs/scarlett-tui --
+    --version` printed `scarlett-tui 0.1.2`, locked to the release's
+    commit.
 - **It compiles on your machine.** No binary cache holds this package; the
   compiler and the other build tools come from `cache.nixos.org`.
 - **What it does not bring.** The package holds the binary, a desktop entry
