@@ -38,6 +38,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   kernel as a second way.
 
 ### Fixed
+- The `.rpm` installs on openSUSE, and on RHEL, AlmaLinux and Rocky 9. The
+  0.1.2 `.rpm` does not: it asked for a package named `libgcc`, which
+  openSUSE does not have, and for glibc 2.35, though the program needs only
+  2.34. From the next version it asks for the libraries themselves, which
+  every one of these distributions provides, and both packages ask for the
+  glibc the program needs. Before a release is published, the `.rpm` is now
+  also installed, started and removed on AlmaLinux 9 and openSUSE Leap 16.0.
 - On a machine without PipeWire the TUI no longer shows a raw `pw-link`
   error in the status row. The PipeWire graph tab says that PipeWire is not
   available, why, and that the other tabs work without it, and the header

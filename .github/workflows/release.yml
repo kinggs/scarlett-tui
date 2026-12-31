@@ -10,8 +10,8 @@
 #             and --locked; tests, the glibc floor, the .deb and the .rpm
 #             (nfpm) and the archive of that one binary, a start
 #   packages  every file installed, run and removed in clean Debian, Ubuntu,
-#             Fedora and Arch containers (scripts/package-test.sh); nothing
-#             is published unless all pass
+#             Fedora, AlmaLinux, openSUSE and Arch containers
+#             (scripts/package-test.sh); nothing is published unless all pass
 #   release   exactly the two archives, two .deb and two .rpm, and
 #             SHA256SUMS over the six; the notes; on a dry
 #             run, every refusal (scripts/release-test.sh) and whether stable
@@ -64,7 +64,8 @@ defaults:
 
 env:
   # The newest glibc a release binary may ask for: Ubuntu 22.04's, the build
-  # image's. Debian 12 (2.36), Fedora 36 (2.35) and newer run it.
+  # image's. A ceiling for the check only: the packages ask for what the
+  # binary does (2.34 in 0.1.2, so RHEL 9 runs it).
   GLIBC_FLOOR: '2.35'
   CARGO_TERM_COLOR: never
   # mise.toml's nfpm; scripts/release.sh nfpm-pin refuses another. Its two
@@ -229,7 +230,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: The .deb and the .rpm
-        run: bash scripts/release.sh packages "$TARGET" "$TAG" "target/$TARGET/release/scarlett-tui" THIRD-PARTY-LICENSES.txt "$GLIBC_FLOOR" dist
+        run: bash scripts/release.sh packages "$TARGET" "$TAG" "target/$TARGET/release/scarlett-tui" THIRD-PARTY-LICENSES.txt dist
 
       - name: Archive
         run: bash scripts/release.sh archive "$TARGET" "$TAG" "target/$TARGET/release/scarlett-tui" THIRD-PARTY-LICENSES.txt dist
@@ -267,7 +268,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        distro: [Debian 12, Ubuntu 24.04, Fedora 45, Arch]
+        distro: [Debian 12, Ubuntu 24.04, Fedora 45, AlmaLinux 9, openSUSE Leap 16.0, Arch]
         exclude:
           - arch: aarch64
             distro: Arch
@@ -286,6 +287,16 @@ jobs:
           - distro: Fedora 45
             kind: rpm
             image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c # 2 November 2026
+          # RHEL 9's rebuild: the oldest glibc a package installs on (2.34).
+          - distro: AlmaLinux 9
+            kind: rpm
+            image: almalinux:9@sha256:02df05719ef287ebd0df0a1eedb9172a00bd70703aed7b25660e426b8e0d6047 # 9.9-20261116
+          # Other package names than Fedora's, and zypper. The oldest
+          # supported Leap, not Tumbleweed: that one's repository moves away
+          # from a pinned image every few days, and this job blocks a release.
+          - distro: openSUSE Leap 16.0
+            kind: rpm
+            image: opensuse/leap:16.0@sha256:b94821957cddbf502a3fbdccc750fe5d8e5cdf939b21d519af7f39e6b6de03f8 # 30 December 2026
           # No package here: the release archive's binary on Arch, which the
           # AUR's scarlett-tui-bin installs.
           - distro: Arch

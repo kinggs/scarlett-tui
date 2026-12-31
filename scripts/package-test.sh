@@ -12,8 +12,9 @@
 #   podman run --rm -v "$PWD:/repo:ro" -v "$PWD/dist:/dist:ro" ubuntu:24.04 \
 #     bash /repo/scripts/package-test.sh deb /dist/<file>.deb 0.1.2
 #
-# deb needs apt (Debian, Ubuntu), rpm needs dnf (Fedora), archive needs
-# pacman (Arch: the release archive's binary, no package). Needs the network
+# deb needs apt (Debian, Ubuntu), rpm needs dnf (Fedora, RHEL and its
+# rebuilds) or zypper (openSUSE), archive needs pacman (Arch: the release
+# archive's binary, no package). Needs the network
 # for the dependencies, and jq and script(1) for the checks. No Scarlett.
 set -euo pipefail
 
@@ -58,8 +59,16 @@ deb)
   older() { dpkg --compare-versions "$1" lt "$2"; }
   ;;
 rpm)
-  dnf install -y "$file"
-  dnf install -y -q jq util-linux-script >/dev/null
+  if command -v dnf >/dev/null; then
+    dnf install -y "$file"
+    # script(1) by its path: util-linux-script on Fedora, util-linux on RHEL.
+    dnf install -y -q jq /usr/bin/script >/dev/null
+  else
+    # The packages carry no GPG signature (docs/RELEASING.md); zypper stops
+    # for that, dnf does not for a local file.
+    zypper --non-interactive install --allow-unsigned-rpm "$file"
+    zypper --non-interactive --quiet install jq util-linux >/dev/null
+  fi
   bin=/usr/bin/scarlett-tui
   list=$(rpm -ql scarlett-tui)
   want=("$bin" "$desktop" "$lic/LICENSE" "$lic/THIRD-PARTY-LICENSES.txt")
@@ -164,7 +173,7 @@ echo "ok: the TUI starts, q ends it with exit 0, the terminal is as it was"
 
 case $kind in
 deb) apt-get remove -y scarlett-tui ;;
-rpm) dnf remove -y scarlett-tui ;;
+rpm) if command -v dnf >/dev/null; then dnf remove -y scarlett-tui; else zypper --non-interactive remove scarlett-tui; fi ;;
 archive) rm -r -- "$dir" ;;
 esac
 for f in "$bin" "$desktop" "$doc" "$lic"; do

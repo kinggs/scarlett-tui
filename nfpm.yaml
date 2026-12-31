@@ -5,7 +5,8 @@
 #   PKG_ARCH        amd64 or arm64; nfpm writes x86_64 or aarch64 in the .rpm
 #   PKG_VERSION     0.1.2, or 0.1.2~rc.1 for a candidate: ~ sorts before the
 #                   release in both formats
-#   PKG_GLIBC       the glibc floor the binary was checked against
+#   PKG_GLIBC       the newest glibc symbol version the binary asks for, read
+#                   from the binary; not the floor it was checked against
 #   PKG_BIN, PKG_LICENCES   the release binary and THIRD-PARTY-LICENSES.txt
 #   PKG_ROOT        the repository
 #   SOURCE_DATE_EPOCH       every time in the package
@@ -124,9 +125,19 @@ rpm:
 # chose it, whose library lacks functions this program calls (seen on
 # 30 December 2026 by scripts/package-test.sh).
 #
+# The .rpm asks for the libraries themselves, in the words rpmbuild writes
+# and every distribution's packages provide, never for a package: openSUSE
+# has no package libgcc, and the 0.1.2 .rpm, which named it, did not install
+# there. release.sh packages refuses a package's name in that list. "(64bit)"
+# is part of the name on x86_64 and on aarch64.
+#
 # The programs it runs when they are there (pw-link, pw-dump, pw-metadata,
 # pw-top; alsactl) are only suggested: it works without them, and installing
 # a mixer must not bring PipeWire to a machine that runs something else.
+# The .rpm suggests pw-link by its path, because Fedora has it in
+# pipewire-utils and openSUSE in pipewire-tools; alsa-utils by its name,
+# which both use, because alsactl's folder differs (/usr/bin on Fedora 45,
+# /usr/sbin on RHEL 9 and 10).
 overrides:
   deb:
     depends:
@@ -138,9 +149,9 @@ overrides:
       - alsa-utils
   rpm:
     depends:
-      - alsa-lib
-      - glibc >= ${PKG_GLIBC}
-      - libgcc
+      - libasound.so.2()(64bit)
+      - libc.so.6(GLIBC_${PKG_GLIBC})(64bit)
+      - libgcc_s.so.1()(64bit)
     suggests:
-      - pipewire-utils
+      - /usr/bin/pw-link
       - alsa-utils
