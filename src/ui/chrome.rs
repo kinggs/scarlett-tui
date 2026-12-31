@@ -81,14 +81,17 @@ impl App {
                     secondary(),
                 )]);
             }
-            let pw = Span::styled(
-                format!("PW {pw_count} "),
-                if pw_count > 0 {
-                    Style::default().fg(Color::Magenta)
-                } else {
-                    secondary()
-                },
-            );
+            // "n/a" is PipeWire not answering; "0" is an answer (docs/DESIGN.md).
+            let pw = if self.pw_error.is_some() {
+                Span::styled("PW n/a ", secondary())
+            } else if pw_count > 0 {
+                Span::styled(
+                    format!("PW {pw_count} "),
+                    Style::default().fg(Color::Magenta),
+                )
+            } else {
+                Span::styled("PW 0 ", secondary())
+            };
             fit_header(segs, pw, area.width as usize)
         } else if let Some(u) = &self.unopened {
             Line::from(Span::styled(

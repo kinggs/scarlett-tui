@@ -8,7 +8,7 @@ use crate::alsa_ctl::{
 use crate::keys::{self, Action, Scope};
 use crate::log::{self, Component::Tui};
 use crate::model::{ClipLatch, ScarlettModel, UnityJump, unity_jump};
-use crate::pipewire::{PwCardState, PwLink};
+use crate::pipewire::{PwCardState, PwError, PwLink};
 use crossterm::{
     cursor::Show,
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
@@ -308,6 +308,9 @@ pub struct App {
     matrix_col: usize,
     matrix_prev_levels: HashMap<(char, u32), i64>,
     pw_links: Vec<PwLink>,
+    /// Why PipeWire could not be asked at the last refresh; `None` when it
+    /// answered. Then `pw_links` is empty because nothing is known.
+    pw_error: Option<PwError>,
     /// Profile and volumes from `pw-dump`; `None` when it gave nothing.
     pw_state: Option<PwCardState>,
     pw_show_all: bool,
@@ -359,6 +362,7 @@ impl App {
             matrix_col: 0,
             matrix_prev_levels: HashMap::new(),
             pw_links: Vec::new(),
+            pw_error: None,
             pw_state: None,
             pw_show_all: false,
             pw_cursor: 0,
@@ -404,6 +408,7 @@ impl App {
             matrix_col: 0,
             matrix_prev_levels: HashMap::new(),
             pw_links: Vec::new(),
+            pw_error: None,
             pw_state: None,
             pw_show_all: false,
             pw_cursor: 0,
@@ -534,9 +539,7 @@ impl App {
                     if !alsa.events_subscribed {
                         self.set_status("ALSA event subscription unavailable; polling every 2s");
                     } else if !model.has_mixer_controls() {
-                        self.set_status(
-                            "Card opened, but mixer controls are unavailable (for Gen 4 16i16/18i16/18i20, check fcp-server)",
-                        );
+                        self.set_status("Mixer unavailable: tab 1 says what to do");
                     }
                     self.alsa = Some(alsa);
                     self.model = Some(model);
@@ -569,7 +572,11 @@ impl App {
         self.connect_current();
         self.refresh_pipewire();
         if self.model.is_some() {
-            self.set_status("Refreshed ALSA & PipeWire state");
+            self.set_status(if self.pw_error.is_none() {
+                "Refreshed ALSA & PipeWire state"
+            } else {
+                "Refreshed ALSA state; PipeWire not available"
+            });
         }
     }
 

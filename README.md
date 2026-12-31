@@ -102,8 +102,10 @@ here** — point your agent at `AGENTS.md` and `docs/HARDWARE-TESTING.md`.
 ### Before you install
 
 - **Linux kernel 6.7+** (mainline `snd_usb_audio` enables the `scarlett2` mixer
-  driver automatically without module options; older kernels require
-  `options snd_usb_audio vid=0x1235 pid=0x<pid> device_setup=1`).
+  driver automatically without module options; some older kernels, such as
+  Ubuntu 22.04's 5.15, have it switched off and need
+  `options snd_usb_audio vid=0x1235 pid=0x<pid> device_setup=1`
+  ([how](docs/TROUBLESHOOTING.md#mixer-unavailable-on-an-older-kernel))).
 - **Large Scarlett Gen 4 (`16i16`, `18i16`, `18i20`):** require Linux `6.14+`
   FCP support and the userspace **`fcp-server`** daemon running so ALSA mixer
   controls exist. Without `fcp-server`, `scarlett-tui` detects the USB card and
@@ -573,13 +575,16 @@ at, which can leave that application silent
 Each entry in full: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 - **"No Focusrite USB interfaces found."** Check `scarlett-tui --list` and
-  `cat /proc/asound/cards`; older kernels need an option
+  `cat /proc/asound/cards`
   ([more](docs/TROUBLESHOOTING.md#no-focusrite-usb-interfaces-found)).
 - **"Scarlett found, but its controls cannot be opened".** Usually a
   sandbox hiding `/dev/snd`: run it outside
   ([more](docs/TROUBLESHOOTING.md#scarlett-found-but-its-controls-cannot-be-opened)).
 - **"Mixer unavailable" on a Scarlett 16i16, 18i16 or 18i20 4th Gen.** Start
   `fcp-server` ([more](docs/TROUBLESHOOTING.md#mixer-unavailable-on-a-large-4th-gen-scarlett)).
+- **"Mixer unavailable" on an older kernel.** The kernel's Scarlett mixer
+  driver may be switched off (Ubuntu 22.04): tab 1 shows the one line to add
+  ([more](docs/TROUBLESHOOTING.md#mixer-unavailable-on-an-older-kernel)).
 - **The panel says "scarlett-tui is not installed" or "Update scarlett-tui".**
   Install or update the binary yourself ([Install the binary](#install-the-binary);
   the panel's **Copy install steps** copies them), then press `r`

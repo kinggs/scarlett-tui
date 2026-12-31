@@ -17,6 +17,21 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   github:kinggs/scarlett-tui` works since 0.1.2: `stable`, the default
   branch, now has the flake.
 
+### Fixed
+- On a machine without PipeWire the TUI no longer shows a raw `pw-link`
+  error in the status row. The PipeWire graph tab says that PipeWire is not
+  available, why, and that the other tabs work without it, and the header
+  shows `PW n/a` instead of `PW 0`. It returns to normal when PipeWire
+  answers again (`r`, or opening the tab).
+- When the interface has no mixer controls, tab 1 shows only the advice
+  that fits the model. On an older kernel with the Scarlett mixer driver
+  switched off (seen on Ubuntu 22.04) that is the exact `options` line for
+  your interface, where to put it, and to restart. Tabs 2, 3 and 4 now
+  point there; they used to say the model has no routing or mix matrix.
+- `docs/TROUBLESHOOTING.md` has an entry for "Mixer unavailable on an older
+  kernel", with the four distributions it was checked on. The documents no
+  longer say that every kernel older than 6.7 needs the option.
+
 ## [0.1.2] - 2026-12-31
 
 ### Added

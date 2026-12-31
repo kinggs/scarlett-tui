@@ -2,7 +2,9 @@
 
 use super::App;
 use super::style::{badge, decoration, secondary, title_style, truncate};
-use crate::alsa_ctl::{ControlError, Unopened};
+use crate::alsa_ctl::{
+    CardEntry, ControlError, MixerDriver, Unopened, mixer_driver, scarlett2_option,
+};
 use crate::log::{self, Component::Tui};
 use crate::model::{
     CLIP_DBFS, HOT_DBFS, MeterChannel, RouteGroup, ScarlettModel, meter_to_dbfs_with_max,
@@ -65,14 +67,7 @@ impl App {
         };
 
         if !m.has_mixer_controls() {
-            let p = Paragraph::new(
-                "USB audio device opened, but no Focusrite mixer controls are exposed yet.\n\
-                 - For Scarlett Gen 4 16i16 / 18i16 / 18i20 (FCP), ensure fcp-server is running.\n\
-                 - For kernels older than 6.7, ensure snd_usb_audio device_setup=1 is set.\n\
-                 - Scarlett Gen 1 (mixer_scarlett) is not supported.\n\
-                 Press 'r' to rescan once mixer controls are available.",
-            )
-            .block(
+            let p = Paragraph::new(no_mixer_help(&m.card)).block(
                 Block::default()
                     .borders(Borders::ALL)
                     .title(" Mixer Unavailable "),
@@ -375,6 +370,70 @@ fn unopened_help(u: &Unopened) -> String {
     format!("{}\n{hint}\nPress 'r' to rescan.", u.sentence())
 }
 
+/// What to do about a card with no mixer controls: only the lines that can
+/// apply to this model, or all of them when its USB ID is not in the table.
+/// Names files and settings, never a command to run. Fits 80 columns.
+fn no_mixer_help(card: &CardEntry) -> String {
+    let driver = mixer_driver(&card.usb_id);
+    let any = driver == MixerDriver::Unknown;
+    let mut parts =
+        vec!["The interface is connected, but it has no mixer controls yet.".to_string()];
+    if any || driver == MixerDriver::Scarlett2 {
+        let option = scarlett2_option(&card.usb_id);
+        parts.push(format!(
+            "If the kernel log says \"Mixer Driver disabled\", the driver is off:\n\
+             1. Put this line in a file in /etc/modprobe.d/, such as scarlett.conf:\n\n   \
+             {option}\n\n\
+             2. Restart the machine, or reload the snd-usb-audio module.\n\n\
+             If the log does not say that, this kernel may be too old for this model."
+        ));
+    }
+    if driver == MixerDriver::Fcp {
+        parts.push(
+            "This model uses the FCP driver (Linux 6.14 or newer): its controls appear\n\
+             only while the fcp-server program runs."
+                .into(),
+        );
+    }
+    if any {
+        parts.push(
+            "Scarlett 16i16, 18i16 and 18i20 4th Gen (FCP driver, Linux 6.14 or newer):\n\
+             the controls appear only while the fcp-server program runs."
+                .into(),
+        );
+    }
+    if any || driver == MixerDriver::Gen1 {
+        parts.push("Scarlett 1st Gen is not supported: its driver has different controls.".into());
+    }
+    if driver != MixerDriver::Gen1 {
+        parts.push("Press 'r' to rescan once the mixer controls are there.".into());
+    }
+    parts.join("\n\n")
+}
+
+/// Tabs 2 to 4 while the card has no mixer controls: say that, not what the
+/// model has or lacks, which nothing here can know.
+pub(super) fn render_no_mixer(f: &mut Frame, area: Rect, title: &'static str) {
+    let lines = vec![
+        Line::from(vec![
+            Span::styled(
+                "▲ Mixer unavailable: ",
+                Style::default()
+                    .fg(Color::Yellow)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::raw("the interface has no mixer controls yet."),
+        ]),
+        Line::from("Tab 1 says what to do (press 1)."),
+    ];
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(title)
+        .border_style(decoration())
+        .title_style(title_style());
+    f.render_widget(Paragraph::new(lines).block(block), area);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,6 +674,105 @@ mod tests {
             screen.contains("↓ ") && screen.contains(" more"),
             "{screen}"
         );
+    }
+
+    /// A 4i4 (or another USB ID) whose driver gives no controls, as on a
+    /// kernel with the Scarlett mixer driver switched off.
+    fn no_mixer_app(usb_id: &str) -> App {
+        let card = CardEntry {
+            usb_id: usb_id.into(),
+            generation: crate::alsa_ctl::focusrite_generation(usb_id).into(),
+            ..model_4i4().card
+        };
+        let model = ScarlettModel::build(card, Default::default(), Vec::new());
+        assert!(!model.has_mixer_controls());
+        App::for_test(Some(model))
+    }
+
+    #[test]
+    fn mixer_unavailable_page_names_this_cards_option_line() {
+        let app = no_mixer_app("1235:8212");
+        // The smallest supported size too: the line must stay in one piece.
+        for (w, h) in [(95, 30), (80, 24)] {
+            let text = screen_text(&render_to_buffer(&app, w, h));
+            for want in [
+                "Mixer Unavailable",
+                "\"Mixer Driver disabled\"",
+                "/etc/modprobe.d/",
+                "options snd_usb_audio vid=0x1235 pid=0x8212 device_setup=1",
+                "Restart the machine, or reload the snd-usb-audio module.",
+                "Press 'r' to rescan",
+            ] {
+                assert!(text.contains(want), "{want:?} at {w}x{h} in\n{text}");
+            }
+            // Lines for other models, the inexact version, a privilege tool.
+            for no in ["fcp-server", "1st Gen", "6.7", "sudo", "pkexec"] {
+                assert!(!text.contains(no), "{no:?} in\n{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn mixer_unavailable_page_shows_only_lines_that_can_apply() {
+        // USB ID → whether the option, fcp-server and 1st Gen lines show.
+        for (usb, option, fcp, gen1) in [
+            ("1235:8219", true, false, false),
+            ("1235:8217", true, false, false),
+            ("1235:821d", false, true, false),
+            ("1235:800c", false, false, true),
+            ("1235:ffff", true, true, true), // not in the table: all of them
+        ] {
+            for (w, h) in [(95, 30), (80, 24)] {
+                let text = screen_text(&render_to_buffer(&no_mixer_app(usb), w, h));
+                assert_eq!(text.contains("device_setup=1"), option, "{usb}\n{text}");
+                assert_eq!(text.contains("fcp-server program"), fcp, "{usb}\n{text}");
+                assert_eq!(text.contains("not supported"), gen1, "{usb}\n{text}");
+                // The last line is never cut off.
+                assert_eq!(
+                    text.contains("Press 'r' to rescan"),
+                    !gen1 || option,
+                    "{usb}\n{text}"
+                );
+            }
+        }
+    }
+
+    /// With the driver off nothing is known about the model, so tabs 2 to 4
+    /// must not say what it lacks; with the mixer there, they still do.
+    #[test]
+    fn tabs_2_to_4_do_not_describe_the_model_while_the_mixer_is_unavailable() {
+        let claims = [
+            "No I/O or device controls",
+            "does not expose a hardware routing",
+            "has no internal Mix",
+        ];
+        let mut app = no_mixer_app("1235:8212");
+        for tab in [Tab::IoDevice, Tab::Routing, Tab::Matrix] {
+            app.tab = tab;
+            let buf = render_to_buffer(&app, 95, 30);
+            let text = screen_text(&buf);
+            assert!(
+                row_text(&buf, 3).contains("▲ Mixer unavailable: "),
+                "{text}"
+            );
+            assert!(text.contains("Tab 1 says what to do"), "{text}");
+            for claim in claims {
+                assert!(!text.contains(claim), "{claim:?} in\n{text}");
+            }
+        }
+
+        let mut model = model_4i4();
+        model.routes.clear();
+        model.matrix.mixes.clear();
+        model.matrix.inputs.clear();
+        model.matrix.cells.clear();
+        let mut app = App::for_test(Some(model));
+        for (tab, claim) in [(Tab::Routing, claims[1]), (Tab::Matrix, claims[2])] {
+            app.tab = tab;
+            let text = screen_text(&render_to_buffer(&app, 95, 30));
+            assert!(text.contains(claim), "{text}");
+            assert!(!text.contains("Mixer unavailable"), "{text}");
+        }
     }
 
     /// A card found but not opened (a sandbox hiding /dev/snd, issue #56):

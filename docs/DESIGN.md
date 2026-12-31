@@ -112,7 +112,7 @@ a glyph, a word, a modifier or a badge.
 | Muted output | Badge `MUTED` (`bg Red`); level bar becomes DarkGray | `MUTE` button filled urgent; live is a quiet outline | Label is always `MUTE`. |
 | Read-only | `DIM` value + `⊘`; "read-only" hint on focus | `enabled: false`, opacity 0.45, tooltip "Set on device" | Replaces `[RO]`. No emoji. A disabled control gets no hover, so the panel lays a hover-only `Hint` over it for the tooltip. |
 | Unknown value | `?` in Yellow `BOLD` | `—` in the control (`48V —`, `MUTE —`, `INST —`) and a "could not be read" tooltip | Control exists, value unreadable. |
-| Mixer unavailable | Yellow `▲` header; body shows fix steps | Icon dim + `!` badge; panel shows fix steps | Device present, no controls. |
+| Mixer unavailable | Yellow `▲` header; Overview shows the fix steps that can apply to this model, with its exact `modprobe.d` line; tabs 2 to 4 say `▲ Mixer unavailable` and point at tab 1, never what the model lacks | Icon dim + `!` badge; panel shows fix steps | Device present, no controls. |
 | Disconnected | Red `✕` header; centred empty state | Slashed glyph `󰓄`, opacity 0.45 | Distinct from backend down (panel only). |
 | Found, cannot open | Red `✕` header naming the card and "controls cannot be opened"; Overview gives the reason in one sentence and what to try | Slashed glyph, opacity 0.45, `!` badge; "FOUND · CONTROLS CANNOT BE OPENED" and the daemon's sentence | The card is in `/proc/asound` but its control device does not open, often a sandbox hiding `/dev/snd` (`control_error`, [JSON.md](JSON.md#--list---json-the-cards)). Never shown as "not connected". |
 | Starting (panel only) | — | Slashed glyph, faint outline; "STARTING" | The daemon is launched and has not written its first line. |
@@ -123,6 +123,7 @@ a glyph, a word, a modifier or a badge.
 | Install steps copied (panel only) | — | The state's own look, plus one line: "Copied: the install steps are on the clipboard. Paste them into a terminal, read them, and run them one at a time." | After **Copy install steps** (or `I`). The panel runs none of the steps. (Until 7 December 2026 this row was "Installing", the one-click install's progress.) |
 | Binary too old (panel only) | — | Dim glyph and `!` badge; "SCARLETT-TUI TOO OLD · UPDATE IT", one line naming the fix and `r`, **Copy install steps** and **Open install page**; no controls | The `state` `protocol` is below the panel's `requiredProtocol`, or absent ([JSON.md](JSON.md#version-and-protocol)). |
 | Update available (panel only) | — | Whatever the other state shows, plus a `↑` at the bar icon's lower right in the bar's foreground (a shape, not a colour, apart from the `!` and `?` badges and the 48V dot at the top right); the tooltip's first line says "Update available" with both versions, the next to open the panel for the install steps; one line in the panel, "↑ scarlett-tui X is installed; this panel is Y. Install the newer release the way you installed this one (Open install page, or O), then press r to start it.", **Copy install steps** and **Open install page**; the `?` key list gains an `I / O` row. Controls stay | The daemon's `version` is older than `manifest.json`'s: three numbers compared as numbers, a pre-release or build suffix ignored; an empty or unparseable version offers nothing (`versionNewer` in `Service.qml`). Not while "too old". Clears when the restarted daemon reports the panel's version or newer. Kenny's ruling, above. |
+| PipeWire not available (TUI only) | Header `PW n/a` (Secondary; `PW 0` is an answer); Tab 5 says so, why in a few words, and that the other tabs work without it | — | `pw-link` is missing, failed or timed out. Not a caution: a machine without PipeWire is normal. Never a status message; the event log has the detail. |
 | PipeWire link | Magenta type tag; loopback `⟲ loopback` | Not shown; the PipeWire graph is in the TUI | Software, not stored on the interface. |
 
 ## Glyphs
@@ -478,7 +479,10 @@ At 95×30, with the sink at 80% and a stream at 107%:
   the ALSA card number (by Focusrite name only when no number is given); its
   nodes carry its `device.id`. Link ids are the ones `pw-link -I` prints.
   When `pw-dump` is missing, fails, times out or prints an unknown shape,
-  the tab is drawn exactly as before.
+  the tab is drawn exactly as before. When `pw-link` gives no answer, the
+  tab says PipeWire is not available, the last links are dropped (so `x`
+  has nothing to act on), `f` does nothing, and the next refresh that
+  succeeds brings everything back.
 - ⚠ Volumes other than 100%, mute, a second sink and non-Pro profiles are
   tested only on edited fixtures. The live machine had Pro Audio and every
   Scarlett volume at 100%.

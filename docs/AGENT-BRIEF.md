@@ -96,6 +96,12 @@ Most problems are machine setup: fix them with the person; do not report.
 - Hardware routing or a mix the person did not expect.
 - `mixer_available: false` on a large Gen 4 (16i16, 18i16, 18i20):
   `fcp-server` is not running, so ALSA has no mixer controls.
+- `mixer_available: false` on any other model: an older kernel may have the
+  mixer driver switched off (seen on Ubuntu 22.04). The kernel log then says
+  "Mixer Driver disabled" and gives the `options snd_usb_audio ...` line for
+  a file in `/etc/modprobe.d/`; the TUI's tab 1 shows it too. It is read
+  when the module loads, so restart after. This needs root: give the person
+  the line, never do it for them. A Scarlett 1st Gen is not supported.
 
 Report only a `scarlett-tui` bug or missing feature: a wrong value, a crash,
 a key that does the wrong thing, a control the device has that
