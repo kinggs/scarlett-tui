@@ -447,6 +447,14 @@ Run `make reload` after any change; nothing reloads by itself.
      reports). Agents prepare the form's values; only the maintainer
      files it
      ([docs/RELEASING.md](docs/RELEASING.md#the-omarchy-marketplace-and-each-release)).
+     - Correction (Kenny's ruling, 31 December 2026): no listing is
+       awaiting approval. Kenny withdrew the first submission that day,
+       because the panel is moving to its own repository
+       (`kinggs/omarchy-scarlett-panel`, not yet public) and will be
+       submitted from there. So `v0.1.2` may be released, and until a
+       plugin from this repository is listed, a release here has no
+       marketplace step. The rule above is kept for what it says about a
+       submission that is open.
 2. Add or update unit tests in `src/model.rs`, `src/pipewire.rs`, or
    `src/daemon.rs` for any parsing, routing, or model change. A model change
    must keep every row of `FIXTURES` in `src/alsa_state.rs` passing; change a
