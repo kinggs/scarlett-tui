@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-31
+
 ### Added
 - `a` or `A` in the TUI copies the fixed agent prompt (the panel's) for
   you to paste into an agent you start yourself, and opens a small "Ask an
@@ -91,7 +93,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   (`cargo deny`) refuses a yanked version. The check reported no
   advisory for it; ⚠ why it was yanked was not looked up.
 
+- The rule "no full release while the first marketplace listing awaits
+  approval" (`AGENTS.md`, `docs/RELEASING.md`, `docs/LISTING.md`) has a
+  dated correction: the maintainer withdrew the submission on 31 December
+  2026, because the panel is moving to its own repository and will be
+  submitted from there, so this release does not wait on a listing.
+
 ### Fixed
+- If the TUI crashes, its error message now stays on the screen. The
+  terminal was already given back, but the message was printed to the
+  TUI's own screen and vanished with it, so a crash said nothing
+  (issue #71).
 - `make reload` (and `make install-plugin`) restarts the panel's daemon
   again after a binary-only change: on Omarchy 4.6.0 a plugin rescan only
   re-reads the plugin list, so it now calls `omarchy-shell shell
@@ -434,6 +446,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   now shows in full (`2.0.2464.0`) instead of "FW 2". Scripts that read
   `firmware` as a number must parse the string.
 
-[Unreleased]: https://github.com/kinggs/scarlett-tui/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/kinggs/scarlett-tui/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/kinggs/scarlett-tui/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/kinggs/scarlett-tui/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kinggs/scarlett-tui/releases/tag/v0.1.0

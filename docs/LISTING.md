@@ -1,5 +1,13 @@
 # The Omarchy plugin marketplace listing
 
+**Correction (31 December 2026): withdrawn.** Kenny closed the submission
+below that day, not approved, because the panel is moving to its own
+repository (`kinggs/omarchy-scarlett-panel`, not yet public) and will be
+submitted from there, under the same plugin ID. No listing is awaiting
+approval, so releases of this repository no longer wait on it
+([RELEASING.md](RELEASING.md#the-omarchy-marketplace-and-each-release)).
+The rest of this page is the record of the first submission.
+
 **Status: submitted by the maintainer on 3 December 2026, as
 [omacom/omarchy-plugin-marketplace#16675](https://github.com/omacom/omarchy-plugin-marketplace/issues/16675);
 awaiting a marketplace maintainer's review.** The tags sent were Bar,

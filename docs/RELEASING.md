@@ -732,6 +732,17 @@ the repository. So a release is not finished for marketplace users until
 the marketplace has checked the new commit. How the listing was first
 made is in [LISTING.md](LISTING.md).
 
+Correction (Kenny's ruling, 31 December 2026): this section does not
+apply to this repository for now. Kenny withdrew the first submission
+that day (the marketplace issue is closed, not approved), because the
+panel is moving to its own repository (`kinggs/omarchy-scarlett-panel`,
+not yet public) and will be submitted from there. So no listing is
+awaiting approval, the first row of the table below no longer holds a
+release back, and `v0.1.2` may be released. Its second row never came
+into use here: no release was made after a listing. The section stays as
+the record of what was learned about the marketplace, and for the panel's
+repository to read.
+
 ⚠ Read from the marketplace's own documents on 2 December 2026 (its commit
 `3366124`: `SUBMISSION.md`, `VERIFICATION.md`). The first row was seen on
 3 December 2026: the submission's validation named the head of `stable`.
