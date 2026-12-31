@@ -1,12 +1,12 @@
 # Maintainer: Kenny Inggs <https://github.com/kinggs>
 #
-# For v0.1.1 (8 December 2026); not yet published to the AUR. Steps:
+# For v0.1.2 (31 December 2026); not yet published to the AUR. Steps:
 # packaging/aur/README.md in https://github.com/kinggs/scarlett-tui.
 # Built from the release's source tarball, following
 # https://wiki.archlinux.org/title/Rust_package_guidelines.
 
 pkgname=scarlett-tui
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc='Keyboard-first terminal UI for Focusrite Scarlett, Clarett and Vocaster USB audio interfaces'
 arch=('x86_64' 'aarch64')
@@ -22,11 +22,11 @@ optdepends=(
   'alsa-utils: the alsactl store dump in --report'
 )
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-# The v0.1.1 tarball's sum, hashed from GitHub's archive of the tag on
-# 8 December 2026 (v0.1.0's was filled in with `updpkgsums` on 3 December).
+# The v0.1.2 tarball's sum, hashed from GitHub's archive of the tag on
+# 31 December 2026 (v0.1.0's was filled in with `updpkgsums` on 3 December).
 # Run `updpkgsums` again for a new version; never publish with SKIP.
 # .github/workflows/packaging.yml builds this file in CI.
-sha256sums=('16ac7a581952cea55b6e406e507fa996eac57006440fa9b47e02566fc0d76999')
+sha256sums=('b497a780d764c00b2311fb94937bb9be2884a4b71cc206a3671c01ec7dc487b7')
 
 prepare() {
   cd "$pkgname-$pkgver"

@@ -579,10 +579,11 @@ Those four are refreshed at each release too, in the same pull request
 (step 7 above), and when an install test fails on a package index too new
 for its image. Each digest is the index digest, which serves both
 architectures: the command below with the image's name and tag, the date or
-build in the line's comment. That pull request touches `release.yml`, so it
-is a dry run and tests the new images. The Fedora number moves by hand: to
-the newest stable Fedora when one comes out, in the image, in the job's
-`distro` names and in the table above. Debian moves when bookworm is no
+build in the line's comment. When one of the four has changed, that pull
+request touches `release.yml`, so it is a dry run and tests the new images;
+when none has (31 December 2026, for `v0.1.2`), it runs no dry run. The
+Fedora number moves by hand: to the newest stable Fedora when one comes
+out, in the image, in the job's `distro` names and in the table above. Debian moves when bookworm is no
 longer the oldest Debian supported.
 
 Arch is a rolling distribution, so the job starts with the keyring and a

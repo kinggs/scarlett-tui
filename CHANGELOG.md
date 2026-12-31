@@ -7,6 +7,16 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+- The AUR packages in `packaging/aur/` are at 0.1.2 (not yet published to
+  the AUR), and the container images CI builds and tests in were
+  refreshed: `archlinux:base-devel` moved to a new digest; the Debian 12,
+  Ubuntu 24.04, Fedora 45 and Arch images of the install tests were
+  already current.
+- `packaging/nix/README.md` says the short `nix run
+  github:kinggs/scarlett-tui` works since 0.1.2: `stable`, the default
+  branch, now has the flake.
+
 ## [0.1.2] - 2026-12-31
 
 ### Added
