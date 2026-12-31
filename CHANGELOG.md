@@ -24,7 +24,6 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   end by deleting `target/package` and the crate's build output: after
   `cargo publish`, cargo 1.100 kept running tests against the packaged
   copy's binary in this checkout.
-
 - `docs/DISTROS.md` is new: system by system, the kernel, whether the
   Scarlett mixer driver is on by default, the install route and the sound
   server, each marked as run on real hardware, read from the

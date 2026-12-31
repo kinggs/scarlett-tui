@@ -46,14 +46,19 @@ setting. "Checked" says how that is known:
 | Fedora 44, 45 | 7.3 | On | version; the `.rpm` was run on Fedora 45's userland in a container | `.rpm`; Copr is prepared, not set up | PipeWire |
 | AlmaLinux, Rocky, RHEL 10 | 6.12.0-264 | On | run (AlmaLinux 10.3) | `.rpm` | PipeWire |
 | AlmaLinux, Rocky, RHEL 9 | 5.14.0-741 | On (off before 9.4 ⚠) | run (AlmaLinux 9.9) | `.rpm` from the version after 0.1.2; see [below](#known-faults-in-012) | PipeWire |
-| openSUSE Leap 16 | 6.12 | On | source | `.rpm` from the version after 0.1.2 | PipeWire ⚠ |
-| openSUSE Tumbleweed | 7.4 | On | version | `.rpm` from the version after 0.1.2 | PipeWire ⚠ |
+| openSUSE Leap 16.0, 16.1 | 6.12 | On | source (16.0); the fixed `.rpm` was run on both userlands in containers | `.rpm` from the version after 0.1.2 | PipeWire ⚠ |
+| openSUSE Tumbleweed | 7.4 | On | version; the fixed `.rpm` was run on its userland in a container | `.rpm` from the version after 0.1.2 | PipeWire ⚠ |
 | openSUSE Leap 15.6 | 6.4 | On once updated | source | The same; support ended in April 2026 | PulseAudio |
 | NixOS 26.11 | 6.18 | On | version; the flake was built and started in a Nix container | The flake | PipeWire |
 
 `mise use -g github:kinggs/scarlett-tui`, the release archive and
 `cargo binstall scarlett-tui` work on every row with glibc 2.34 or newer;
 the column names the route that fits the system best.
+
+"Run on its userland in a container" means the package was installed in
+that distribution's container on the development machine, with the sound
+devices passed in, and `--list` and `--json` read the interface: the
+distribution's libraries and package manager, but not its kernel.
 
 ⚠ One machine and one interface stand behind every "run". The kernel and
 glibc versions of the rows not run were read from each distribution's
@@ -120,13 +125,18 @@ Found on 31 December 2026, fixed in the version after it:
 
 - **The `.rpm` does not install on openSUSE.** It asks for a package
   named `libgcc`, which is Fedora's name; `zypper` answers "nothing
-  provides 'libgcc'" (run in Leap 15.6 and Tumbleweed containers). Until
-  then: `mise`, the archive or cargo.
+  provides 'libgcc'" (run in Leap 15.6, Leap 16.0 and Tumbleweed
+  containers). Until then: `mise`, the archive or cargo. The fixed
+  package asks for the libraries themselves (`libasound.so.2`,
+  `libgcc_s.so.1`), which every distribution provides under its own
+  package name.
 - **The `.rpm` refuses RHEL, AlmaLinux and Rocky 9.** It asks for glibc
   2.35; they have 2.34, which is all the binary needs (run on AlmaLinux
   9.9 with the dependency check switched off: `--list`, `--json` and
   `--meters` read the interface). Until then: `mise`, the archive or
-  cargo.
+  cargo. The fixed package asks for what the binary asks for, and the
+  release workflow installs it on AlmaLinux 9 and openSUSE Leap 16.0
+  before publishing.
 - **The TUI words two states badly**: a machine without PipeWire, and the
   tabs behind "Mixer unavailable" (run on Ubuntu 22.04).
 
@@ -144,7 +154,9 @@ five tabs are opened in a 95×30 terminal over SSH. No control is written.
 - The guests had no desktop, so no PipeWire and no PulseAudio.
 - ⚠ aarch64 was not run with an interface on any system. The release
   workflow installs and starts the aarch64 packages on Debian 12, Ubuntu
-  24.04 and Fedora 45 before publishing, without a device.
+  24.04, Fedora 45, AlmaLinux 9 and openSUSE Leap 16.0 before publishing,
+  without a device (the last two from the version after 0.1.2).
+- ⚠ RHEL and Rocky themselves were not run; AlmaLinux stands for them.
 
 The release workflow's own install tests (every file installed, started
 and removed in clean containers before anything is published) are in
