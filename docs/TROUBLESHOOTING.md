@@ -1,7 +1,7 @@
 # Troubleshooting
 
 What to do when `scarlett-tui` or its bar panel does not work. The first
-three entries and the last two are for everyone on Linux; the panel entry
+four entries and the last two are for everyone on Linux; the panel entry
 is for Omarchy only. The README has a one-line summary of each
 ([Troubleshooting](../README.md#troubleshooting)).
 
@@ -9,9 +9,9 @@ is for Omarchy only. The README has a one-line summary of each
 
 **"No Focusrite USB interfaces found."** Check that the interface is
 plugged in and shows in `scarlett-tui --list` and `cat /proc/asound/cards`.
-A Scarlett Gen 1 uses a different driver and is not supported. On a kernel
-older than 6.7, the `scarlett2` driver needs the `snd_usb_audio` option
-under [Before you install](../README.md#before-you-install).
+A Scarlett Gen 1 uses a different driver and is not supported. An
+interface that is found but has no controls on an older kernel is another
+case: [Mixer unavailable on an older kernel](#mixer-unavailable-on-an-older-kernel).
 
 ## Scarlett found, but its controls cannot be opened
 
@@ -29,6 +29,47 @@ or the `audio` group gives that. `--json` exits 3 and says which in
 use the FCP driver, whose mixer controls appear only while Geoffrey
 Bennett's [`fcp-server`](https://github.com/geoffreybennett/fcp-support)
 runs (Linux 6.14 or newer). `scarlett-tui` picks them up when they appear.
+
+## Mixer unavailable on an older kernel
+
+**"Mixer unavailable" on any other Scarlett, Clarett or Vocaster.** Some
+older kernels ship the Scarlett mixer driver (`scarlett2`) switched off, so
+there are no controls to show. The kernel log (`journalctl -k`) then has a
+line with "Mixer Driver disabled", which also gives the option that switches
+it on.
+
+1. Put that option in a file in `/etc/modprobe.d/`, such as
+   `/etc/modprobe.d/scarlett.conf`. For a Scarlett 4i4 3rd Gen it is:
+
+   ```
+   options snd_usb_audio vid=0x1235 pid=0x8212 device_setup=1
+   ```
+
+   `pid` is your model's. Tab 1 shows the whole line for the interface
+   that is connected, and `scarlett-tui --list` shows its USB ID.
+2. Restart the machine, or reload the `snd-usb-audio` module. The option
+   is read only when the module loads.
+   Both were tried on Ubuntu 22.04 on 31 December 2026: after either, the
+   kernel log said "Mixer Driver enabled" and the mixer was there.
+   ⚠ Unplugging the interface and plugging it in again is probably not
+   enough, because the module stays loaded; not tested.
+
+If the log has no such line, the kernel may be too old to know your model
+at all ⚠; a newer kernel is then the way.
+
+What was seen, on 31 December 2026, with `scarlett-tui` 0.1.2:
+
+| System | Kernel | The driver | `scarlett-tui` |
+|---|---|---|---|
+| Debian 12 | 6.1.0-59 | On by default | Works; 88 controls, no `Firmware Version` control |
+| Ubuntu 24.04 | 6.8.0-155 | On by default | Works; 90 controls |
+| AlmaLinux 10.3 | 6.12.0-264 | On by default | Works; 90 controls |
+| Ubuntu 22.04 | 5.15.0-208 | **Off** | "Mixer unavailable"; works after the option and a module reload, or a restart |
+
+⚠ Seen on one machine, in virtual machines with one Scarlett 4i4 3rd Gen
+passed through over USB. Other models and other kernels were not checked.
+This page and the README first said "older than 6.7" needs the option;
+Debian 12's 6.1 kernel does not.
 
 ## The panel says scarlett-tui is not installed, or to update it
 

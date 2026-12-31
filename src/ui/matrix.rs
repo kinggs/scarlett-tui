@@ -1,6 +1,7 @@
 //! Tab 4, Matrix: the mixer's input × mix grid of levels.
 
 use super::App;
+use super::overview::render_no_mixer;
 use super::style::{decoration, secondary, title_style, truncate, window_start};
 use crate::alsa_ctl::AlsaControl;
 use crate::keys::Action;
@@ -128,6 +129,9 @@ impl App {
 
     pub(super) fn render_matrix(&self, f: &mut Frame, area: Rect) {
         let Some(ref m) = self.model else { return };
+        if !m.has_mixer_controls() {
+            return render_no_mixer(f, area, " Mix matrix ");
+        }
         if m.matrix.is_empty() {
             let p = Paragraph::new("This Scarlett model has no internal Mix A–F matrix.")
                 .block(Block::default().borders(Borders::ALL).title(" Mix Matrix "));

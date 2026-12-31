@@ -1,5 +1,6 @@
 //! Tab 2, I/O: the board of inputs, 48V, outputs and device settings.
 
+use super::overview::render_no_mixer;
 use super::style::{badge, decoration, secondary, title_style, truncate, window_start};
 use super::{App, ArmedAction};
 use crate::alsa_ctl::{AlsaControl, ControlKind};
@@ -296,6 +297,9 @@ impl App {
 
     pub(super) fn render_io(&self, f: &mut Frame, area: Rect) {
         let Some(ref m) = self.model else { return };
+        if !m.has_mixer_controls() {
+            return render_no_mixer(f, area, " I/O & Device ");
+        }
         let block = Block::default()
             .borders(Borders::ALL)
             .title(" I/O & Device ")

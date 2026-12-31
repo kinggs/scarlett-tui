@@ -21,13 +21,37 @@ pub struct PwLink {
     pub is_scarlett: bool,
 }
 
-fn run_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<String, String> {
+/// Why a PipeWire tool gave no answer. `Display` is the full detail, for the
+/// event log and `--snapshot`; the TUI words the kinds itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PwError {
+    /// The program is not installed (or not on `PATH`).
+    NotFound(String),
+    TimedOut(String),
+    /// It could not be started or waited for, or it ended with an error.
+    Failed(String),
+}
+
+impl std::fmt::Display for PwError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::NotFound(s) | Self::TimedOut(s) | Self::Failed(s)) = self;
+        f.write_str(s)
+    }
+}
+
+fn run_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<String, PwError> {
     let mut child = Command::new(program)
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("failed to run {program}: {e}"))?;
+        .map_err(|e| {
+            let detail = format!("failed to run {program}: {e}");
+            match e.kind() {
+                std::io::ErrorKind::NotFound => PwError::NotFound(detail),
+                _ => PwError::Failed(detail),
+            }
+        })?;
 
     let stdout_pipe = child.stdout.take();
     let stderr_pipe = child.stderr.take();
@@ -57,7 +81,7 @@ fn run_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<String
                     let _ = child.wait();
                     let _ = out_thread.join();
                     let _ = err_thread.join();
-                    return Err(format!("{program} timed out"));
+                    return Err(PwError::TimedOut(format!("{program} timed out")));
                 }
                 thread::sleep(Duration::from_millis(10));
             }
@@ -66,7 +90,7 @@ fn run_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<String
                 let _ = child.wait();
                 let _ = out_thread.join();
                 let _ = err_thread.join();
-                return Err(format!("{program} wait failed: {e}"));
+                return Err(PwError::Failed(format!("{program} wait failed: {e}")));
             }
         }
     };
@@ -74,12 +98,14 @@ fn run_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<String
     let stdout = out_thread.join().unwrap_or_default();
     let stderr = err_thread.join().unwrap_or_default();
     if !status.success() {
-        return Err(String::from_utf8_lossy(&stderr).trim().to_string());
+        return Err(PwError::Failed(
+            String::from_utf8_lossy(&stderr).trim().to_string(),
+        ));
     }
     Ok(String::from_utf8_lossy(&stdout).into_owned())
 }
 
-pub fn list_links_for_card(card: Option<&CardEntry>) -> Result<Vec<PwLink>, String> {
+pub fn list_links_for_card(card: Option<&CardEntry>) -> Result<Vec<PwLink>, PwError> {
     let text = run_bounded("pw-link", &["-l", "-I"], PW_LINK_TIMEOUT)
         .inspect_err(|e| log::warn(Pipewire, &format!("pw-link -l failed: {e}")))?;
     Ok(parse_pw_links_for_card(&text, card))
@@ -419,7 +445,7 @@ fn parse_pw_dump_for_card(text: &str, card: Option<&CardEntry>) -> Option<PwCard
     })
 }
 
-pub fn disconnect_link(link_id: u32) -> Result<(), String> {
+pub fn disconnect_link(link_id: u32) -> Result<(), PwError> {
     let id_str = link_id.to_string();
     // The link number only: port names can carry application names.
     match run_bounded("pw-link", &["-d", &id_str], PW_LINK_TIMEOUT) {
@@ -468,6 +494,24 @@ pub fn short_port(port: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The kinds the TUI words, and the detail the log and `--snapshot`
+    /// print, which other readers already see.
+    #[test]
+    fn a_tool_that_gives_no_answer_says_which_way() {
+        let missing = run_bounded("scarlett-tui-no-such-program", &[], PW_LINK_TIMEOUT);
+        let e = missing.unwrap_err();
+        assert!(matches!(e, PwError::NotFound(_)), "{e:?}");
+        assert!(
+            e.to_string()
+                .starts_with("failed to run scarlett-tui-no-such-program: "),
+            "{e}"
+        );
+        let e = run_bounded("sleep", &["5"], Duration::from_millis(50)).unwrap_err();
+        assert_eq!(e, PwError::TimedOut("sleep timed out".into()));
+        let e = run_bounded("false", &[], Duration::from_secs(2)).unwrap_err();
+        assert_eq!(e, PwError::Failed(String::new()));
+    }
 
     #[test]
     fn parses_pw_link_l_i_output_and_filters_by_card() {
@@ -539,7 +583,7 @@ mod tests {
         assert!(run_bounded("scarlett-tui-no-such-program", &[], t).is_err());
         assert!(run_bounded("false", &[], Duration::from_secs(2)).is_err());
         let e = run_bounded("sleep", &["5"], t).unwrap_err();
-        assert!(e.contains("timed out"), "{e}");
+        assert!(e.to_string().contains("timed out"), "{e}");
     }
 
     /// `pw-dump` from PipeWire 1.6.9 with a Scarlett 4i4 3rd Gen on Pro Audio

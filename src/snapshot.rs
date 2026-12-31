@@ -557,7 +557,7 @@ impl PwRead {
     /// Run the tools, each under a timeout. Read-only.
     pub fn gather(card: Option<&CardEntry>) -> Self {
         PwRead {
-            links: pipewire::list_links_for_card(card),
+            links: pipewire::list_links_for_card(card).map_err(|e| e.to_string()),
             card_state: pipewire::query_card_state(card),
             metadata: run_bounded("pw-metadata", &["-n", "settings"], TOOL_TIMEOUT),
             top: run_bounded("pw-top", &["-b", "-n", "2"], TOOL_TIMEOUT),

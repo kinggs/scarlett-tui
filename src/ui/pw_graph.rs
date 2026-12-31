@@ -4,7 +4,7 @@
 use super::App;
 use super::style::{decoration, secondary, title_style, truncate, window_start};
 use crate::keys::Action;
-use crate::pipewire::{self, PwLink, PwVolume, VolumeLevel};
+use crate::pipewire::{self, PwCardState, PwError, PwLink, PwVolume, VolumeLevel};
 use ratatui::{
     Frame,
     layout::{Constraint, Rect},
@@ -17,18 +17,31 @@ impl App {
     pub(super) fn refresh_pipewire(&mut self) {
         let card = self.model.as_ref().map(|m| m.card.clone());
         let card = card.as_ref();
-        match pipewire::list_links_for_card(card) {
-            Ok(links) => {
-                self.pw_links = links;
-                let count = self.visible_pw_links().len();
-                if self.pw_cursor >= count {
-                    self.pw_cursor = count.saturating_sub(1);
-                }
-            }
-            Err(e) => self.set_status(format!("pw-link: {e}")),
-        }
+        let links = pipewire::list_links_for_card(card);
         // Silent on failure: without `pw-dump` Tab 5 looks as it did before.
-        self.pw_state = pipewire::query_card_state(card);
+        let state = links
+            .is_ok()
+            .then(|| pipewire::query_card_state(card))
+            .flatten();
+        self.apply_pipewire(links, state);
+    }
+
+    /// Take one answer from PipeWire, or remember why there was none. That is
+    /// a state Tab 5 and the header show, not a status message: a machine
+    /// without PipeWire is normal, and the status row belongs to the tabs.
+    /// The last links are dropped, so `x` cannot act on a stale one.
+    pub(super) fn apply_pipewire(
+        &mut self,
+        links: Result<Vec<PwLink>, PwError>,
+        state: Option<PwCardState>,
+    ) {
+        (self.pw_links, self.pw_error) = match links {
+            Ok(links) => (links, None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
+        self.pw_state = state;
+        let count = self.visible_pw_links().len();
+        self.pw_cursor = self.pw_cursor.min(count.saturating_sub(1));
     }
 
     pub(super) fn visible_pw_links(&self) -> Vec<&PwLink> {
@@ -49,7 +62,8 @@ impl App {
                     self.pw_cursor += 1;
                 }
             }
-            Action::ShowAll => {
+            // With no graph to filter, a press would only show up later.
+            Action::ShowAll if self.pw_error.is_none() => {
                 self.pw_show_all = !self.pw_show_all;
                 self.pw_cursor = 0;
             }
@@ -67,6 +81,8 @@ impl App {
                             self.refresh_pipewire();
                             self.set_status(format!("Disconnected #{id}: {src} → {dst}"));
                         }
+                        // The program went away since the last refresh.
+                        Err(e @ PwError::NotFound(_)) => self.apply_pipewire(Err(e), None),
                         Err(e) => self.set_status(format!("Disconnect failed: {e}")),
                     }
                 }
@@ -89,6 +105,11 @@ impl App {
             .title_style(title_style());
         let mut body = block.inner(area);
         f.render_widget(block, area);
+
+        if let Some(ref e) = self.pw_error {
+            f.render_widget(Paragraph::new(unavailable_help(e)), body);
+            return;
+        }
 
         // The card's profile and sink volume from `pw-dump`, on the body's
         // first line. Without `pw-dump` the tab is drawn exactly as before.
@@ -232,6 +253,31 @@ impl App {
     }
 }
 
+/// Tab 5 when PipeWire cannot be asked: that, why, what the tab would show,
+/// and that nothing else needs it. Every line fits 80 columns.
+fn unavailable_help(e: &PwError) -> Vec<Line<'static>> {
+    let why = match e {
+        PwError::NotFound(_) => "The pw-link program was not found.",
+        PwError::TimedOut(_) => "The pw-link program did not answer in time.",
+        PwError::Failed(_) => "The pw-link program could not ask it.",
+    };
+    vec![
+        Line::from(vec![
+            Span::styled(
+                "PipeWire is not available here. ",
+                Style::default().add_modifier(Modifier::BOLD),
+            ),
+            Span::raw(why),
+        ]),
+        Line::from(""),
+        Line::from("With PipeWire, this tab shows which programs play to and record from the"),
+        Line::from("interface, and their volumes."),
+        Line::from("The other tabs talk to the interface directly and work without it."),
+        Line::from(""),
+        Line::from(Span::styled("Press 'r' to look again.", secondary())),
+    ]
+}
+
 /// A PipeWire volume as Tab 5 shows it (docs/DESIGN.md, "PipeWire graph"):
 /// nothing at 100%, plain secondary text below, the Caution state above, and
 /// `muted` as plain text. Empty when there is nothing to say.
@@ -267,9 +313,9 @@ fn spans_width(spans: &[Span]) -> usize {
 mod tests {
     use super::*;
     use crate::model::fixtures::model_4i4;
-    use crate::pipewire::PwCardState;
     use crate::ui::Tab;
-    use crate::ui::tests::{render_to_buffer, row_text, screen_text};
+    use crate::ui::tests::{press, render_to_buffer, row_text, screen_text};
+    use crossterm::event::KeyCode;
     use ratatui::buffer::Buffer;
 
     #[test]
@@ -452,5 +498,90 @@ mod tests {
             let (_, row) = row_with(&buf, id).expect(id);
             assert!(row.ends_with("▲ 107% (+1.8 dB)"), "{row:?}");
         }
+    }
+
+    /// `pw-link` not installed, as in a server install or a minimal desktop.
+    fn no_pipewire() -> PwError {
+        PwError::NotFound(
+            "failed to run pw-link: No such file or directory (os error 2)".to_string(),
+        )
+    }
+
+    #[test]
+    fn without_pipewire_the_tab_says_so_and_why() {
+        let mut app = pw_app(None);
+        for (error, why) in [
+            (no_pipewire(), "pw-link program was not found"),
+            (
+                PwError::TimedOut("pw-link timed out".into()),
+                "did not answer in time",
+            ),
+            (PwError::Failed("Host is down".into()), "could not ask it"),
+        ] {
+            app.apply_pipewire(Err(error), None);
+            for (w, h) in [(95, 30), (80, 24)] {
+                let text = screen_text(&render_to_buffer(&app, w, h));
+                for want in [
+                    "PipeWire is not available here.",
+                    why,
+                    "this tab shows which programs play to and record from",
+                    "The other tabs talk to the interface directly and work without it.",
+                    "Press 'r' to look again.",
+                ] {
+                    assert!(text.contains(want), "{want:?} at {w}x{h} in\n{text}");
+                }
+                for no in ["No matching", "os error", "Host is down"] {
+                    assert!(!text.contains(no), "{no:?} in\n{text}");
+                }
+            }
+        }
+    }
+
+    /// The other tabs keep the status row: their selection text is there and
+    /// nothing about PipeWire is.
+    #[test]
+    fn without_pipewire_the_status_row_stays_free() {
+        let mut app = pw_app(None);
+        app.apply_pipewire(Err(no_pipewire()), None);
+        assert_eq!(app.status_msg, "");
+        app.tab = Tab::Routing;
+        let row = row_text(&render_to_buffer(&app, 95, 30), 28);
+        assert!(row.contains('←'), "{row:?}");
+        assert!(!row.to_lowercase().contains("pw-link"), "{row:?}");
+    }
+
+    #[test]
+    fn header_tells_no_links_from_no_pipewire_and_recovers() {
+        let mut app = pw_app(None);
+        let links = app.pw_links.clone();
+        let header = |app: &App| {
+            let row = row_text(&render_to_buffer(app, 95, 30), 0);
+            row.trim_end().to_string()
+        };
+        app.apply_pipewire(Ok(Vec::new()), None);
+        assert!(header(&app).ends_with("PW 0"));
+        assert!(screen_text(&render_to_buffer(&app, 95, 30)).contains("No matching PipeWire"));
+        app.apply_pipewire(Err(no_pipewire()), None);
+        assert!(header(&app).ends_with("PW n/a"));
+        // PipeWire answers again: the normal tab, with nothing to dismiss.
+        app.apply_pipewire(Ok(links), Some(pw_state(100.0, 100.0, false)));
+        assert!(header(&app).ends_with("PW 2"));
+        let text = screen_text(&render_to_buffer(&app, 95, 30));
+        assert!(text.contains("#1106") && text.contains("profile Pro Audio"));
+        assert!(!text.contains("not available"), "{text}");
+    }
+
+    /// `x` has no stale link to act on and `f` does not flip a filter the
+    /// person cannot see.
+    #[test]
+    fn keys_do_nothing_without_pipewire() {
+        let mut app = pw_app(None);
+        app.pw_cursor = 1;
+        app.apply_pipewire(Err(no_pipewire()), None);
+        for c in ['x', 'f', 'j', 'k'] {
+            press(&mut app, KeyCode::Char(c));
+        }
+        assert!(app.pw_links.is_empty() && !app.pw_show_all);
+        assert_eq!((app.pw_cursor, app.status_msg.as_str()), (0, ""));
     }
 }

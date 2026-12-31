@@ -2,6 +2,7 @@
 
 use super::App;
 use super::matrix::mix_output;
+use super::overview::render_no_mixer;
 use super::style::{decoration, secondary, title_style, window_start};
 use crate::keys::Action;
 use ratatui::{
@@ -175,6 +176,9 @@ impl App {
 
     pub(super) fn render_routing(&self, f: &mut Frame, area: Rect) {
         let Some(ref m) = self.model else { return };
+        if !m.has_mixer_controls() {
+            return render_no_mixer(f, area, " Routing ");
+        }
         if m.routes.is_empty() {
             let p = Paragraph::new("This Scarlett model does not expose a hardware routing matrix (use Tab 2 for Direct Monitor).")
                 .block(Block::default().borders(Borders::ALL).title(" Routing "));

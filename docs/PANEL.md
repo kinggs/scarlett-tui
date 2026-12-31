@@ -36,7 +36,7 @@ When a piece is missing, the panel says so instead of showing controls:
 | The daemon stopped | Slashed glyph, faint ring | "Backend unavailable · restarting"; it starts again after 1, 2, 4, 8, then 16 seconds. |
 | The daemon stopped six times in a row | Slashed glyph, faint ring, `!` | "Backend stopped", a line pointing to `scarlett-tui --report`, and **Start again** (or `r`). |
 | No interface plugged in | Slashed glyph | "Not connected"; plug in to restore. |
-| Interface found, no mixer controls | Dimmed glyph, `!` | "Mixer unavailable": check the driver, or `fcp-server` on a large Gen 4 ([Troubleshooting](TROUBLESHOOTING.md#mixer-unavailable-on-a-large-4th-gen-scarlett)). |
+| Interface found, no mixer controls | Dimmed glyph, `!` | "Mixer unavailable": check the driver ([older kernels](TROUBLESHOOTING.md#mixer-unavailable-on-an-older-kernel)), or `fcp-server` on a large Gen 4 ([Troubleshooting](TROUBLESHOOTING.md#mixer-unavailable-on-a-large-4th-gen-scarlett)). |
 | A replacement bar instead of Omarchy's own | Slashed glyph, faint ring, `!` | "Needs the built-in bar": other bars give the panel no service to run the daemon in. ⚠ Not tested. |
 
 One daemon serves the bar on every monitor. The restart timing and the

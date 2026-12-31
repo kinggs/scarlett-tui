@@ -298,6 +298,37 @@ pub fn focusrite_generation(usb_id: &str) -> &'static str {
     }
 }
 
+/// Which kernel driver gives a Focusrite interface its mixer controls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MixerDriver {
+    /// `mixer_scarlett2.c`: off by default in some older kernels.
+    Scarlett2,
+    /// The FCP driver, whose controls come from `fcp-server`.
+    Fcp,
+    /// `mixer_scarlett.c`, whose controls this program does not read.
+    Gen1,
+    Unknown,
+}
+
+/// The driver for this USB ID, from the [`focusrite_generation`] table.
+pub fn mixer_driver(usb_id: &str) -> MixerDriver {
+    match focusrite_generation(usb_id) {
+        "Gen 1" => MixerDriver::Gen1,
+        "Gen 4 (FCP)" | "ISA (FCP)" => MixerDriver::Fcp,
+        "Gen 2" | "Gen 3" | "Gen 4" | "Vocaster" | "Clarett USB" | "Clarett+" => {
+            MixerDriver::Scarlett2
+        }
+        _ => MixerDriver::Unknown,
+    }
+}
+
+/// The `modprobe.d` line that switches the `scarlett2` mixer driver on for
+/// this USB ID (`1235:8212`), as the kernel's own "disabled" message words it.
+pub fn scarlett2_option(usb_id: &str) -> String {
+    let (vid, pid) = usb_id.split_once(':').unwrap_or(("1235", "<pid>"));
+    format!("options snd_usb_audio vid=0x{vid} pid=0x{pid} device_setup=1")
+}
+
 pub fn discover_focusrite_cards() -> Vec<CardEntry> {
     let mut cards = Vec::new();
     let proc_cards = fs::read_to_string("/proc/asound/cards").unwrap_or_default();
