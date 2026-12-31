@@ -1,7 +1,7 @@
 # AUR packages
 
 Two packages for the [Arch User Repository](https://aur.archlinux.org/),
-drafted for `v0.1.0` and now at `v0.1.1`:
+drafted for `v0.1.0` and now at `v0.1.2`:
 
 | Package | What it installs |
 |---|---|
@@ -14,7 +14,7 @@ why). The Omarchy bar panel is not packaged: `omarchy plugin add`
 installs it.
 
 These files are the source of truth; the AUR repositories hold copies.
-Both carry the real checksums of `v0.1.1` (8 December 2026), and must
+Both carry the real checksums of `v0.1.2` (31 December 2026), and must
 never be published with `SKIP`.
 
 **CI builds both** (`.github/workflows/packaging.yml`), on a pull request
@@ -24,9 +24,10 @@ unprivileged user, the `-bin` sums against the release's `SHA256SUMS`,
 the aarch64 archive downloaded and verified (`CARCH=aarch64 makepkg
 --verifysource`; not built: the runner is x86_64), `namcap` (shown, not
 failed on), `pacman -U`, and `scarlett-tui --version` against `pkgver`.
-It publishes nothing. ⚠ It has not run yet: proven by its first run on
-the pull request that adds it. Bumping both files at each release is a
-step of [docs/RELEASING.md](../../docs/RELEASING.md#cutting-a-release).
+It publishes nothing. First passed on 8 December 2026, on the pull request
+that added it (until 31 December this said it had not run yet). Bumping
+both files at each release is a step of
+[docs/RELEASING.md](../../docs/RELEASING.md#cutting-a-release).
 
 **Status, 3 December 2026: built, not published.** Both were built against
 the published `v0.1.0` on one x86_64 Arch machine: `scarlett-tui-bin` with
@@ -57,9 +58,9 @@ updpkgsums                          # the real SHA-256 (packaging/aur/ already h
 makepkg --printsrcinfo > .SRCINFO
 makepkg -f                          # builds; add -s for missing build deps
 namcap PKGBUILD
-namcap scarlett-tui-bin-0.1.1-1-*.pkg.tar.zst
+namcap scarlett-tui-bin-0.1.2-1-*.pkg.tar.zst
 git add PKGBUILD .SRCINFO
-git commit -m "scarlett-tui-bin 0.1.1"
+git commit -m "scarlett-tui-bin 0.1.2"
 git push
 ```
 
@@ -69,10 +70,10 @@ Before the push:
 
 - No `SKIP` is left: `grep -n SKIP PKGBUILD .SRCINFO` prints nothing.
 - For `-bin`, both sums match the release's `SHA256SUMS`
-  (`gh release download v0.1.1 -R kinggs/scarlett-tui -p SHA256SUMS -O -`).
+  (`gh release download v0.1.2 -R kinggs/scarlett-tui -p SHA256SUMS -O -`).
   `updpkgsums` fetches both architectures' archives.
 - The built package runs: `bsdtar -xOf <package> usr/bin/scarlett-tui > /tmp/st && chmod +x /tmp/st && /tmp/st --version`
-  prints `scarlett-tui 0.1.1`.
+  prints `scarlett-tui 0.1.2`.
 - Back in this repository, copy the updated PKGBUILDs (with their sums)
   into `packaging/aur/` by pull request into `main`.
 
