@@ -49,7 +49,8 @@ it on.
    that is connected, and `scarlett-tui --list` shows its USB ID.
 2. Restart the machine, or reload the `snd-usb-audio` module. The option
    is read only when the module loads.
-   ⚠ Reloading the module is what was tested; the restart was not.
+   Both were tried on Ubuntu 22.04 on 31 December 2026: after either, the
+   kernel log said "Mixer Driver enabled" and the mixer was there.
    ⚠ Unplugging the interface and plugging it in again is probably not
    enough, because the module stays loaded; not tested.
 
@@ -63,7 +64,7 @@ What was seen, on 31 December 2026, with `scarlett-tui` 0.1.2:
 | Debian 12 | 6.1.0-59 | On by default | Works; 88 controls, no `Firmware Version` control |
 | Ubuntu 24.04 | 6.8.0-155 | On by default | Works; 90 controls |
 | AlmaLinux 10.3 | 6.12.0-264 | On by default | Works; 90 controls |
-| Ubuntu 22.04 | 5.15.0-208 | **Off** | "Mixer unavailable"; works after the option and a module reload |
+| Ubuntu 22.04 | 5.15.0-208 | **Off** | "Mixer unavailable"; works after the option and a module reload, or a restart |
 
 ⚠ Seen on one machine, in virtual machines with one Scarlett 4i4 3rd Gen
 passed through over USB. Other models and other kernels were not checked.

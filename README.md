@@ -194,7 +194,7 @@ is prepared but not set up
 
 #### cargo
 
-From version 0.1.2, when the crate is published on
+From version 0.1.2, on
 [crates.io](https://crates.io/crates/scarlett-tui):
 
 ```sh

@@ -16,6 +16,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `packaging/nix/README.md` says the short `nix run
   github:kinggs/scarlett-tui` works since 0.1.2: `stable`, the default
   branch, now has the flake.
+- The README's cargo route no longer says "when the crate is published":
+  `scarlett-tui` 0.1.2 is on crates.io since 31 December 2026, and
+  `cargo install scarlett-tui --locked` and `cargo binstall scarlett-tui`
+  were both run against it that day (the second as a dry run).
+- `docs/RELEASING.md` has the maintainer's crates.io steps, and why they
+  end by deleting `target/package` and the crate's build output: after
+  `cargo publish`, cargo 1.100 kept running tests against the packaged
+  copy's binary in this checkout.
 
 ### Fixed
 - On a machine without PipeWire the TUI no longer shows a raw `pw-link`

@@ -638,6 +638,42 @@ release's link and the model `--list` named. (Releases up to `v0.1.1` have
 no `.deb` or `.rpm`, so those two lines are for newer tags.) ⚠ The aarch64 archive is
 started only by CI until someone runs it on an arm64 machine.
 
+### crates.io follows the release
+
+The maintainer publishes the crate by hand after the release's checks, from
+the release's own commit (first done for `v0.1.2`, 31 December 2026). A
+published name and version cannot be removed.
+
+```
+git switch --detach vX.Y.Z
+cargo publish --dry-run --locked
+cargo login                       # a token with the scope publish-update (publish-new for a first crate)
+cargo publish --locked
+git switch main
+cargo logout
+rm -rf target/package
+cargo clean -p scarlett-tui
+```
+
+Then, by anyone: `cargo binstall --dry-run --no-confirm scarlett-tui`
+resolves the release's archive, and `cargo install scarlett-tui --locked
+--root <an empty folder>` builds a binary that prints the version.
+
+- **Why the last two lines.** `cargo publish` and its dry run build the
+  packaged copy (`target/package/scarlett-tui-X.Y.Z/`) into this checkout's
+  `target/`, and with cargo 1.100 that build took the place of the
+  checkout's own debug binary: cargo then called `target/debug/scarlett-tui`
+  fresh whatever changed in `src/` or the embedded documents, because its
+  fingerprint named the packaged files. Seen on 31 December 2026: after
+  the publish, `tests/agent_brief.rs` failed on a branch that had changed
+  `docs/JSON.md`, against a binary built from the package. While the
+  checkout equals the package nothing shows, and a test of the binary
+  could pass against old code. Deleting the packaged copy and the crate's
+  build output made the next build honest. ⚠ Seen once, on one machine;
+  CI builds from a fresh checkout and is not affected.
+- ⚠ Trusted publishing from the release workflow is not set up; the scope
+  `trusted-publishing` on crates.io is where it would start.
+
 The channel plan (GitHub Releases, crates.io, AUR, the marketplace) is in
 [issue #5](https://github.com/kinggs/scarlett-tui/issues/5).
 

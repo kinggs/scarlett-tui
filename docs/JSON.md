@@ -107,7 +107,7 @@ type                         string          required  Always "state"
 version                      string          required  The binary's version, e.g. "0.1.0" (see "Version and protocol")
 protocol                     integer         required  The JSON interface's protocol number (see "Version and protocol")
 connected                    boolean         required  true here; see the disconnected form below
-mixer_available              boolean         required  false when the card is present but has no mixer controls (FCP without fcp-server)
+mixer_available              boolean         required  false when the card is present but has no mixer controls (FCP without fcp-server, or a kernel with the Scarlett mixer driver switched off)
 generation                   integer         required  Bumps on every structural change; pass it to `set` to reject stale writes
 card                         object          required  The card this snapshot describes
 card.index                   integer         required  ALSA card number (`--card N`)
